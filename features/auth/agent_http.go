@@ -55,6 +55,9 @@ func (a *agentAuth) Resource() string { return a.f.cfg.Origin + a.cfg.Path }
 // Origin は features.AgentAuth の実装です。
 func (a *agentAuth) Origin() string { return a.f.cfg.Origin }
 
+// ClientsManagedAt は features.AgentAuth の実装です。クライアントはこのシステムで管理します。
+func (a *agentAuth) ClientsManagedAt() string { return "" }
+
 func (a *agentAuth) store() *FederationStore { return NewFederationStore(a.f.db) }
 
 // AgentClients は features.AgentAuth の実装です。
@@ -181,6 +184,15 @@ func (a *agentAuth) normalizeScope(raw string) string {
 	return strings.Join(kept, " ")
 }
 
+// validResourceShape は、resource が絶対URLの形（http か https、ホストあり、利用者の情報・クエリ・断片なし、512字まで）かを返します。
+func validResourceShape(raw string) bool {
+	if raw == "" || len(raw) > 512 {
+		return false
+	}
+	u, err := url.Parse(raw)
+	return err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != "" && u.User == nil && u.RawQuery == "" && u.Fragment == "" && !u.ForceQuery
+}
+
 // validQuery は、値に立ち入らずに形だけを確かめます。
 func (a *agentAuth) validQuery(q url.Values) bool {
 	for key, values := range q {
@@ -189,8 +201,9 @@ func (a *agentAuth) validQuery(q url.Values) bool {
 		}
 	}
 	state, challenge := q.Get("state"), q.Get("code_challenge")
+	// resource は形だけを確かめる。このシステムのMCPか、MCPを許した連携先かは、保存のトランザクションで判断する（AUTH-INV-31）
 	if q.Get("response_type") != "code" || q.Get("code_challenge_method") != "S256" || len(state) < 8 || len(state) > 512 ||
-		q.Get("resource") != a.Resource() {
+		!validResourceShape(q.Get("resource")) {
 		return false
 	}
 	b, err := base64.RawURLEncoding.DecodeString(challenge)
@@ -241,18 +254,20 @@ func (a *agentAuth) authorize(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, http.StatusServiceUnavailable, "一時的に処理できませんでした。少し待ってから、もう一度お試しください。")
 		return
 	}
+	// 進行中の要求の置き換えと resource の判断は、保存のトランザクションの中で行う（AUTH-INV-31）
+	replace := ""
 	if c, err := r.Cookie(agentFlowCookie); err == nil {
-		if err := s.RemoveAgentFlow(r.Context(), c.Value); err != nil {
-			a.fail(w, http.StatusServiceUnavailable, "一時的に処理できませんでした。少し待ってから、もう一度お試しください。")
-			return
-		}
+		replace = c.Value
 	}
 	flow := federation.Token()
 	err = s.NewAgentRequest(r.Context(), flow, AgentRequest{
 		ID: federation.Token(), Client: client.ID, Redirect: q.Get("redirect_uri"), State: q.Get("state"),
-		Challenge: q.Get("code_challenge"), Resource: q.Get("resource"), Scope: scope,
+		Challenge: q.Get("code_challenge"), Resource: q.Get("resource"), Scope: scope, Own: a.Resource(), Replace: replace,
 	})
-	if errors.Is(err, ErrFederationBusy) {
+	if errors.Is(err, ErrAgentResource) {
+		a.fail(w, http.StatusBadRequest, "接続の要求が正しくありません。")
+		return
+	} else if errors.Is(err, ErrFederationBusy) {
 		a.fail(w, http.StatusTooManyRequests, "混み合っています。少し待ってから、もう一度お試しください。")
 		return
 	} else if err != nil {
@@ -285,6 +300,18 @@ func (a *agentAuth) continueFlow(w http.ResponseWriter, r *http.Request, s featu
 		}
 	}
 	data := s.PageData("AIエージェントの接続", "")
+	// 連携先のMCPが対象なら、接続先のサイト（名前とオリジン）を出す。このサイトの操作とは書かない（AUTH-INV-25）
+	if req.Target != "" {
+		target, err := a.store().Client(r.Context(), req.Target)
+		if err != nil {
+			a.fail(w, http.StatusForbidden, "接続先のサイトは、今は利用できません。")
+			return
+		}
+		data["TargetLabel"] = target.Label
+		if u, err := url.Parse(target.Redirect); err == nil {
+			data["TargetOrigin"] = u.Scheme + "://" + u.Host
+		}
+	}
 	data["RequestID"] = req.ID
 	data["ClientLabel"] = client.Label
 	data["Resource"] = req.Resource

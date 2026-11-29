@@ -207,6 +207,10 @@ func (f *Feature) RegisterIsolatedRoutes(mux *web.IsolatedMux) {
 		mux.HandleFunc("GET /admin/mcp/features/{feature}/enable", f.admin.AdminPage(f.handleEnablePage))
 		mux.HandleFunc("POST /admin/mcp/{feature}/enable", f.admin.AdminForm(f.handleChange(true)))
 		mux.HandleFunc("POST /admin/mcp/{feature}/disable", f.admin.AdminForm(f.handleChange(false)))
+		// 接続を別のシステム（共通認証の認証基盤）で管理する構成では、管理の経路を登録しない（MCP-INV-10）
+		if f.auth.ClientsManagedAt() != "" {
+			return
+		}
 		mux.HandleFunc("POST /admin/mcp/clients", f.admin.AdminForm(f.handleAddClient))
 		mux.HandleFunc("GET /admin/mcp/clients/{id}", f.admin.AdminPage(f.handleClient))
 		mux.HandleFunc("POST /admin/mcp/clients/{id}/enable", f.admin.AdminForm(f.handleClientEnabled(true)))

@@ -160,6 +160,7 @@
 | `redirect_uri` | TEXT | NO | 戻り先の完全一致の照合 | 同上 | HTTPSのみ。連携先につき1件 |
 | `enabled` | INTEGER | NO | 連携先の停止 | 同上 | 0か1 |
 | `client_epoch` | INTEGER | NO | 連携先の停止・再開、全体の失効 | 同上 | 増やすだけで戻さない |
+| `agent_resource` | TEXT | YES | その連携先のMCPに、AIエージェントのトークンを出してよいか | 運用者が `oidc-client-agent <client_id> off` にするか、連携先を削除するまで | 連携先の戻り先と同じオリジン＋`/mcp`。NULLなら出さない（既定）。NULL以外は一意。既存のDBには起動の時に列を足す |
 
 ### テーブル: `auth_oidc_client_secrets`
 連携先の秘密値のハッシュ。新旧2件までです。
@@ -230,6 +231,9 @@ AIエージェントの進行中の認可要求とコード。OIDCのログイ�
 | `code_hash` | TEXT | YES | コードの照合 | 同上 | SHA-256のみ。生の値は保存しない |
 | `code_expires_at` | INTEGER | NO | コードの期限（60秒） | 同上 | UNIXエポック秒 |
 | `consumed_at` | INTEGER | NO | 一回限りの消費と、再利用の検出 | 同上 | UNIXエポック秒。未消費は0 |
+| `target_client_id` | TEXT | YES | 接続先が連携先のMCPのとき、その連携先の固定 | 同上。連携先の削除で消える | `auth_oidc_clients.client_id`（ON DELETE CASCADE）。このシステムのMCPならNULL |
+| `target_client_epoch` | INTEGER | YES | 承認の時点の連携先の世代の固定（停止・再開で古い要求を戻さない） | 同上 | 承認の前はNULL |
+| `target_grant_epoch` | INTEGER | YES | 承認の時点の、本人の連携先への利用許可の世代の固定 | 同上 | 承認の前はNULL。3つの列と `sub` の組み合わせの形は CHECK で決める |
 
 ### テーブル: `auth_agent_tokens`
 AIエージェントのアクセストークン。不透明な乱数のハッシュだけを保存し、要求ごとに世代を確かめます。
@@ -247,6 +251,9 @@ AIエージェントのアクセストークン。不透明な乱数のハッシ
 | `grant_epoch` | TEXT | NO | 同上 | 同上 | 同上 |
 | `created_at` | INTEGER | NO | 発行の記録 | 同上 | UNIXエポック秒 |
 | `expires_at` | INTEGER | NO | 期限の判定 | 同上 | UNIXエポック秒 |
+| `target_client_id` | TEXT | YES | 接続先が連携先のMCPのとき、その連携先の固定 | 同上。連携先の削除で消える | `auth_oidc_clients.client_id`（ON DELETE CASCADE）。このシステムのMCPならNULL |
+| `target_client_epoch` | INTEGER | YES | 発行の時点の連携先の世代の固定（照会のたびに比べる） | 同上 | 3つともNULLか、3つとも値を持つ（CHECK） |
+| `target_grant_epoch` | INTEGER | YES | 発行の時点の、本人の連携先への利用許可の世代の固定 | 同上 | 同上 |
 
 ### Cookie: `admin_session`
 - 管理者セッションの生トークン。`Path=/admin`、HttpOnly、`SameSite=Strict`、`AUTH_ORIGIN` がhttpsならSecure。
@@ -474,7 +481,7 @@ LINEでの一斉配信の送った記録（記事ごとに1行。`LINE_CHANNEL_I
 - クライアント秘密値（`OIDC_CLIENT_SECRET_FILE`）。所有者だけが読める権限でなければ起動しません。
 
 ### 外部通信
-利用側は、固定したHTTPSのURL（認証基盤の `/oidc/token`・`/oidc/keys`・`/oidc/check`）にだけ通信します。保護された要求のたびに照会するため、認証基盤が止まると保護された機能は503になります。
+利用側は、固定したHTTPSのURL（認証基盤の `/oidc/token`・`/oidc/keys`・`/oidc/check`、MCPを有効にした場合は `/oidc/agent-check`）にだけ通信します。保護された要求のたびに照会するため、認証基盤が止まると保護された機能は503になります。MCPの要求のたびの照会（`/oidc/agent-check`）では、利用側の資格情報（Basic認証）と、AIのクライアントが送ったトークン・MCPのURLを送ります。利用側は新しく何も保存しません。
 
 ---
 

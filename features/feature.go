@@ -527,7 +527,14 @@ type AgentAuth interface {
 	SetAgentClientEnabled(ctx context.Context, id string, enabled bool) error
 	// SetAgentGrant は、アカウントへの許可を変えます。取り消すと発行済みのトークンも無効になります。
 	SetAgentGrant(ctx context.Context, id string, account int64, allowed bool) error
+	// ClientsManagedAt は、クライアントの登録・停止・利用許可を別のシステムで管理するとき、そのオリジンを返します
+	// （共通認証の利用機能は認証基盤）。空なら、このシステムで管理します。空でなければ、クライアントの管理の口は
+	// ErrAgentManagedElsewhere を返し、呼び出した機能は管理の経路を登録しません（MCP-INV-10）。
+	ClientsManagedAt() string
 }
+
+// ErrAgentManagedElsewhere は、クライアントの管理を別のシステムで行う構成で、管理の口を呼んだことを表します。
+var ErrAgentManagedElsewhere = errors.New("features: agent clients are managed elsewhere")
 
 // AgentAuthProvider は、エージェントの認証を提供する機能（features/auth）が実装します。
 type AgentAuthProvider interface {

@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
 
 	"minimal-web-kit/features"
 	"minimal-web-kit/features/auth"
@@ -18,9 +19,11 @@ import (
 //	minimal-web-kit oidc-client -client <ID> -disable | -enable | -rotate [-compromised]
 //	minimal-web-kit oidc-grant  -client <ID> -account <ID> [-revoke]
 //	minimal-web-kit oidc-revoke-all -yes
+//	minimal-web-kit oidc-client-agent <ID> on|off
 func (f *Feature) Commands() []features.Command {
 	return append(f.Feature.Commands(),
 		features.Command{Name: "oidc-client", Summary: "Manage connected systems (-create -label -redirect, or -client <ID> with -disable, -enable, -rotate, -compromised)", Run: runClient},
+		features.Command{Name: "oidc-client-agent", Summary: "Allow or stop AI agent tokens for a connected system's MCP (<ID> on|off; off also ends its agent tokens)", Run: runClientAgent},
 		features.Command{Name: "oidc-grant", Summary: "Allow an account to use a connected system (-client <ID> -account <ID> [-revoke])", Run: runGrant},
 		features.Command{Name: "oidc-revoke-all", Summary: "End every login at every connected system (after a signing key leak or a restore; -yes)", Run: runRevokeAll},
 	)
@@ -74,6 +77,27 @@ func runClient(ctx context.Context, db *sql.DB, args []string, _ io.Reader, out 
 		return nil
 	}
 	return fmt.Errorf("choose -create, or -client <ID> with -disable, -enable or -rotate")
+}
+
+// runClientAgent は、連携先のMCPにエージェントのトークンを出してよいかを設定します（AUTH-INV-31）。
+// このシステムのオリジンは AUTH_ORIGIN から読み、同じオリジンの連携先には許しません。
+func runClientAgent(ctx context.Context, db *sql.DB, args []string, _ io.Reader, out io.Writer) error {
+	if len(args) != 2 || (args[1] != "on" && args[1] != "off") {
+		return fmt.Errorf("usage: oidc-client-agent <client ID> on|off")
+	}
+	s, err := newStore(db)
+	if err != nil {
+		return err
+	}
+	resource, err := s.SetAgentResource(ctx, args[0], os.Getenv("AUTH_ORIGIN"), args[1] == "on")
+	if err != nil {
+		return err
+	}
+	if resource == "" {
+		resource = "off"
+	}
+	fmt.Fprintln(out, "agent_resource:", resource)
+	return nil
 }
 
 func runGrant(ctx context.Context, db *sql.DB, args []string, _ io.Reader, out io.Writer) error {

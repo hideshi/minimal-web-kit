@@ -85,7 +85,7 @@ func newMCPEnv(t *testing.T) *mcpEnv {
 	}
 	sum := sha256.Sum256([]byte(mcpVerifier))
 	resource := "http://localhost:8080/mcp"
-	req := auth.AgentRequest{ID: "request-id", Client: client.ID, Redirect: "http://localhost:18767/callback", State: "state-state", Challenge: base64.RawURLEncoding.EncodeToString(sum[:]), Resource: resource, Scope: "mcp:read mcp:write"}
+	req := auth.AgentRequest{ID: "request-id", Client: client.ID, Redirect: "http://localhost:18767/callback", State: "state-state", Challenge: base64.RawURLEncoding.EncodeToString(sum[:]), Resource: resource, Scope: "mcp:read mcp:write", Own: resource}
 	if err := fed.NewAgentRequest(ctx, "flow", req); err != nil {
 		t.Fatal(err)
 	}
@@ -589,7 +589,7 @@ func TestMCP_ClientsFromTheAdminScreen(t *testing.T) {
 	resource := "http://localhost:8080/mcp"
 	issue := func(request string) auth.AgentGrant {
 		t.Helper()
-		req := auth.AgentRequest{ID: request, Client: id, Redirect: "http://localhost:18767/callback", State: "state-state", Challenge: base64.RawURLEncoding.EncodeToString(sum[:]), Resource: resource, Scope: "mcp:read"}
+		req := auth.AgentRequest{ID: request, Client: id, Redirect: "http://localhost:18767/callback", State: "state-state", Challenge: base64.RawURLEncoding.EncodeToString(sum[:]), Resource: resource, Scope: "mcp:read", Own: resource}
 		if err := fed.NewAgentRequest(ctx, request+"-flow", req); err != nil {
 			t.Fatal(err)
 		}

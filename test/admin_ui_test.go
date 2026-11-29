@@ -138,7 +138,7 @@ func setupAdminUI(t *testing.T, full bool) *adminUI {
 	ui.ids["agent_query"] = url.Values{"client_id": {agent.ID}, "redirect_uri": {"http://localhost:18767/callback"}, "response_type": {"code"}, "scope": {"mcp:read"},
 		"state": {"sample-state"}, "code_challenge": {strings.Repeat("A", 43)}, "code_challenge_method": {"S256"}, "resource": {"http://localhost:8080/mcp"}}.Encode()
 	if err := auth.NewFederationStore(db).NewAgentRequest(ctx, "sample-flow", auth.AgentRequest{ID: "sample-request", Client: agent.ID, Redirect: "http://localhost:18767/callback",
-		State: "sample-state", Challenge: strings.Repeat("A", 43), Resource: "http://localhost:8080/mcp", Scope: "mcp:read mcp:write"}); err != nil {
+		State: "sample-state", Challenge: strings.Repeat("A", 43), Resource: "http://localhost:8080/mcp", Scope: "mcp:read mcp:write", Own: "http://localhost:8080/mcp"}); err != nil {
 		t.Fatal(err)
 	}
 	ui.extraCookies = []*http.Cookie{{Name: "agent_flow", Value: "sample-flow"}}

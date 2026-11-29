@@ -26,9 +26,12 @@ const testOrigin = "http://localhost:8080"
 
 // fakeAuth は、トークンの検証を差し替えます。トークンの文字列をそのまま持ち主に対応させます。
 type fakeAuth struct {
-	tokens map[string]features.AgentPrincipal
-	broken bool
+	tokens    map[string]features.AgentPrincipal
+	broken    bool
+	managedAt string // 空でなければ、クライアントを別のシステムで管理する構成
 }
+
+func (a *fakeAuth) ClientsManagedAt() string { return a.managedAt }
 
 func (a *fakeAuth) RegisterAgentRoutes(*web.IsolatedMux) {}
 func (a *fakeAuth) AuthorizationServers() []string       { return []string{testOrigin} }

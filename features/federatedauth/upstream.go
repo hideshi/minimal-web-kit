@@ -61,12 +61,18 @@ type upstream struct {
 	mu       sync.Mutex
 	pauseEnd time.Time
 	now      func() time.Time
+	// エージェントの照会（4つ目のURL）。同時の数と休止は、ログインの照会とは別に持つ（FEDAUTH-INV-11）
+	agentURL      string
+	agentChecks   *http.Client
+	agentSlots    chan struct{}
+	agentPauseEnd time.Time
 }
 
 func newUpstream(cfg Config, secret string, now func() time.Time) *upstream {
 	keysURL := cfg.Issuer + "/oidc/keys"
 	tokenURL := cfg.Issuer + "/oidc/token"
 	checkURL := cfg.Issuer + "/oidc/check"
+	agentURL := cfg.Issuer + "/oidc/agent-check"
 	keys := &keySet{url: keysURL, client: federation.Client([]string{keysURL}, keysTimeout, 64<<10, cfg.Transport), now: now}
 	return &upstream{
 		issuer:   cfg.Issuer,
@@ -88,8 +94,11 @@ func newUpstream(cfg Config, secret string, now func() time.Time) *upstream {
 			SupportedSigningAlgs: []string{oidc.ES256},
 			Now:                  func() time.Time { return now().Add(-clockTolerance) },
 		}),
-		slots: make(chan struct{}, maxConcurrent),
-		now:   now,
+		slots:       make(chan struct{}, maxConcurrent),
+		now:         now,
+		agentURL:    agentURL,
+		agentChecks: federation.Client([]string{agentURL}, checkTimeout, 8<<10, cfg.Transport),
+		agentSlots:  make(chan struct{}, maxConcurrent),
 	}
 }
 

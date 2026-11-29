@@ -35,7 +35,11 @@
 {{else}}
 <p>MCPに対応した機能はありません。</p>
 {{end}}
-{{if .IsAdmin}}
+{{if .ManagedAt}}
+<h2>AIエージェントの接続</h2>
+<p>このサイトはログインを認証基盤に任せているため、接続（クライアント）の登録・停止・利用許可は、認証基盤のMCPの設定で行います: <a href="{{.ManagedAt}}/admin/mcp">認証基盤のMCPの設定</a>。認証基盤の運用者が、このサイトのMCPを許しておく必要があります（<code>oidc-client-agent</code>）。</p>
+<p>AIのクライアントには、接続先のURLとして <code>{{.Resource}}</code> を指定します。クライアントのIDと戻り先（待ち受けるポート）は、認証基盤で登録した接続のものを使います（Claude Code なら <code>--client-id</code> と <code>--callback-port</code>）。認証基盤の接続の詳細に出るコマンドの、末尾の名前（<code>site</code>）と接続先のURLを、このサイトのものに替えれば使えます。認証は認証基盤の画面で行います。使う人は、先にこのサイトへ一度ログインしておいてください。</p>
+{{else if .IsAdmin}}
 <h2>AIエージェントの接続</h2>
 {{if .Clients}}
 <div class="table-container">

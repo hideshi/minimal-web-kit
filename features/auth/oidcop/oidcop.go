@@ -168,6 +168,7 @@ func (f *Feature) RegisterIsolatedRoutes(mux *web.IsolatedMux) {
 	mux.HandleFunc("GET /oidc/keys", func(w http.ResponseWriter, r *http.Request) { op.Keys(w, r, f.sdk) })
 	mux.HandleFunc("POST /oidc/token", f.token)
 	mux.HandleFunc("POST /oidc/check", f.check)
+	mux.HandleFunc("POST /oidc/agent-check", f.agentCheck)
 	mux.HandleFunc("GET /admin/oidc/authorize", f.authorize)
 	mux.HandleFunc("GET /admin/oidc/continue", f.Feature.Admin().AccountPage(f.continueFlow))
 	mux.HandleFunc("POST /admin/oidc/approve", f.Feature.Admin().AccountForm(f.approve))

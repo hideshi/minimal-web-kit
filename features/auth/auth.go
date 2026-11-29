@@ -126,6 +126,9 @@ func Migrate(db *sql.DB) error {
 	if _, err := db.Exec(migrationSQL); err != nil {
 		return fmt.Errorf("auth migration: %w", err)
 	}
+	if err := migrateAgentTargets(context.Background(), db); err != nil {
+		return fmt.Errorf("auth agent target migration: %w", err)
+	}
 	return nil
 }
 

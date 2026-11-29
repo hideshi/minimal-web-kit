@@ -30,9 +30,18 @@ const (
 )
 
 // AgentRequest は、エージェントの認可要求です。state はログに出しません。
+// Own は、このシステムのMCPのリソースです（Resource がこれと同じなら、対象の連携先は無い）。
+// Replace は、同じブラウザの進行中の要求のCookieの値で、保存のトランザクションの中で置き換えます（空なら置き換えない）。
 type AgentRequest struct {
 	ID, Client, Redirect, State, Challenge, Resource, Scope string
+	Own, Replace                                            string
+	// Target は、保存した要求の対象の連携先です（AgentFlow が読む。このシステムのMCPなら空）。保存のときは使いません
+	Target string
 }
+
+// ErrAgentResource は、要求の resource が、このシステムのMCPでも、MCPを許した有効な連携先の値でもないことを表します。
+// 何も保存せず、進行中の要求も置き換えません（AUTH-INV-31）。
+var ErrAgentResource = errors.New("auth: agent resource not allowed")
 
 // loopbackHost は、公開クライアントの戻り先に許すホストかを返します。
 func loopbackHost(host string) bool {
@@ -166,11 +175,32 @@ func (s *FederationStore) AgentClient(ctx context.Context, id string) (Federatio
 	return c, err
 }
 
-// NewAgentRequest は、未認証の認可要求を保存します。
+// NewAgentRequest は、未認証の認可要求を保存します。要求を受け付ける時点はこのトランザクションで、resource が
+// このシステムのMCP（r.Own）か、MCPを許した有効な連携先の値かをここで判断し、対象の連携先を固定します。
+// 同じブラウザの進行中の要求（r.Replace）も、件数の上限の判定より先に、同じトランザクションで置き換えます。
+// 許されない resource は ErrAgentResource で、何も保存せず、置き換えもしません。
+// 不変条件: AUTH-INV-31
 func (s *FederationStore) NewAgentRequest(ctx context.Context, flowToken string, r AgentRequest) error {
 	return s.Atomic(ctx, func(ctx context.Context) error {
 		x := s.executor(ctx)
 		now := s.now()
+		var target any // このシステムのMCPなら NULL
+		if r.Own == "" || r.Resource != r.Own {
+			var id string
+			err := x.QueryRowContext(ctx, "SELECT client_id FROM auth_oidc_clients WHERE agent_resource = ? AND enabled = 1", r.Resource).Scan(&id)
+			if errors.Is(err, sql.ErrNoRows) {
+				return ErrAgentResource
+			}
+			if err != nil {
+				return err
+			}
+			target = id
+		}
+		if r.Replace != "" {
+			if err := s.RemoveAgentFlow(ctx, r.Replace); err != nil {
+				return err
+			}
+		}
 		if _, err := x.ExecContext(ctx, "DELETE FROM auth_agent_requests WHERE consumed_at = 0 AND expires_at <= ?", now.Unix()); err != nil {
 			return err
 		}
@@ -182,9 +212,9 @@ func (s *FederationStore) NewAgentRequest(ctx context.Context, flowToken string,
 			return ErrFederationBusy
 		}
 		_, err := x.ExecContext(ctx,
-			`INSERT INTO auth_agent_requests (request_id, flow_hash, client_id, redirect_uri, state, challenge, resource, scope, expires_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			r.ID, hashToken(flowToken), r.Client, r.Redirect, r.State, r.Challenge, r.Resource, r.Scope, now.Add(agentRequestTTL).Unix())
+			`INSERT INTO auth_agent_requests (request_id, flow_hash, client_id, redirect_uri, state, challenge, resource, scope, expires_at, target_client_id)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			r.ID, hashToken(flowToken), r.Client, r.Redirect, r.State, r.Challenge, r.Resource, r.Scope, now.Add(agentRequestTTL).Unix(), target)
 		return err
 	})
 }
@@ -193,9 +223,9 @@ func (s *FederationStore) NewAgentRequest(ctx context.Context, flowToken string,
 func (s *FederationStore) AgentFlow(ctx context.Context, flowToken string) (AgentRequest, error) {
 	var r AgentRequest
 	err := s.executor(ctx).QueryRowContext(ctx,
-		`SELECT request_id, client_id, redirect_uri, state, challenge, resource, scope FROM auth_agent_requests
+		`SELECT request_id, client_id, redirect_uri, state, challenge, resource, scope, COALESCE(target_client_id, '') FROM auth_agent_requests
 		 WHERE flow_hash = ? AND expires_at > ? AND consumed_at = 0`,
-		hashToken(flowToken), s.now().Unix()).Scan(&r.ID, &r.Client, &r.Redirect, &r.State, &r.Challenge, &r.Resource, &r.Scope)
+		hashToken(flowToken), s.now().Unix()).Scan(&r.ID, &r.Client, &r.Redirect, &r.State, &r.Challenge, &r.Resource, &r.Scope, &r.Target)
 	return r, err
 }
 
@@ -215,8 +245,9 @@ func (s *FederationStore) ApproveAgent(ctx context.Context, requestID, sessionTo
 	err = s.Atomic(ctx, func(ctx context.Context) error {
 		x := s.executor(ctx)
 		now := s.now()
-		var client string
-		if err := x.QueryRowContext(ctx, "SELECT client_id FROM auth_agent_requests WHERE request_id = ?", requestID).Scan(&client); err != nil {
+		var client, resource string
+		var target sql.NullString
+		if err := x.QueryRowContext(ctx, "SELECT client_id, resource, target_client_id FROM auth_agent_requests WHERE request_id = ?", requestID).Scan(&client, &resource, &target); err != nil {
 			return err
 		}
 		var subject string
@@ -233,11 +264,22 @@ func (s *FederationStore) ApproveAgent(ctx context.Context, requestID, sessionTo
 		if err != nil {
 			return err
 		}
+		// 対象の連携先があれば、連携先が有効で agent_resource が一致し、本人がその連携先を使えることを確かめ、
+		// その時点の連携先の世代を固定する。使えなければコードを出さない（AUTH-INV-32）
+		var targetClient, targetGrant any
+		if target.Valid {
+			te, err := s.targetEpochs(ctx, target.String, resource, subject)
+			if err != nil {
+				return err
+			}
+			targetClient, targetGrant = te.Client, te.Grant
+		}
 		res, err := x.ExecContext(ctx,
 			`UPDATE auth_agent_requests SET sub = ?, account_epoch = ?, client_epoch = ?, grant_epoch = ?, code_hash = ?, code_expires_at = ?,
-			 expires_at = MAX(expires_at, ?)
+			 expires_at = MAX(expires_at, ?), target_client_epoch = ?, target_grant_epoch = ?
 			 WHERE request_id = ? AND expires_at > ? AND consumed_at = 0`,
-			subject, epochs.Account, epochs.Client, epochs.Grant, hashToken(code), now.Add(agentCodeTTL).Unix(), now.Add(agentCodeTTL).Unix(), requestID, now.Unix())
+			subject, epochs.Account, epochs.Client, epochs.Grant, hashToken(code), now.Add(agentCodeTTL).Unix(), now.Add(agentCodeTTL).Unix(),
+			targetClient, targetGrant, requestID, now.Unix())
 		return affectedOne(res, err, ErrFederationInvalid)
 	})
 	return code, err
@@ -263,10 +305,14 @@ func (s *FederationStore) ExchangeAgentCode(ctx context.Context, clientID, code,
 		var id, client, stored, challenge, res, scope, subject string
 		var e federation.Epochs
 		var codeExpires, consumed int64
+		var target sql.NullString
+		var targetClient, targetGrant sql.NullInt64
 		err := x.QueryRowContext(ctx,
-			`SELECT request_id, client_id, redirect_uri, challenge, resource, scope, sub, account_epoch, client_epoch, grant_epoch, code_expires_at, consumed_at
+			`SELECT request_id, client_id, redirect_uri, challenge, resource, scope, sub, account_epoch, client_epoch, grant_epoch, code_expires_at, consumed_at,
+			 target_client_id, target_client_epoch, target_grant_epoch
 			 FROM auth_agent_requests WHERE code_hash = ?`, hashToken(code)).
-			Scan(&id, &client, &stored, &challenge, &res, &scope, &subject, &e.Account, &e.Client, &e.Grant, &codeExpires, &consumed)
+			Scan(&id, &client, &stored, &challenge, &res, &scope, &subject, &e.Account, &e.Client, &e.Grant, &codeExpires, &consumed,
+				&target, &targetClient, &targetGrant)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrFederationInvalid
 		} else if err != nil {
@@ -294,6 +340,20 @@ func (s *FederationStore) ExchangeAgentCode(ctx context.Context, clientID, code,
 		} else if err != nil {
 			return err
 		}
+		// 対象の連携先があれば、今も有効で agent_resource が一致し、固定した世代が今の値と同じこと（AUTH-INV-32）
+		var tokenTarget, tokenClient, tokenGrant any
+		if target.Valid {
+			te, err := s.targetEpochs(ctx, target.String, res, subject)
+			if errors.Is(err, sql.ErrNoRows) {
+				return ErrFederationInvalid
+			} else if err != nil {
+				return err
+			}
+			if !targetClient.Valid || !targetGrant.Valid || te.Client != targetClient.Int64 || te.Grant != targetGrant.Int64 {
+				return ErrFederationInvalid
+			}
+			tokenTarget, tokenClient, tokenGrant = target.String, targetClient.Int64, targetGrant.Int64
+		}
 		if _, err := x.ExecContext(ctx, "DELETE FROM auth_agent_tokens WHERE client_id = ? AND sub = ? AND expires_at <= ?", clientID, subject, now.Unix()); err != nil {
 			return err
 		}
@@ -312,9 +372,11 @@ func (s *FederationStore) ExchangeAgentCode(ctx context.Context, clientID, code,
 			return err
 		}
 		if _, err := x.ExecContext(ctx,
-			`INSERT INTO auth_agent_tokens (token_hash, request_id, client_id, sub, resource, scope, account_epoch, client_epoch, grant_epoch, created_at, expires_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			hashToken(token), id, clientID, subject, res, scope, e.Account, e.Client, e.Grant, now.Unix(), now.Add(agentTokenTTL).Unix()); err != nil {
+			`INSERT INTO auth_agent_tokens (token_hash, request_id, client_id, sub, resource, scope, account_epoch, client_epoch, grant_epoch, created_at, expires_at,
+			 target_client_id, target_client_epoch, target_grant_epoch)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			hashToken(token), id, clientID, subject, res, scope, e.Account, e.Client, e.Grant, now.Unix(), now.Add(agentTokenTTL).Unix(),
+			tokenTarget, tokenClient, tokenGrant); err != nil {
 			return err
 		}
 		grant = AgentGrant{Token: token, Scope: scope, ExpiresIn: int64(agentTokenTTL.Seconds())}
@@ -338,7 +400,7 @@ func (s *FederationStore) VerifyAgentToken(ctx context.Context, token, resource 
 	var e federation.Epochs
 	var expires int64
 	err := x.QueryRowContext(ctx,
-		`SELECT client_id, sub, resource, scope, account_epoch, client_epoch, grant_epoch, expires_at FROM auth_agent_tokens WHERE token_hash = ?`,
+		`SELECT client_id, sub, resource, scope, account_epoch, client_epoch, grant_epoch, expires_at FROM auth_agent_tokens WHERE token_hash = ? AND target_client_id IS NULL`,
 		hashToken(token)).Scan(&p.Client, &subject, &res, &scope, &e.Account, &e.Client, &e.Grant, &expires)
 	if errors.Is(err, sql.ErrNoRows) {
 		return features.AgentPrincipal{}, features.ErrBearerInvalid

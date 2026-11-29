@@ -8,7 +8,11 @@
 <p>本人の確認に進みます。</p>
 <p><a href="/admin/agent/continue" class="btn btn-primary">続ける</a></p>
 {{else}}
+{{if .TargetLabel}}
+<p>「{{.ClientLabel}}」に、連携先のサイト「{{.TargetLabel}}」（{{.TargetOrigin}}）の操作を許可します。このサイト（認証基盤）の操作は許可しません。</p>
+{{else}}
 <p>「{{.ClientLabel}}」に、このサイトの操作を許可します。</p>
+{{end}}
 <dl>
   <dt>許可する内容</dt>
   {{range .Scopes}}<dd>{{.}}</dd>{{end}}

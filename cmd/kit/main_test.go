@@ -447,6 +447,40 @@ func TestAdminProviderSwap(t *testing.T) {
 	}
 }
 
+// 共通認証の利用機能のときも、MCPを足せて（管理者認証を戻さない）、MCPが有効な間は共通認証を外せないこと。
+// ユースケース: UC-MCP-6
+func TestMCPWithFederatedAuth(t *testing.T) {
+	const (
+		authImport      = `"minimal-web-kit/features/auth"`
+		federatedImport = `"minimal-web-kit/features/federatedauth"`
+		mcpImport       = `"minimal-web-kit/features/mcp"`
+	)
+	has := func(want string) bool { return strings.Contains(read(t, "cmd/server/features.go"), want) }
+	fixture(t, baseRegistration)
+	if err := os.MkdirAll("features/mcp", 0755); err != nil {
+		t.Fatal(err)
+	}
+	write(t, "features/mcp/mcp.go", bundledMCPMarker+"\npackage mcp\n")
+	if err := addFederatedAuth(); err != nil {
+		t.Fatal(err)
+	}
+	if err := addMCP(); err != nil {
+		t.Fatalf("add-mcp with federatedauth: %v", err)
+	}
+	if !has(mcpImport) || !has(federatedImport) || has(authImport) {
+		t.Fatalf("registration:\n%s", read(t, "cmd/server/features.go"))
+	}
+	if err := removeFederatedAuth(); err == nil || !strings.Contains(err.Error(), "remove-mcp") {
+		t.Fatalf("removing federatedauth while MCP is enabled must be refused: %v", err)
+	}
+	if err := removeMCP(); err != nil {
+		t.Fatal(err)
+	}
+	if err := removeFederatedAuth(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestRecordsToggleDependencies(t *testing.T) {
 	fixture(t, baseRegistration)
 	if err := os.MkdirAll("features/records/app", 0755); err != nil {

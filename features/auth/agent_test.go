@@ -68,7 +68,7 @@ func newAgentAuthForTest(f *Feature) (features.AgentAuth, error) {
 func (a *agentFixture) issue(t *testing.T, scope string) (string, AgentRequest) {
 	t.Helper()
 	ctx := context.Background()
-	r := AgentRequest{ID: strings.Repeat("r", 20) + time.Now().Format("150405.000000000"), Client: a.client.ID, Redirect: agentRedirect, State: "state-state", Challenge: agentChallenge(agentVerifier), Resource: agentResource, Scope: scope}
+	r := AgentRequest{ID: strings.Repeat("r", 20) + time.Now().Format("150405.000000000"), Client: a.client.ID, Redirect: agentRedirect, State: "state-state", Challenge: agentChallenge(agentVerifier), Resource: agentResource, Scope: scope, Own: agentResource}
 	if err := a.store.NewAgentRequest(ctx, r.ID+"flow", r); err != nil {
 		t.Fatal(err)
 	}

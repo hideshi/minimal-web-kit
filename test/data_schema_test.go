@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"minimal-web-kit/features/auth"
 	"minimal-web-kit/features/records"
 	"minimal-web-kit/features/records/defs"
 
@@ -53,6 +54,11 @@ func TestDataSchema_MatchesDataLedger(t *testing.T) {
 		if _, err := db.Exec(string(migBytes)); err != nil {
 			t.Fatalf("failed to execute feature migration %s: %v", migFile, err)
 		}
+	}
+
+	// 管理者認証の、起動の時に足す列（連携先のMCPのため）も、本番と同じ移行の関数で足す
+	if err := auth.Migrate(db); err != nil {
+		t.Fatalf("failed to migrate auth: %v", err)
 	}
 
 	// 業務記録の種類ごとの表は、定義の手順から作る。本番と同じ移行の関数を、見本の定義で呼ぶ

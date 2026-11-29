@@ -74,7 +74,11 @@ func (f *Feature) handleSettings(w http.ResponseWriter, r *http.Request, s featu
 	data["Rows"] = rows
 	data["IsAdmin"] = s.IsAdmin()
 	data["Notice"] = settingsMessages.From(r)
-	if s.IsAdmin() {
+	if managed := f.auth.ClientsManagedAt(); managed != "" {
+		// 接続は認証基盤で管理する（MCP-INV-10）。つなぎ方に要るこのシステムのMCPのURLを出す
+		data["ManagedAt"] = managed
+		data["Resource"] = f.auth.Resource()
+	} else if s.IsAdmin() {
 		if err := f.addClientData(r.Context(), data, clientInput{Redirect: defaultRedirect}); err != nil {
 			f.logger.Error("mcp clients read failed", web.RequestIDAttr(w))
 			http.Error(w, "Internal Server Error", http.StatusInternalServerError)

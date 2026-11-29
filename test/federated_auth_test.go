@@ -169,7 +169,8 @@ func newSigningKeyFile(t *testing.T) string {
 	return writeSecretFile(t, "signing.pem", pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: der}))
 }
 
-func newFedPair(t *testing.T) *fedPair {
+// newFedPair は、認証基盤Aと連携先Bを組み立てます。extra は、Bに足す機能（MCP等）です。
+func newFedPair(t *testing.T, extra ...features.Feature) *fedPair {
 	t.Helper()
 	aListener, aOrigin := newFedListener(t)
 	bListener, bOrigin := newFedListener(t)
@@ -214,6 +215,9 @@ func newFedPair(t *testing.T) *fedPair {
 		Transport:  &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}},
 	}))
 	bRegistry.Register(notes)
+	for _, e := range extra {
+		bRegistry.Register(e)
+	}
 	b := startFedServer(t, bListener, bOrigin, bStore, bRegistry, bLogs)
 	return &fedPair{a: a, b: b, notes: notes, clientID: client.ID, secret: secret, store: fed, redirect: redirect}
 }
@@ -1138,6 +1142,24 @@ func TestFederatedAuth_ProviderCommands(t *testing.T) {
 	}
 	if _, err := run("oidc-grant", "-client", id, "-account", fmt.Sprint(account), "-revoke"); err != nil {
 		t.Fatal(err)
+	}
+	// 連携先のMCPを許す・やめる（AUTH-INV-31）。このシステムのオリジンが無いと、自分と比べられないので on にしない
+	t.Setenv("AUTH_ORIGIN", "")
+	if out, err = run("oidc-client-agent", id, "on"); err == nil || !strings.Contains(err.Error(), "AUTH_ORIGIN") {
+		t.Errorf("agent on without AUTH_ORIGIN: %q %v", out, err)
+	}
+	t.Setenv("AUTH_ORIGIN", p.a.origin)
+	if out, err = run("oidc-client-agent", id, "on"); err != nil || strings.TrimSpace(out) != "agent_resource: https://c.example/mcp" {
+		t.Fatalf("agent on: %q %v", out, err)
+	}
+	if _, err := run("oidc-client-agent", id, "maybe"); err == nil {
+		t.Error("an unknown switch must be refused")
+	}
+	if _, err := run("oidc-client-agent", id); err == nil {
+		t.Error("a missing switch must be refused")
+	}
+	if out, err = run("oidc-client-agent", id, "off"); err != nil || strings.TrimSpace(out) != "agent_resource: off" {
+		t.Fatalf("agent off: %q %v", out, err)
 	}
 	if out, err = run("oidc-client", "-client", id, "-rotate"); err != nil || !strings.HasPrefix(out, "client_secret: ") {
 		t.Fatalf("rotate: %q %v", out, err)

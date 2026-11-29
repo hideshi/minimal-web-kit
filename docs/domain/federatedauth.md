@@ -120,10 +120,12 @@ sequenceDiagram
 | FEDAUTH-INV-3 | ログインは、試行のCookieとstateが合うときだけ、一回限りで完了する。ログイン中のセッションは、開始でもコールバックでも置き換えない。別のブラウザにコールバックを踏ませても、ログインさせない。開始は同一オリジンのPOSTだけで、戻り先は管理画面の相対パスに限る | `attempts`・`handleStart`・`handleCallback`・`validNext` |
 | FEDAUTH-INV-4 | 権限は連携先のロールで決め、認証基盤のロールをコピーしない。初回はサイト管理者で、システム管理者はコマンドで指定する。セッションは無操作2時間、または本人確認から12時間で失効する | `sessionStore` |
 | FEDAUTH-INV-5 | ログアウトは認証基盤に照会せず、このシステムのセッションだけを消す。認証基盤の障害中でもログアウトできる | `handleLogout` |
-| FEDAUTH-INV-6 | 認証基盤が公開するのは、下の「連携先との契約」に列挙した経路だけ。UserInfo等の未実装の機能は広告も受付もしない。CORSを許可しない。アクセストークンは保存せず、受け付ける経路も持たない | `RegisterIsolatedRoutes`・`discovery` |
-| FEDAUTH-INV-7 | 連携先の通信は、設定から作った3つのURLと完全一致するHTTPSにだけ接続し、転送を追わない。期限（交換5秒、鍵と照会2秒）と本文の上限（交換32KiB、鍵64KiB、照会8KiB）を守り、秘密値はBasic認証でだけ送る | `federation.Client`・`newUpstream` |
+| FEDAUTH-INV-6 | 認証基盤が公開するのは、下の「連携先との契約」に列挙した経路だけ。UserInfo等の未実装の機能は広告も受付もしない。CORSを許可しない。OIDCのアクセストークンは保存せず、受け付ける経路も持たない。例外は、エージェントのトークンを連携先が確かめる照会の経路 `POST /oidc/agent-check`（Basic認証が必須。FEDAUTH-INV-10）だけ | `RegisterIsolatedRoutes`・`discovery` |
+| FEDAUTH-INV-7 | 連携先の通信は、設定から作った4つのURL（交換・鍵・照会・エージェントの照会）と完全一致するHTTPSにだけ接続し、転送を追わない。期限（交換5秒、鍵と照会とエージェントの照会2秒）と本文の上限（交換32KiB、鍵64KiB、照会とエージェントの照会8KiB）を守り、秘密値はBasic認証でだけ送る | `federation.Client`・`newUpstream` |
 | FEDAUTH-INV-8 | IDトークンはES256だけを受け付け、issuer・audience（1件）・azp・nonce・有効期限・発行時刻・`auth_time`・世代の形式を確かめる。`at_hash` があれば照合する。時刻のずれの許容は2分、IDトークンの寿命は5分 | `upstream.exchange`・`IDTokenLifetime` |
 | FEDAUTH-INV-9 | コード・state・nonce・PKCEの値・秘密値・識別子をログに出さない | `accountSession.LogValue`・`Epochs.LogValue`（ログに値を出さない） |
+| FEDAUTH-INV-10 | 認証基盤のエージェントの照会は、認証した連携先の `agent_resource` と `resource` が一致し、トークンの対象がその連携先で、トークンが期限・世代の照合を通り、固定した連携先の世代が今の値と同じときだけ有効と答える。無効は `active:false` の1項目だけで理由を区別しない。トークン・資格情報・`sub` をログに出さない | `agentCheck`・`VerifyTargetAgentToken` |
+| FEDAUTH-INV-11 | 連携先のMCPは、要求ごとにエージェントの照会をして、肯定の結果をキャッシュしない。有効の応答は項目・型・長さを厳しく確かめ、`iss`・`client_id`・`resource` を既知の値と比べる。権限は連携先のアカウントを `(issuer, sub)` で引いて、そのロールで決める（無い・停止中は無効）。正しい無効の応答とアカウントの不在・停止は401、それ以外は確認不能の503で、どちらも実行せず、ブラウザのセッションには影響しない。クライアントの管理の経路は持たず、認証基盤で管理する | `upstream.agentCheck`・`agentAuth.VerifyBearer` |
 
 ### 連携先との契約
 
@@ -136,11 +138,13 @@ sequenceDiagram
 | `GET /admin/oidc/authorize` | 認可要求 | S256のPKCEが必須。下の制約を満たさなければ400 |
 | `POST /oidc/token` | コードの交換 | Basic認証 |
 | `POST /oidc/check` | 要求ごとの照会 | Basic認証 |
+| `POST /oidc/agent-check` | 連携先のMCPの要求ごとの、エージェントのトークンの照会（[計画](../plans/federated-mcp-plan.md) の4.3節） | Basic認証。連携先の `agent_resource` が設定されているとき（`oidc-client-agent <client_id> on`）だけ有効と答えうる |
 
 - 認可要求は、`scope` は `openid` だけ、`state`・`nonce` は16〜256字。`prompt`・`max_age` 等の未対応の項目は、無視せず拒否する。
 - IDトークンは、claim `mwk_auth` に `account_epoch`・`client_epoch`・`grant_epoch` を持つ。世代は正の64ビット整数の10進文字列で、先頭のゼロと符号を持たない。
 - 照会の本文はJSONで、`sub` と3つの世代（4KiBまで）。重複したキーと未知の項目は400。資格情報が違えば401、認証基盤の障害は503。
 - 有効なら `active:true`、`iss`、`sub`、`client_id`、`mwk_auth` を返す。無効なら `active:false` だけを返し、理由は区別しない。
+- エージェントの照会の本文はJSONで、`token`（1〜128字）と `resource`（1〜512字）だけ（4KiBまで）。有効なら `active`・`iss`・`client_id`・`resource`・`sub`・`agent_client_id`・`scope`・`generation` の8項目だけを返す。項目の形は計画の4.3節。
 
 ### 流量の上限
 
