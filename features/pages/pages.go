@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"minimal-web-kit/features"
+	"minimal-web-kit/features/pages/linkpreview"
 	"minimal-web-kit/internal/web"
 	"minimal-web-kit/internal/web/ogimage"
 	"minimal-web-kit/internal/web/richtext"
@@ -61,6 +62,10 @@ type Feature struct {
 	homeSlug string
 	// newsList は、本文のお知らせの一覧の記事を読む口。お知らせの機能が無ければ nil（PAGES-INV-18）
 	newsList func(ctx context.Context, category string, n int) (features.NewsList, error)
+	// fetcher は、リンクのプレビューを取りに行く部品。本番は検査つきの linkpreview.New() だけ（PAGES-INV-23）
+	fetcher previewFetcher
+	// wakeCh は、取得を頼んだことをワーカーに知らせる合図（容量1。待たずに送る）
+	wakeCh chan struct{}
 }
 
 // navEntry はナビの候補です。publishAt を過ぎるまでは載せません。
@@ -78,6 +83,8 @@ func NewFeature(logger *slog.Logger) *Feature {
 		now:        time.Now,
 		media:      features.NoMedia{},
 		homeSlug:   os.Getenv("HOME_PAGE_SLUG"),
+		fetcher:    linkpreview.New(),
+		wakeCh:     make(chan struct{}, 1),
 	}
 }
 

@@ -79,6 +79,7 @@ type normalized struct {
 	slug, title, body string
 	navOrder          *int
 	images            []string  // 本文が使う画像のファイル名
+	links             []string  // 本文のリンクのプレビューのURL（重ねず、出てくる順）
 	publishAt         time.Time // ゼロ値なら変えない
 }
 
@@ -112,6 +113,7 @@ func normalize(in Input, taken func(string) bool) (normalized, error) {
 		return n, InputError{"body_limit"}
 	}
 	n.images = doc.Images() // 表示と同じ読み方の結果から取り出す（MEDIA-INV-8）
+	n.links = doc.LinkURLs()
 	if raw := strings.TrimSpace(in.NavOrder); raw != "" {
 		v, err := strconv.Atoi(raw)
 		if err != nil || v < 0 || v > maxNavOrder {
@@ -236,7 +238,13 @@ func (s *Store) Published(ctx context.Context, slug string) (Page, error) {
 }
 
 // Save は作成（id が0）か更新をします。スラッグの重複は InputError{"slug_taken"}。公開状態は変えない。
+// リンクのプレビューの行は本文にそろえますが、取得は頼みません（頼むのは管理画面とMCPの保存。PAGES-INV-22）。
 func (s *Store) Save(ctx context.Context, id int64, in Input, taken func(string) bool) (int64, error) {
+	return s.savePolicy(ctx, id, in, taken, requestNone())
+}
+
+// savePolicy は Save と同じ保存をし、policy に当たる行の取得を、同じトランザクションで頼みます（PAGES-INV-22）。
+func (s *Store) savePolicy(ctx context.Context, id int64, in Input, taken func(string) bool, policy requestPolicy) (int64, error) {
 	n, err := normalize(in, taken)
 	if err != nil {
 		return 0, err
@@ -267,7 +275,10 @@ func (s *Store) Save(ctx context.Context, id int64, in Input, taken func(string)
 				return err
 			}
 		}
-		return s.saveRefs(ctx, c, id, n.images)
+		if _, err := syncPreviews(ctx, c, id, n.links, policy, s.now()); err != nil {
+			return err
+		}
+		return s.pageRefs(ctx, c, id, n.body)
 	})
 	if err != nil {
 		return 0, err
@@ -317,7 +328,13 @@ func statusOf(published bool) string {
 }
 
 // SaveIfUnchanged は、読み取った内容のままのときだけ更新します。判定と更新は1つの文です（MCP-INV-4）。
+// リンクのプレビューの扱いは Save と同じです（取得は頼まない）。
 func (s *Store) SaveIfUnchanged(ctx context.Context, cur Page, in Input, taken func(string) bool) error {
+	return s.saveIfUnchangedPolicy(ctx, cur, in, taken, requestNone())
+}
+
+// saveIfUnchangedPolicy は SaveIfUnchanged と同じ保存をし、policy に当たる行の取得を、同じトランザクションで頼みます。
+func (s *Store) saveIfUnchangedPolicy(ctx context.Context, cur Page, in Input, taken func(string) bool, policy requestPolicy) error {
 	n, err := normalize(in, taken)
 	if err != nil {
 		return err
@@ -336,7 +353,10 @@ func (s *Store) SaveIfUnchanged(ctx context.Context, cur Page, in Input, taken f
 		if err := store.AffectedOne(res, nil, features.ErrMCPConflict); err != nil {
 			return err
 		}
-		return s.saveRefs(ctx, c, cur.ID, n.images)
+		if _, err := syncPreviews(ctx, c, cur.ID, n.links, policy, s.now()); err != nil {
+			return err
+		}
+		return s.pageRefs(ctx, c, cur.ID, n.body)
 	})
 }
 
@@ -442,7 +462,7 @@ func hasLPParts(body string) bool {
 
 // imageRefs は、全てのページが使う画像を返します。
 func (s *Store) imageRefs(ctx context.Context) (map[string][]string, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT id, body FROM pages")
+	rows, err := s.db.QueryContext(ctx, "SELECT id, body, "+previewImagesColumn+" FROM pages")
 	if err != nil {
 		return nil, err
 	}
@@ -450,31 +470,34 @@ func (s *Store) imageRefs(ctx context.Context) (map[string][]string, error) {
 	refs := map[string][]string{}
 	for rows.Next() {
 		var id int64
-		var body string
-		if err := rows.Scan(&id, &body); err != nil {
+		var body, imgs string
+		if err := rows.Scan(&id, &body, &imgs); err != nil {
 			return nil, err
 		}
-		// 上限を超えた本文は公開できないため、参照も無いものとして扱う
-		if doc, err := richtext.ParseForPages(body); err == nil {
-			refs[strconv.FormatInt(id, 10)] = doc.Images()
+		// 本文の画像と行の画像を、保存のときと同じ規則で数える（PAGES-INV-25）
+		if list := pageImages(body, strings.Split(imgs, "\n")); len(list) > 0 {
+			refs[strconv.FormatInt(id, 10)] = list
 		}
 	}
 	return refs, rows.Err()
 }
 
-// publishedUses は、ページが公開中で、本文がその画像を使っているかを1回の読み取りで確かめます。
+// previewImagesColumn は、ページの行の画像を改行でつないだ列です（無ければ空）。ページと同じ1つの文で読むために使います。
+const previewImagesColumn = "COALESCE((SELECT group_concat(image, char(10)) FROM page_link_previews WHERE page_id = pages.id AND image != ''), '')"
+
+// publishedUses は、ページが公開中で、本文かリンクのプレビューの行がその画像を使っているかを、
+// 1つの文の読み取りで確かめます（MEDIA-INV-1・PAGES-INV-25）。
 func (s *Store) publishedUses(ctx context.Context, id int64, file string) (bool, error) {
-	var body string
-	err := s.db.QueryRowContext(ctx, "SELECT body FROM pages WHERE id = ? AND "+publicPage, id, s.now().Unix()).Scan(&body)
+	var body, imgs string
+	err := s.db.QueryRowContext(ctx, "SELECT body, "+previewImagesColumn+" FROM pages WHERE id = ? AND "+publicPage, id, s.now().Unix()).Scan(&body, &imgs)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
 	if err != nil {
 		return false, err
 	}
-	doc, err := richtext.ParseForPages(body)
-	if err != nil {
+	if _, err := richtext.ParseForPages(body); err != nil {
 		return false, nil // 上限を超えた本文は公開できない
 	}
-	return slices.Contains(doc.Images(), file), nil
+	return slices.Contains(pageImages(body, strings.Split(imgs, "\n")), file), nil
 }

@@ -45,7 +45,8 @@ type fixture struct {
 	mtoken string // メンバーのCSRFトークン
 }
 
-func setup(t *testing.T) *fixture {
+// setup は、固定ページと、Site・管理者認証・お知らせ・カタログ・お問い合わせを組み立てます。extra は足す機能（画像の機能等）です。
+func setup(t *testing.T, extra ...features.Feature) *fixture {
 	t.Helper()
 	t.Setenv("AUTH_ORIGIN", "")
 	t.Setenv("AUTH_RP_ID", "")
@@ -68,6 +69,9 @@ func setup(t *testing.T) *fixture {
 	reg.Register(catalog.NewFeature(logger))
 	reg.Register(contact.NewFeature(slog.New(slog.NewTextHandler(io.Discard, nil))))
 	reg.Register(f)
+	for _, e := range extra {
+		reg.Register(e)
+	}
 	for _, feature := range reg.All() {
 		if err := feature.Init(core.DB()); err != nil {
 			t.Fatal(err)
@@ -460,12 +464,14 @@ func TestInit_WarnsAboutOldLPLines(t *testing.T) {
 	anchor := fx.create("anchor", "飛び先", "## 見出し {#top-1}", "", false)
 	link := fx.create("link", "リンク", "- [上へ](#top-1)", "", false)
 	banner := fx.create("banner", "帯", "帯: a | b", "", false)
+	preview := fx.create("preview", "プレビュー", "リンク: https://example.com", "", false)
+	fx.create("preview-not", "プレビューにならない", "リンク: http://example.com\nリンク\\: https://example.com", "", false)
 	fx.logs.Reset()
 	if err := fx.f.Init(fx.core.DB()); err != nil {
 		t.Fatal(err)
 	}
 	logs := fx.logs.String()
-	if want := fmt.Sprintf("page_ids=\"[%d %d %d %d %d %d]\"", card, hero, faq, anchor, link, banner); !strings.Contains(logs, want) {
+	if want := fmt.Sprintf("page_ids=\"[%d %d %d %d %d %d %d]\"", card, hero, faq, anchor, link, banner, preview); !strings.Contains(logs, want) {
 		t.Errorf("warning lacks %s: %s", want, logs)
 	}
 	if strings.Contains(logs, "本文カナリア") {

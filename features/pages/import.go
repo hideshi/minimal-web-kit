@@ -4,8 +4,9 @@ import "context"
 
 // Import は、HTTPの外（移行の道具等）から固定ページを下書きで1件作り、IDを返します。
 // 管理画面の保存と同じ検査（スラッグ・予約語・登録済みの経路・本文・画像の参照）を通り、ナビも作り直します（PAGES-INV-6）。
+// リンクのプレビューの取得は頼みません（PAGES-INV-22。取るのは、管理画面で保存・取り直しをしたとき）。
 func (f *Feature) Import(ctx context.Context, in Input) (int64, error) {
-	return f.save(ctx, 0, in)
+	return f.save(ctx, 0, in, requestNone())
 }
 
 // CheckSlug は、スラッグが形の規則に合い、予約語・登録済みの経路に当たらないかを返します。

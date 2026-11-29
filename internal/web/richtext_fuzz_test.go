@@ -108,6 +108,38 @@ func TestComponents_RichtextLPParts(t *testing.T) {
 	}
 }
 
+// TestComponents_RichtextLinkPreviews は、リンクのプレビューの描き方を確かめる（docs/richtext.md 2.5節）。
+// 項目の全体が1つのリンクで、中に操作できる要素が無く、取った文字はエスケープされ、画像は alt="" で、
+// 題名が無ければホスト名とパスで、リンクの名前が空にならない。
+// 不変条件: PAGES-INV-24
+func TestComponents_RichtextLinkPreviews(t *testing.T) {
+	doc, err := richtext.ParseForPages("リンク: https://example.com/blog?x=1\nリンク: https://b.example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ls := doc.Blocks[0].Links
+	ls[0].Title, ls[0].Text = `題<script>alert(1)</script>`, `説明 "x"`
+	ls[0].Src, ls[0].Width, ls[0].Height = "/media/1.jpg", 1200, 630
+	got := renderComponent(t, `{{template "richtext" .}}`, doc)
+	for _, want := range []string{
+		`<ul class="link-previews" role="list">`,
+		`<li><a class="link-preview" href="https://example.com/blog?x=1"><img class="link-preview-image" src="/media/1.jpg" alt="" width="1200" height="630" loading="lazy" decoding="async"><span class="link-preview-title">題&lt;script&gt;alert(1)&lt;/script&gt;</span><span class="link-preview-text">説明 &#34;x&#34;</span><span class="link-preview-host">example.com</span></a></li>`,
+		`<li><a class="link-preview" href="https://b.example"><span class="link-preview-title">b.example</span><span class="link-preview-host">b.example</span></a></li>`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %s\nin %s", want, got)
+		}
+	}
+	if strings.Contains(got, "target=") {
+		t.Errorf("link previews must open in the same tab: %s", got)
+	}
+	// 題名が無いとき、パスつきのURLはホスト名とパスを題名の代わりに出す
+	doc2, _ := richtext.ParseForPages("リンク: https://example.com/a/b?q=1#x")
+	if got := renderComponent(t, `{{template "richtext" .}}`, doc2); !strings.Contains(got, `<span class="link-preview-title">example.com/a/b</span>`) {
+		t.Errorf("fallback title: %s", got)
+	}
+}
+
 // TestComponents_RichtextHomeParts は、トップページ等の部品の描き方を確かめる（docs/richtext.md 2.3節・2.4節）。
 // お知らせの一覧とお問い合わせのボタンは、描く側が中身を入れたときだけ描く（PAGES-INV-18・PAGES-INV-20）。
 func TestComponents_RichtextHomeParts(t *testing.T) {
@@ -153,7 +185,7 @@ func TestComponents_RichtextHomeParts(t *testing.T) {
 	}
 }
 
-var knownPageTag =regexp.MustCompile(`</?(div|section|article|h1|h2|h3|p|br|ul|ol|li|table|caption|thead|tbody|tr|th|td|strong|a|details|summary|figure|blockquote|figcaption|nav)( (class|scope|href|id|role|aria-label)="[^"<>]*")*>`)
+var knownPageTag =regexp.MustCompile(`</?(div|section|article|h1|h2|h3|p|br|ul|ol|li|table|caption|thead|tbody|tr|th|td|strong|a|details|summary|figure|blockquote|figcaption|nav|span)( (class|scope|href|id|role|aria-label)="[^"<>]*")*>`)
 
 // pageHref は、固定ページの本文に描いてよいリンク先です（外部の https://、サイト内の /、同じ本文の飛び先 #sec-名前）。
 var pageHref = regexp.MustCompile(`^(https://|/[^/]|/$|#sec-[a-z0-9][a-z0-9-]*[a-z0-9]$)`)
@@ -168,6 +200,7 @@ func FuzzRichtextPages(f *testing.F) {
 		"ヒーロー: \"><img src=x onerror=alert(1)>\nボタン: [x](/\"onmouseover=alert(1))",
 		"目次: <x>\n## 特長 {#features}\n質問: a\n答え: [b](#features)\n帯: c | d\nボタン: [e](/e)\n手順: f | g\n引用: h | i\nお知らせ: j | 3\nお問い合わせ: k",
 		"## \"><b> {#a-b}\n目次: \" onclick=\"x\n[x](#a\"b)\n[y](#-)",
+		"リンク: https://example.com/\"><script>\nリンク: https://a.example/a?b=<c>\nリンク: javascript:alert(1)\nリンク: //evil\n" + strings.Repeat("リンク: https://a.example\n", 60),
 	} {
 		f.Add(seed)
 	}

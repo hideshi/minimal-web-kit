@@ -87,7 +87,9 @@ func (s *Server) Run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	// GC と裏の処理は、同じ WaitGroup で待つ。停止の時は、HTTP の停止と同じ期限の中でだけ待つ（PAGES-INV-26）
 	var wg sync.WaitGroup
+	StartBackground(ctx, s.features, &wg)
 
 	// 放置セッションGCゴルーチンの起動
 	wg.Add(1)
@@ -121,23 +123,68 @@ func (s *Server) Run() error {
 		}
 	}()
 
+	var runErr error
 	select {
 	case err := <-serverErr:
-		return fmt.Errorf("server error: %w", err)
+		runErr = fmt.Errorf("server error: %w", err)
 	case <-ctx.Done():
 		s.logger.Info("shutdown signal received, closing gracefully...")
 	}
+	stop() // 待ち受けの失敗でも、GC と裏の処理を止める
 
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()
 
-	if err := httpServer.Shutdown(shutdownCtx); err != nil {
-		s.logger.Error("server shutdown error")
+	if runErr == nil {
+		if err := httpServer.Shutdown(shutdownCtx); err != nil {
+			s.logger.Error("server shutdown error")
+		}
 	}
 
-	wg.Wait()
+	if !WaitUntil(shutdownCtx, &wg) {
+		s.logger.Error("background tasks did not stop in time")
+	}
+	if runErr != nil {
+		return runErr
+	}
 	s.logger.Info("server stopped successfully")
 	return nil
+}
+
+// shutdownTimeout は、停止の時に、HTTP の停止と、GC・裏の処理の終わりを待つ共通の期限です。
+const shutdownTimeout = 10 * time.Second
+
+// StartBackground は、BackgroundFeature を実装する機能の Run を、ctx が取り消されるまで動かします。
+// 全部の機能の Init・配線・Startup の後、待ち受けの前に呼びます。サブコマンドの実行では呼びません。
+// 不変条件: PAGES-INV-26
+func StartBackground(ctx context.Context, reg *features.Registry, wg *sync.WaitGroup) {
+	if reg == nil {
+		return
+	}
+	for _, f := range reg.All() {
+		if bf, ok := f.(features.BackgroundFeature); ok {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				bf.Run(ctx)
+			}()
+		}
+	}
+}
+
+// WaitUntil は、wg を ctx の期限まで待ちます。期限までに終われば true です。期限なしで待ちません。
+func WaitUntil(ctx context.Context, wg *sync.WaitGroup) bool {
+	done := make(chan struct{})
+	go func() {
+		wg.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+		return true
+	case <-ctx.Done():
+		return false
+	}
 }
 
 // purgeFeatures は PurgeFeature を実装する各機能の期限切れデータ削除を呼び出します。

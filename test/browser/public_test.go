@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -69,7 +70,73 @@ func newPublicServer(t *testing.T) (*httptest.Server, string) {
 	second, _ := items.SaveClassification(ctx, "tags", 0, "管理画面")
 	item, _ := items.Save(ctx, 0, catalog.Input{Title: "見本の項目", Body: "1段落目の本文です。\n\n2段落目の本文です。", CategoryID: category, TagIDs: []int64{first, second}})
 	_ = items.SetPublished(ctx, item, true)
+
+	// プロフィールとリンク集の見本（リンクのプレビュー。取得の結果は、通信せずにDBへ直接入れる）
+	pageStore := pages.NewStore(core.DB())
+	links, err := pageStore.Save(ctx, 0, pages.Input{Slug: "links", Title: "活動とリンク", Body: "ヒーロー: 小さなWebアプリを作り、作り方を発信しています。\n\n## プロダクト\nリンク: https://example.com/product\nリンク: https://example.com/" + strings.Repeat("very-long-path-segment/", 6) + "end\n\n## ブログ\nリンク: https://blog.example.com/\nリンク: https://failed.example.com/"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := pageStore.SetPublished(ctx, links, true); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		"UPDATE page_link_previews SET status = 'ok', title = 'minimal-web-kit', description = '個人情報と依存を最小にしたWebアプリのひな形と、少数のAIスキル。' WHERE url = 'https://example.com/product'",
+		"UPDATE page_link_previews SET status = 'ok', title = '" + strings.Repeat("とても長い題名の記事", 8) + "' WHERE url LIKE 'https://example.com/very-long%'",
+		"UPDATE page_link_previews SET status = 'ok', title = '見本のブログ', description = '考えたことと、作りながら学んだことを書くブログです。' WHERE url = 'https://blog.example.com/'",
+		"UPDATE page_link_previews SET status = 'failed', reason = 'http' WHERE url = 'https://failed.example.com/'",
+	} {
+		if _, err := core.DB().ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
 	return srv, fmt.Sprintf("/catalog/%d", item)
+}
+
+// TestLinkPreviews_Keyboard は、リンクのプレビューの各項目に、Tab で順にフォーカスが移り、フォーカスの枠が見え、
+// 項目の中のリンクが1つだけで、読み上げの順が題名・説明・ホスト名であることを確かめます（docs/plans/link-preview-plan.md 9節）。
+func TestLinkPreviews_Keyboard(t *testing.T) {
+	srv, _ := newPublicServer(t)
+	b := newBrowser(t)
+	b.do(t, chromedp.Navigate(srv.URL+"/links"))
+	if got := evaluate[int](t, b, `document.querySelectorAll('.link-previews li').length`); got != 4 {
+		t.Fatalf("items: %d", got)
+	}
+	if got := evaluate[int](t, b, `[...document.querySelectorAll('.link-previews li')].filter(li => li.querySelectorAll('a, button, input').length !== 1).length`); got != 0 {
+		t.Errorf("%d items have other than one control", got)
+	}
+	order := evaluate[string](t, b, `[...document.querySelector('.link-preview').children].map(c => c.className).join(',')`)
+	if order != "link-preview-title,link-preview-text,link-preview-host" {
+		t.Errorf("reading order: %s", order)
+	}
+	tab := func() {
+		t.Helper()
+		if _, err := chromedp.Run(b.ctx, chromedp.KeyEvent("\t")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	index := func() int {
+		return evaluate[int](t, b, `[...document.querySelectorAll('.link-preview')].indexOf(document.activeElement)`)
+	}
+	// ページの先頭から Tab だけで最初の項目まで進む
+	for range 60 {
+		if index() == 0 {
+			break
+		}
+		tab()
+	}
+	if index() != 0 {
+		t.Fatal("Tab did not reach the first link preview")
+	}
+	if got := evaluate[string](t, b, `getComputedStyle(document.activeElement).outlineStyle`); got != "solid" {
+		t.Errorf("focus outline: %s", got)
+	}
+	for i := 1; i < 4; i++ {
+		tab()
+		if got := index(); got != i {
+			t.Errorf("after %d tabs, focus is on item %d", i, got)
+		}
+	}
 }
 
 // TestPublicScreens は、Siteを有効にした公開ページとログイン画面を撮り、狭い幅でページ全体が横にはみ出さないことを確かめます。
@@ -89,6 +156,7 @@ func TestPublicScreens(t *testing.T) {
 		"24-site-not-found": "/no-such-page",
 		"25-admin-login":    "/admin/login",
 		"26-site-privacy":   "/privacy",
+		"29-page-links":     "/links",
 	} {
 		b.do(t, chromedp.Navigate(srv.URL+path))
 		for _, width := range []int64{1100, 360, 320} {

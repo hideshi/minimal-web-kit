@@ -20,7 +20,7 @@ import (
 
 var adminPageNames = []string{"admin_pages.html", "admin_page_form.html", "admin_page_delete.html"}
 
-var messages = notice.Messages{"created": "作成しました。", "saved": "変更を保存しました。", "published": "公開しました。", "released": "変更を保存しました。公開日時を過ぎているため、公開ページに出ています。", "scheduled": "公開を予約しました。公開日時から公開ページに出ます。", "unpublished": "下書きに戻しました。", "deleted": "削除しました。"}
+var messages = notice.Messages{"created": "作成しました。", "saved": "変更を保存しました。", "published": "公開しました。", "released": "変更を保存しました。公開日時を過ぎているため、公開ページに出ています。", "scheduled": "公開を予約しました。公開日時から公開ページに出ます。", "unpublished": "下書きに戻しました。", "deleted": "削除しました。", "refetch": "リンク先のプレビューの取り直しを始めました。少し待ってから画面を開き直してください。"}
 
 var fieldErrors = form.FieldErrors{
 	"slug":            "URLは、英小文字・数字・ハイフンで2〜40文字にしてください（ハイフンで始めたり終えたりはできません）。",
@@ -60,6 +60,7 @@ func (f *Feature) registerAdmin(mux *web.IsolatedMux) {
 	mux.HandleFunc("POST /admin/pages/{id}", f.admin.Form(f.handleSave))
 	mux.HandleFunc("POST /admin/pages/{id}/publish", f.admin.Form(f.handlePublish(true)))
 	mux.HandleFunc("POST /admin/pages/{id}/unpublish", f.admin.Form(f.handlePublish(false)))
+	mux.HandleFunc("POST /admin/pages/{id}/previews/refetch", f.admin.Form(f.handleRefetch))
 	mux.HandleFunc("GET /admin/pages/{id}/delete", f.admin.Page(f.handleDeletePage))
 	mux.HandleFunc("POST /admin/pages/{id}/delete", f.admin.Form(f.handleDelete))
 }
@@ -144,6 +145,13 @@ func (f *Feature) formPage(w http.ResponseWriter, r *http.Request, s features.Ad
 	data["IsHome"] = f.isHome(p.Slug) || (v.Slug != "" && f.isHome(v.Slug))
 	data["Preview"] = preview
 	data["Notice"] = messages.From(r)
+	if p.ID != 0 {
+		previews, err := f.store.Previews(r.Context(), p.ID)
+		if f.failed(w, r, err) {
+			return
+		}
+		data["Previews"] = previews
+	}
 	if f.media.Enabled() {
 		number, _ := form.Int(r.PostForm.Get("media_page"), 1, 1, 10000)
 		images, err := f.media.Page(r.Context(), number, "")
@@ -193,7 +201,7 @@ func (f *Feature) handleSave(w http.ResponseWriter, r *http.Request, s features.
 		}
 	}
 	in := readInput(r)
-	id, err := f.save(r.Context(), p.ID, in)
+	id, err := f.save(r.Context(), p.ID, in, requestRetry())
 	var invalid InputError
 	if errors.As(err, &invalid) {
 		f.formPage(w, r, s, p, pageForm{Input: in, Invalid: invalid.Field}, http.StatusBadRequest, nil)
@@ -320,12 +328,31 @@ func (f *Feature) handleDelete(w http.ResponseWriter, r *http.Request, s feature
 	notice.Redirect(w, r, "/admin/pages", "deleted")
 }
 
+// handleRefetch は、ページの全部のリンクのプレビューの取得を頼みます（取りに行くのは裏のワーカー。PAGES-INV-22）。
+func (f *Feature) handleRefetch(w http.ResponseWriter, r *http.Request, _ features.AdminSession) {
+	id, ok := web.PathID(w, r, "id")
+	if !ok {
+		return
+	}
+	if _, err := f.store.Get(r.Context(), id); f.failed(w, r, err) {
+		return
+	}
+	if _, err := f.store.RequestAll(r.Context(), id); f.failed(w, r, err) {
+		return
+	}
+	f.wake()
+	notice.Redirect(w, r, "/admin/pages/"+strconv.FormatInt(id, 10), "refetch")
+}
+
 // save は、ページを保存してナビを更新します。管理画面以外の経路も、これを通します（PAGES-INV-6）。
-func (f *Feature) save(ctx context.Context, id int64, in Input) (int64, error) {
-	saved, err := f.store.Save(ctx, id, in, f.taken)
+// policy は、リンクのプレビューの取得をどの行について頼むかで、保存と同じトランザクションで記録します（PAGES-INV-22）。
+// 合図はコミットの後に送ります。
+func (f *Feature) save(ctx context.Context, id int64, in Input, policy requestPolicy) (int64, error) {
+	saved, err := f.store.savePolicy(ctx, id, in, f.taken, policy)
 	if err != nil {
 		return saved, err
 	}
+	f.wake()
 	f.afterChange(ctx)
 	return saved, nil
 }

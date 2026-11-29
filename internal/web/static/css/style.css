@@ -491,6 +491,56 @@ h3 { font-size: 1.1rem; margin-top: var(--space-md); margin-bottom: var(--space-
   color: var(--color-text-sub);
 }
 
+/* リンクのプレビュー（固定ページの本文の「リンク: 」の行）。縦に1列で、項目の全体が1つのリンク。
+   長いURL・題名は折り返し、横にはみ出さない */
+.link-previews {
+  list-style: none;
+  padding-left: 0;
+  margin-block: var(--space-md);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  max-width: 40rem;
+}
+
+.link-preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: var(--space-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.link-preview:hover {
+  background-color: var(--color-hover-surface);
+}
+
+.link-preview-image {
+  width: 100%;
+  height: auto;
+  border-radius: var(--radius);
+}
+
+.link-preview-title {
+  font-weight: bold;
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+
+.link-preview-text {
+  color: var(--color-text-sub);
+}
+
+.link-preview-host {
+  font-size: 0.9rem;
+  color: var(--color-text-muted);
+}
+
 /* フォームとコントロール */
 form {
   margin-bottom: var(--space-lg);

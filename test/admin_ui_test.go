@@ -190,7 +190,8 @@ func setupAdminUI(t *testing.T, full bool) *adminUI {
 	ui.ids["tag"], ui.ids["tag_unused"] = itoa(tag), itoa(unusedTag)
 
 	pageStore := pages.NewStore(db)
-	draftPage, err := pageStore.Save(ctx, 0, pages.Input{Slug: "draft-page", Title: "下書きのページ", Body: "## 見出し\n本文"}, nil)
+	// 下書きのページは、リンクのプレビューの状態の一覧と「すべて取り直す」も描く
+	draftPage, err := pageStore.Save(ctx, 0, pages.Input{Slug: "draft-page", Title: "下書きのページ", Body: "## 見出し\n本文\n\nリンク: https://example.com/blog"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

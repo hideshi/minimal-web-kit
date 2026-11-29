@@ -3,6 +3,7 @@ package test
 import (
 	"go/parser"
 	"go/token"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -97,8 +98,9 @@ var linkedModules = []string{
 	"modernc.org/sqlite",
 }
 
-// pagesModules は、固定ページの機能を登録したときだけ組み込まれるモジュールです（OGPの画像を題名から作るため）。
-var pagesModules = []string{"golang.org/x/image", "golang.org/x/text"}
+// pagesModules は、固定ページの機能を登録したときだけ組み込まれるモジュールです（OGPの画像を題名から作るため。
+// x/net はリンクのプレビューでリンク先の <head> を読むため。docs/plans/link-preview-plan.md の5.5節）。
+var pagesModules = []string{"golang.org/x/image", "golang.org/x/net", "golang.org/x/text"}
 
 // providerModules は、共通認証の提供機能（make add-oidcop）を登録したときだけ組み込まれるモジュールです。README の依存の表と合わせます。
 var providerModules = []string{
@@ -214,10 +216,18 @@ func TestArchitecture_ImporterModules(t *testing.T) {
 	}
 }
 
-// TestArchitecture_HTMLParserOnlyInImporter は、golang.org/x/net を import するのが移行の道具（cmd/wpimport の下）だけであることを検証します。
-// キットの機能・Coreのパッケージが使い始めると、サーバーの実行ファイルに入りうるためです。
+// htmlParserUsers は、golang.org/x/net を import してよい場所です。移行の道具（cmd/wpimport の下）と、
+// 固定ページのリンクのプレビューの部品（1つのパッケージ）だけです。後者は x/net/html と x/net/html/atom だけを使います。
+var htmlParserUsers = map[string][]string{
+	"../features/pages/linkpreview": {"golang.org/x/net/html", "golang.org/x/net/html/atom"},
+}
+
+// TestArchitecture_HTMLParserOnlyInImporter は、golang.org/x/net を import するのが移行の道具（cmd/wpimport の下）と、
+// 固定ページのリンクのプレビューの部品だけであることを検証します。ほかの機能・Coreのパッケージが使い始めると、
+// 固定ページの無い構成のサーバーの実行ファイルにも入りうるためです。
 func TestArchitecture_HTMLParserOnlyInImporter(t *testing.T) {
 	importers := map[string]bool{}
+	used := map[string][]string{} // パッケージ → import した x/net のパス
 	err := filepath.WalkDir("..", func(path string, d os.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -233,8 +243,10 @@ func TestArchitecture_HTMLParserOnlyInImporter(t *testing.T) {
 			return err
 		}
 		for _, imp := range f.Imports {
-			if strings.HasPrefix(strings.Trim(imp.Path.Value, `"`), "golang.org/x/net") {
-				importers[filepath.ToSlash(filepath.Dir(path))] = true
+			if p := strings.Trim(imp.Path.Value, `"`); strings.HasPrefix(p, "golang.org/x/net") {
+				dir := filepath.ToSlash(filepath.Dir(path))
+				importers[dir] = true
+				used[dir] = append(used[dir], p)
 			}
 		}
 		return nil
@@ -246,8 +258,23 @@ func TestArchitecture_HTMLParserOnlyInImporter(t *testing.T) {
 		t.Fatal("cmd/wpimport must use golang.org/x/net/html; update this test if it no longer does")
 	}
 	for dir := range importers {
-		if !strings.HasPrefix(dir, "../cmd/wpimport") {
-			t.Errorf("%s imports golang.org/x/net; only cmd/wpimport may (the server binary must not link it)", dir)
+		if strings.HasPrefix(dir, "../cmd/wpimport") {
+			continue
+		}
+		allowed, ok := htmlParserUsers[dir]
+		if !ok {
+			t.Errorf("%s imports golang.org/x/net; only cmd/wpimport and %v may", dir, slices.Collect(maps.Keys(htmlParserUsers)))
+			continue
+		}
+		for _, p := range used[dir] {
+			if !slices.Contains(allowed, p) {
+				t.Errorf("%s imports %s; only %v are allowed there", dir, p, allowed)
+			}
+		}
+	}
+	for dir := range htmlParserUsers {
+		if !importers[dir] {
+			t.Errorf("%s no longer uses golang.org/x/net/html; remove it from htmlParserUsers and pagesModules", dir)
 		}
 	}
 }

@@ -2,7 +2,7 @@
 <h1>{{.Title}}</h1>{{template "notice" .Notice}}{{template "error" .Error}}
 {{if .Page.ID}}<p>状態: {{if .Page.Scheduled .Now}}公開予約（{{template "datetime" .Page.PublishAt}}から公開されます）{{else if .Page.Published}}公開中（<a href="{{if .IsHome}}/{{else}}/{{.Page.Slug}}{{end}}">公開ページを見る</a>）{{else}}下書き{{end}}</p>{{end}}
 {{if .IsHome}}<p class="alert alert-info">このページはトップページとして / に出ます（HOME_PAGE_SLUG）。公開中のときだけ表示され、それ以外はいつものトップページが出ます。</p>{{end}}
-{{with .Form.Warnings}}<div class="alert alert-warning" role="status"><p>本文の部品について確かめてください。</p><ul>{{range .}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
+{{with .Form.Warnings}}<div class="alert alert-warning" role="status"><p>本文の部品について確かめてください。</p><ul class="richtext-list">{{range .}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
 {{if .Preview}}
 <section class="card page-preview" aria-labelledby="preview-title">
   <h2 id="preview-title">プレビュー（保存していません）</h2>
@@ -32,6 +32,7 @@
       <li>締めの帯: 「帯: 見出し | 説明」。直後の「ボタン: 」の行（3つまで）が帯に並びます</li>
       <li>手順: 「手順: 題名 | 説明」を続けて書くと、STEP 1・2…と並びます</li>
       <li>飛び先と目次: 見出しの末尾に「 {#features}」（英小文字・数字・ハイフン）。同じページへは [文字](#features)、別のページからは [文字](/about#sec-features)。「目次: このページの目次」の行に、飛び先のある大きな見出しが並びます</li>
+      <li>リンク先のプレビュー: 行全体を「リンク: https://example.com」。リンク先の題名・説明・画像を、保存の後にサーバーが取りに行って表示します（取れなければ文字のリンク）。続けて書くと縦に並びます（24件まで）</li>
       <li>記号をそのまま出すには、前に「\」を付けます（例: \*\*、ボタン\: …、{\#features}）。HTMLは書けません</li>
       {{if .MediaPager}}<li>画像: 下の「画像を挿入」のボタンで本文の末尾に足します。行全体が ![説明](/media/…) の形で、説明は必須です。画像は記事を公開すると公開されます</li>{{end}}
     </ul>
@@ -52,6 +53,18 @@
   </details>
   {{end}}
 </form>
+{{with .Previews}}
+<section class="card" aria-labelledby="link-previews-title">
+  <h2 id="link-previews-title">リンク先のプレビュー</h2>
+  <p class="field-hint">保存すると、未取得と取得できなかったリンクの情報を、サーバーがリンク先から取りに行きます。結果は、少し待ってから画面を開き直すと表示されます。</p>
+  <div class="table-container"><table>
+    <caption>リンクごとの取得の状態</caption>
+    <thead><tr><th scope="col">リンク</th><th scope="col">状態</th><th scope="col">取得した日時</th></tr></thead>
+    <tbody>{{range .}}<tr><td>{{.URL}}</td><td>{{.Label}}</td><td>{{if not .FetchedAt.IsZero}}{{template "datetime" .FetchedAt}}{{else}}-{{end}}</td></tr>{{end}}</tbody>
+  </table></div>
+  {{template "post-button" (postButton (printf "/admin/pages/%v/previews/refetch" $.Page.ID) $.CSRFToken "すべて取り直す")}}
+</section>
+{{end}}
 {{if .Page.ID}}
 {{$toggle := postButton (printf "/admin/pages/%v/publish" .Page.ID) .CSRFToken "公開する" primaryButton}}
 {{if .Page.Scheduled .Now}}{{$toggle = postButton (printf "/admin/pages/%v/unpublish" .Page.ID) .CSRFToken "予約を取り消す（下書きに戻す）"}}{{else if .Page.Published}}{{$toggle = postButton (printf "/admin/pages/%v/unpublish" .Page.ID) .CSRFToken "非公開（下書き）に戻す"}}{{else if .Page.PublishAt.After .Now}}{{$toggle = postButton (printf "/admin/pages/%v/publish" .Page.ID) .CSRFToken "公開を予約する" primaryButton}}{{end}}

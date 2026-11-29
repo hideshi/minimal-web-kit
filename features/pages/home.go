@@ -118,6 +118,7 @@ func (f *Feature) resolveParts(ctx context.Context, doc *richtext.Doc, pageID in
 			b.ContactHref, b.ContactExternal = contact.Href, contact.External
 		}
 	}
+	warnings = append(warnings, f.linkParts(ctx, doc, pageID, preview)...)
 	for _, name := range doc.DuplicateAnchors {
 		warnings = append(warnings, "見出しの飛び先「{#"+name+"}」が2つ以上あります。2つ目からは飛び先になりません。")
 	}

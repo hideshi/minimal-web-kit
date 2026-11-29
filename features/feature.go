@@ -293,6 +293,15 @@ type StartupFeature interface {
 	Startup(ctx context.Context) error
 }
 
+// BackgroundFeature は、サーバーが動いている間、裏で処理を続ける機能が実装します（例: 固定ページのリンクのプレビューの取得）。
+// サーバーは全部の機能の Startup の後、待ち受けの前に Run を1度だけ呼び、停止の時に ctx を取り消します。
+// Run は ctx が取り消されたら、新しい処理を始めずに戻ります。サーバーは停止の期限（10秒）の中でだけ待ちます。
+// サブコマンドの実行では呼ばれません。
+type BackgroundFeature interface {
+	Feature
+	Run(ctx context.Context)
+}
+
 // ErrMediaMissing は、参照しようとした画像が無いことを示します。
 var ErrMediaMissing = errors.New("features: media not found")
 
@@ -342,10 +351,21 @@ type Media interface {
 	Images(ctx context.Context, files []string) (map[string]MediaImage, error)
 	// Page は、選べる画像の1ページを新しい順で返します。selected は今選んでいる画像のファイル名です。
 	Page(ctx context.Context, number int, selected string) (MediaPage, error)
+	// ImportImage は、HTTPの外（固定ページのリンクのプレビュー等）から画像を1枚足し、本文に書くファイル名を返します。
+	// 管理画面の追加と同じ検査・加工・容量の確認と同時処理の枠を通ります。加工は途中で止まりません。
+	ImportImage(ctx context.Context, data []byte, alt string) (string, error)
 }
+
+// ErrMediaDisabled は、画像機能が無い構成で画像を足そうとしたことを示します。
+var ErrMediaDisabled = errors.New("features: media disabled")
 
 // NoMedia は、画像機能が無い構成の Media です。参照は記録せず、検査もしません。
 type NoMedia struct{}
+
+// ImportImage は、画像機能が無いので ErrMediaDisabled を返します。
+func (NoMedia) ImportImage(context.Context, []byte, string) (string, error) {
+	return "", ErrMediaDisabled
+}
 
 func (NoMedia) Enabled() bool { return false }
 func (NoMedia) ReplaceRefs(context.Context, *sql.Conn, string, string, []string) error {

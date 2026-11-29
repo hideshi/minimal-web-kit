@@ -218,6 +218,11 @@ func (a api) ReplaceRefs(ctx context.Context, c *sql.Conn, owner, key string, fi
 	return replaceRefs(ctx, c, owner, key, files)
 }
 
+// ImportImage は Import に委ねます（固定ページのリンクのプレビュー。docs/domain/media.md の7節）。
+func (a api) ImportImage(ctx context.Context, data []byte, alt string) (string, error) {
+	return a.f.Import(ctx, data, alt)
+}
+
 func (a api) DeleteRefs(ctx context.Context, c *sql.Conn, owner, key string) error {
 	return replaceRefs(ctx, c, owner, key, nil)
 }

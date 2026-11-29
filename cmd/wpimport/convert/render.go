@@ -149,7 +149,7 @@ func escapeLineStart(line string) string {
 }
 
 // pagePrefixes は、固定ページの本文で部品として読まれる行の前置き（コロンの前）です。
-var pagePrefixes = []string{"ヒーロー", "ボタン", "カード", "質問", "答え", "お知らせ", "お問い合わせ", "引用", "帯", "手順", "目次"}
+var pagePrefixes = []string{"ヒーロー", "ボタン", "カード", "質問", "答え", "お知らせ", "お問い合わせ", "引用", "帯", "手順", "目次", "リンク"}
 
 // anchorEnd は、見出しの末尾の飛び先の指定の形です（docs/richtext.md 2.4節。名前の形は問わず、広めに逃がす）。
 var anchorEnd = regexp.MustCompile(` \{#([^{}]*)\}$`)

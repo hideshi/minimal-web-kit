@@ -89,6 +89,22 @@ type Block struct {
 	NewsList        string // 一覧へのパス。0件なら空
 	ContactHref     string
 	ContactExternal bool
+
+	// ---- リンクのプレビュー（docs/richtext.md 2.5節。ParseForPages だけ） ----
+	Links []LinkPreview // リンクのプレビューの並び（"links"）
+}
+
+// LinkPreview は、リンクのプレビュー1件です。読む処理は URL だけを入れ、ほかは描く側（固定ページ）が保存した結果から入れます。
+// Title が空なら、描く側はホスト名とパス（Fallback）を題名の代わりに出します。
+type LinkPreview struct {
+	URL      string // 本文に書いたURL（docs/richtext.md 5節の許可を通った https:// の外部）
+	Title    string
+	Text     string // 説明
+	Host     string
+	Fallback string // 題名が無いときに出す、ホスト名とパス
+	Src      string // 画像の描くURL。空なら画像を出さない
+	Width    int
+	Height   int
 }
 
 // Card はカード1枚です。手順の並びでは、Step に並びの中の順（1から）を持ちます。
@@ -125,6 +141,51 @@ const (
 	MaxFAQ   = 12
 	MaxSteps = 12
 )
+
+// MaxLinkPreviews は1つの並びのリンクのプレビューの数、MaxLinkLines は本文全体のリンクのプレビューの行の数です（ParseForPages）。
+const (
+	MaxLinkPreviews = 24
+	MaxLinkLines    = 48
+)
+
+// LinkURLs は、リンクのプレビューのURLを、重ねずに出てくる順で返します（取りに行く先。最大 MaxLinkLines）。
+func (d Doc) LinkURLs() []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, b := range d.Blocks {
+		for _, l := range b.Links {
+			if !seen[l.URL] {
+				seen[l.URL] = true
+				out = append(out, l.URL)
+			}
+		}
+	}
+	return out
+}
+
+// linkPrefix は、リンクのプレビューの行の前置きです（docs/richtext.md 2.5節）。
+const linkPrefix = "リンク: "
+
+// linkLine は、行がリンクのプレビューの形なら項目を返します。後ろは走査せず、前後の空白を除いた生の文字を
+// 1つのURLとして5節の許可に通し、https:// の外部だけを認めます。ホスト名と、題名の代わりに出す文字
+// （ホスト名とパス）もここで決めるので、描く側が何も入れなくてもリンクの名前は空になりません。
+// 読む時間は行の長さに比例します。
+func linkLine(line string) (LinkPreview, bool) {
+	rest, ok := strings.CutPrefix(line, linkPrefix)
+	if !ok {
+		return LinkPreview{}, false
+	}
+	raw := strings.TrimSpace(rest)
+	if !strings.HasPrefix(raw, "https://") || AllowedURL(raw) != raw {
+		return LinkPreview{}, false
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() == "" {
+		return LinkPreview{}, false
+	}
+	host := u.Hostname()
+	return LinkPreview{URL: raw, Host: host, Fallback: host + strings.TrimSuffix(u.Path, "/")}, true
+}
 
 // Images は、本文の画像のファイル名を、重ねずに出てくる順で返します。
 func (d Doc) Images() []string {
@@ -201,7 +262,8 @@ func parse(body string, images, lp bool) (Doc, error) {
 	}
 	read := func(ts []token) []Inline { return readInlines(ts, lp) } // 固定ページだけ #名前 のリンクを読む
 	anchors, dupes := map[string]bool{}, map[string]bool{}
-	toc := -1 // 目次のブロックの位置（本文に1つだけ）
+	toc := -1      // 目次のブロックの位置（本文に1つだけ）
+	linkLines := 0 // リンクのプレビューになった行の数（本文全体で MaxLinkLines まで）
 	for i := 0; i < len(lines); i++ {
 		line := lines[i]
 		isFirst := first && line != ""
@@ -219,7 +281,12 @@ func parse(body string, images, lp bool) (Doc, error) {
 		var card Card
 		isHero, isButton, isCard := false, false, false
 		var part homePart
+		var link LinkPreview
+		isLink := false
 		if lp {
+			if linkLines < MaxLinkLines {
+				link, isLink = linkLine(line)
+			}
 			if isFirst {
 				heroLead, isHero = heroLine(line)
 			}
@@ -322,6 +389,13 @@ func parse(body string, images, lp bool) (Doc, error) {
 				toc = len(doc.Blocks)
 			}
 			doc.Blocks = append(doc.Blocks, b)
+		case isLink:
+			linkLines++
+			if cur == nil || cur.Kind != "links" || len(cur.Links) >= MaxLinkPreviews {
+				closeBlock()
+				cur = &Block{Kind: "links"}
+			}
+			cur.Links = append(cur.Links, link)
 		case ul != "":
 			if cur == nil || cur.Kind != "ul" {
 				closeBlock()

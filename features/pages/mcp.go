@@ -5,7 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"minimal-web-kit/features"
@@ -44,6 +47,50 @@ type pageArgs struct {
 	Body      string `json:"body"`
 	NavOrder  *int   `json:"nav_order"`
 	PublishAt string `json:"publish_at,omitempty"`
+}
+
+// mcpLink は、pages_get で返すリンクのプレビューの取得の状態です。リンク先から取った文字は返しません。
+type mcpLink struct {
+	URL       string `json:"url"`
+	Status    string `json:"status"` // pending・ok・failed
+	Requested bool   `json:"requested"`
+	Reason    string `json:"reason,omitempty"`
+	FetchedAt string `json:"fetched_at,omitempty"`
+}
+
+type mcpPageWithLinks struct {
+	mcpPage
+	Links []mcpLink `json:"links,omitempty"`
+}
+
+// pageCanonical は、確認した内容です。Fetch は、保存の後に取得を頼むリンクの候補で、サーバーが Prepare で決めます
+// （利用者の引数からは受け取らない）。Apply はこの集合の中だけを頼みます（PAGES-INV-22）。
+type pageCanonical struct {
+	pageArgs
+	Fetch []string `json:"fetch"`
+}
+
+func decodeCanonical(raw json.RawMessage) (pageCanonical, error) {
+	var c pageCanonical
+	if err := json.Unmarshal(raw, &c); err != nil {
+		return c, err
+	}
+	_, err := features.MCPParseTime("publish_at", c.PublishAt)
+	return c, err
+}
+
+// fetchNote は、確認の文の1行目に足す、外へ取りに行く件数とホスト名です。候補が無ければ空です。
+func fetchNote(candidates []string) string {
+	if len(candidates) == 0 {
+		return ""
+	}
+	var hosts []string
+	for _, u := range candidates {
+		if pu, err := url.Parse(u); err == nil && !slices.Contains(hosts, pu.Hostname()) {
+			hosts = append(hosts, pu.Hostname())
+		}
+	}
+	return "【保存の後、リンク先の情報を" + strconv.Itoa(len(candidates)) + "件、外部（" + strings.Join(hosts, "、") + "）から取得します】"
 }
 
 type pageID struct {
@@ -129,7 +176,7 @@ func navText(n *int) string {
 // MCPTools は、固定ページのツールを返します。保存は管理画面と同じ検査とナビの更新を通ります。
 func (f *Feature) MCPTools() []features.MCPTool {
 	id := json.RawMessage(`{"type":"object","properties":{"id":{"type":"integer"}},"required":["id"],"additionalProperties":false}`)
-	fields := `"slug":{"type":"string"},"title":{"type":"string"},"body":{"type":"string","description":"本文。書き方を絞ったMarkdown（## 見出し、- 箇条書き、1. 番号付き、表、[文字](URL)、**強調**）。1行目の「ヒーロー: 導入の文」で最初の画面、「ボタン: [文字](URL)」の行でボタン、「カード: 題名 | 説明」の行でカードの並び。「質問: 問い」の次の行に「答え: 答え」でよくある質問、「お知らせ: カテゴリの名前 | 件数」（1〜10。カテゴリは省ける）で最新のお知らせ、「お問い合わせ: ボタンの文」でお問い合わせのボタン、「引用: 本文 | 出典」、「帯: 見出し | 説明」の直後の「ボタン: 」の行で締めの帯、「手順: 題名 | 説明」で手順、見出しの末尾の「 {#名前}」で飛び先（同じページへは [文字](#名前)）、「目次: ラベル」で目次。HTMLは書けない"},"nav_order":{"type":["integer","null"]},"publish_at":{"type":"string","description":"公開を始める日時。` + features.MCPTimeHint + `。空なら変えない。公開中のページを未来の日時にはできない"}`
+	fields := `"slug":{"type":"string"},"title":{"type":"string"},"body":{"type":"string","description":"本文。書き方を絞ったMarkdown（## 見出し、- 箇条書き、1. 番号付き、表、[文字](URL)、**強調**）。1行目の「ヒーロー: 導入の文」で最初の画面、「ボタン: [文字](URL)」の行でボタン、「カード: 題名 | 説明」の行でカードの並び。「質問: 問い」の次の行に「答え: 答え」でよくある質問、「お知らせ: カテゴリの名前 | 件数」（1〜10。カテゴリは省ける）で最新のお知らせ、「お問い合わせ: ボタンの文」でお問い合わせのボタン、「引用: 本文 | 出典」、「帯: 見出し | 説明」の直後の「ボタン: 」の行で締めの帯、「手順: 題名 | 説明」で手順、見出しの末尾の「 {#名前}」で飛び先（同じページへは [文字](#名前)）、「目次: ラベル」で目次、行全体の「リンク: https://…」でリンク先のプレビュー（確認の後、サーバーがリンク先の題名・説明・画像を取りに行く）。HTMLは書けない"},"nav_order":{"type":["integer","null"]},"publish_at":{"type":"string","description":"公開を始める日時。` + features.MCPTimeHint + `。空なら変えない。公開中のページを未来の日時にはできない"}`
 	return []features.MCPTool{
 		{
 			Name: "pages_list", Title: "固定ページの一覧", Description: "固定ページの一覧を返します。下書きを含みます。本文は含みません。", Effect: features.MCPRead,
@@ -161,7 +208,19 @@ func (f *Feature) MCPTools() []features.MCPTool {
 				if err != nil {
 					return nil, mcpInputError(err)
 				}
-				return toMCPPage(p, true), nil
+				previews, err := f.store.Previews(ctx, n)
+				if err != nil {
+					return nil, err
+				}
+				out := mcpPageWithLinks{mcpPage: toMCPPage(p, true)}
+				for _, l := range previews {
+					ml := mcpLink{URL: l.URL, Status: l.Status, Requested: l.Requested, Reason: l.Reason}
+					if !l.FetchedAt.IsZero() {
+						ml.FetchedAt = features.MCPTime(l.FetchedAt)
+					}
+					out.Links = append(out.Links, ml)
+				}
+				return out, nil
 			},
 		},
 		{
@@ -179,7 +238,9 @@ func (f *Feature) MCPTools() []features.MCPTool {
 				if err != nil {
 					return features.MCPPlan{}, mcpInputError(err)
 				}
-				canonical, err := json.Marshal(pageArgs{Slug: n.slug, Title: n.title, Body: n.body, NavOrder: n.navOrder, PublishAt: a.PublishAt})
+				// 新しいページなので、本文のリンクは全部が取得の候補
+				candidates := slices.Sorted(slices.Values(n.links))
+				canonical, err := json.Marshal(pageCanonical{pageArgs{Slug: n.slug, Title: n.title, Body: n.body, NavOrder: n.navOrder, PublishAt: a.PublishAt}, candidates})
 				if err != nil {
 					return features.MCPPlan{}, err
 				}
@@ -187,17 +248,18 @@ func (f *Feature) MCPTools() []features.MCPTool {
 				if !n.publishAt.IsZero() {
 					action += "公開の操作をすると、" + features.MCPLocalTime(n.publishAt) + " から公開されます。"
 				}
+				action += fetchNote(candidates)
 				action += f.mcpNotes(ctx, n.slug, n.body)
 				summary := features.MCPSummary(action, "URL: /"+n.slug+"　ナビの順: "+navText(n.navOrder),
 					[]string{"タイトル", "本文"}, "タイトル:\n"+features.MCPQuote(n.title)+"\n本文:\n"+features.MCPQuote(n.body))
 				return features.MCPPlan{Summary: summary, Canonical: canonical, State: "new"}, nil
 			},
 			Apply: func(ctx context.Context, _ features.AgentPrincipal, canonical json.RawMessage, _ string) (any, error) {
-				a, err := decodePage(canonical)
+				a, err := decodeCanonical(canonical)
 				if err != nil {
 					return nil, err
 				}
-				id, err := f.save(ctx, 0, a.input())
+				id, err := f.save(ctx, 0, a.input(), requestOnly(a.Fetch))
 				if err != nil {
 					return nil, mcpInputError(err)
 				}
@@ -220,12 +282,17 @@ func (f *Feature) MCPTools() []features.MCPTool {
 				if err != nil {
 					return features.MCPPlan{}, mcpInputError(err)
 				}
-				canonical, err := json.Marshal(pageArgs{ID: a.ID, Slug: n.slug, Title: n.title, Body: n.body, NavOrder: n.navOrder, PublishAt: a.PublishAt})
+				// 取得の候補は、新しい本文のリンクのうち、そのページに取れた（ok）行が無いもの。読むだけで、通信しない
+				candidates, err := f.store.fetchCandidates(ctx, a.ID, n.links)
+				if err != nil {
+					return features.MCPPlan{}, err
+				}
+				canonical, err := json.Marshal(pageCanonical{pageArgs{ID: a.ID, Slug: n.slug, Title: n.title, Body: n.body, NavOrder: n.navOrder, PublishAt: a.PublishAt}, candidates})
 				if err != nil {
 					return features.MCPPlan{}, err
 				}
 				now := f.now()
-				action := "固定ページを編集します。"
+				action := "固定ページを編集します。" + fetchNote(candidates)
 				if p.Live(now) {
 					action += "【公開中の内容が直ちに変わります】"
 				}
@@ -255,7 +322,7 @@ func (f *Feature) MCPTools() []features.MCPTool {
 				return features.MCPPlan{Summary: summary, Canonical: canonical, State: mcpState(p)}, nil
 			},
 			Apply: func(ctx context.Context, _ features.AgentPrincipal, canonical json.RawMessage, state string) (any, error) {
-				a, err := decodePage(canonical)
+				a, err := decodeCanonical(canonical)
 				if err != nil {
 					return nil, err
 				}
@@ -268,12 +335,13 @@ func (f *Feature) MCPTools() []features.MCPTool {
 				if mcpState(p) != state {
 					return nil, features.ErrMCPConflict
 				}
-				if err := f.store.SaveIfUnchanged(ctx, p, a.input(), f.taken); err != nil {
+				if err := f.store.saveIfUnchangedPolicy(ctx, p, a.input(), f.taken, requestOnly(a.Fetch)); err != nil {
 					if errors.Is(err, features.ErrMCPConflict) {
 						return nil, err
 					}
 					return nil, mcpInputError(err)
 				}
+				f.wake() // 頼みはコミット済み。合図はその後に送る
 				f.afterChange(ctx)
 				return map[string]any{"id": a.ID}, nil
 			},
