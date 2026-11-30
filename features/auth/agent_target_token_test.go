@@ -163,7 +163,9 @@ func TestTargetToken_FollowsTargetEpochs(t *testing.T) {
 func TestTargetToken_ExpiryAndAccountEpoch(t *testing.T) {
 	ctx := context.Background()
 	a, b := targetFixture(t)
-	start := a.store.now()
+	// 発行の前に時計を秒の区切りで止める（発行の途中で秒をまたぐと、期限の境目が1秒ずれる）
+	start := time.Unix(a.store.now().Unix(), 0)
+	a.store.now = func() time.Time { return start }
 	tok := targetToken(t, a, "")
 	a.store.now = func() time.Time { return start.Add(agentTokenTTL - time.Second) }
 	if _, _, err := a.store.VerifyTargetAgentToken(ctx, tok, targetResource, b.ID); err != nil {
