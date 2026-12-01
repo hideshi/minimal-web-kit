@@ -139,6 +139,28 @@ func TestLinkPreviews_Keyboard(t *testing.T) {
 	}
 }
 
+// TestLinkPreviews_Layout は、リンクのプレビューが、広い幅ではカードと同じく横に並んで高さがそろい、
+// 狭い幅では1列になること、画像が1.91:1の枠に切り抜かれ、枠線で区切られることを確かめます。
+func TestLinkPreviews_Layout(t *testing.T) {
+	srv, _ := newPublicServer(t)
+	b := newBrowser(t)
+	const box = `(i => { const r = document.querySelectorAll('.link-previews li')[i].getBoundingClientRect(); return [r.top, r.bottom, r.height]; })`
+	b.do(t, chromedp.EmulateViewport(1100, 900), chromedp.Navigate(srv.URL+"/links"))
+	first, second := evaluate[[]float64](t, b, box+`(0)`), evaluate[[]float64](t, b, box+`(1)`)
+	if first[0] != second[0] || first[2] != second[2] {
+		t.Errorf("wide: items are not side by side with the same height: %v %v", first, second)
+	}
+	b.do(t, chromedp.EmulateViewport(360, 900))
+	first, second = evaluate[[]float64](t, b, box+`(0)`), evaluate[[]float64](t, b, box+`(1)`)
+	if second[0] < first[1] {
+		t.Errorf("narrow: items are not in one column: %v %v", first, second)
+	}
+	img := evaluate[[]string](t, b, `(() => { const i = document.createElement('img'); i.className = 'link-preview-image'; document.querySelector('.link-preview').prepend(i); const s = getComputedStyle(i); return [s.aspectRatio, s.objectFit, s.borderTopStyle]; })()`)
+	if img[0] != "1.91 / 1" || img[1] != "cover" || img[2] != "solid" {
+		t.Errorf("image style: %v", img)
+	}
+}
+
 // TestPublicScreens は、Siteを有効にした公開ページとログイン画面を撮り、狭い幅でページ全体が横にはみ出さないことを確かめます。
 func TestPublicScreens(t *testing.T) {
 	srv, itemPath := newPublicServer(t)

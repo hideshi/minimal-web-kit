@@ -354,9 +354,10 @@ func first(a, b string) string {
 }
 
 // clean は、制御文字を除き、連続する空白を1つにし、前後の空白を除いて、n 文字で切ります。
+// 切ったときは、末尾の1文字を「…」に替え、切ったことが読み手に分かるようにします（全体は n 文字以内）。
 func clean(s string, n int) string {
 	var b strings.Builder
-	space, count := false, 0
+	space, count, cut := false, 0, false
 	for _, r := range s {
 		switch {
 		case unicode.IsSpace(r):
@@ -365,13 +366,11 @@ func clean(s string, n int) string {
 		case unicode.IsControl(r) || unicode.Is(unicode.Cf, r):
 			continue
 		}
-		if count == n {
+		if count == n || (space && count+1 == n) {
+			cut = true
 			break
 		}
 		if space {
-			if count+1 == n {
-				break
-			}
 			b.WriteByte(' ')
 			count++
 			space = false
@@ -379,7 +378,11 @@ func clean(s string, n int) string {
 		b.WriteRune(r)
 		count++
 	}
-	return b.String()
+	if !cut || n < 1 {
+		return b.String()
+	}
+	rs := []rune(b.String())
+	return strings.TrimRight(string(rs[:len(rs)-1]), " ") + "…"
 }
 
 // Image は、画像を読みます。JPEG・PNGだけで、上限を超えたら size の失敗です。

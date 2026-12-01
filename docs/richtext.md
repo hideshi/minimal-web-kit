@@ -155,7 +155,7 @@
 
 | ブロック | HTML |
 |---|---|
-| リンクのプレビューの並び | `ul.link-previews`（`role="list"`）に、1件ごとの `li`。`li` の中は、項目の全体を1つの `a.link-preview`（`href` は書いたURL、同じタブ）。中に、画像（取れていれば。`alt=""`）、題名（`.link-preview-title`）、説明（取れていれば。`.link-preview-text`）、ホスト名（`.link-preview-host`）。`a` の中に、ほかの操作できる要素を置かない |
+| リンクのプレビューの並び | `ul.link-previews`（`role="list"`）に、1件ごとの `li`。`li` の中は、項目の全体を1つの `a.link-preview`（`href` は書いたURL、同じタブ）。中に、画像（取れていれば。`alt=""`）、題名（`.link-preview-title`）、説明（取れていれば。`.link-preview-text`）、ホスト名（`.link-preview-host`）。`a` の中に、ほかの操作できる要素を置かない。並びはカード（`.grid-3`）と同じ格子で、画像は1.91:1の枠に収め、説明は3行まで見せる |
 | 題名が無い・未取得・取得できなかった | 題名の代わりに、URLのホスト名とパスを出す（リンクの名前を空にしない） |
 
 ## 3. 表

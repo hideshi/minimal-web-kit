@@ -429,8 +429,8 @@ LINEでの一斉配信の送った記録（記事ごとに1行。`LINE_CHANNEL_I
 | `requested` | INTEGER | NO | 管理者が取得を頼んだかの印 | 同上 | 0 / 1。1の行だけを裏の処理が取りに行く |
 | `requested_at` | INTEGER | YES | 頼んだ順に取るため | 同上 | UNIX秒。頼んでいなければNULL |
 | `reason` | TEXT | NO | 取れなかった理由の表示 | 同上 | 固定の分類（blocked / timeout / http / format / size）か空。相手の応答は保存しない |
-| `title` | TEXT | NO | プレビューの題名 | 同上 | 100字まで。制御文字を除く |
-| `description` | TEXT | NO | プレビューの説明 | 同上 | 200字まで |
+| `title` | TEXT | NO | プレビューの題名 | 同上 | 100字まで。制御文字を除く。切ったときは末尾を「…」にする |
+| `description` | TEXT | NO | プレビューの説明 | 同上 | 200字まで。切ったときは末尾を「…」にする |
 | `image` | TEXT | NO | プレビューの画像 | 同上 | メディアの画像のファイル名か空。画像の本体はメディアの表 |
 | `fetched_at` | INTEGER | YES | 取った日時の表示 | 同上 | UNIX秒 |
 | `token` | TEXT | NO | 古い取得の結果で上書きしないための照合 | 同上 | 128ビットの乱数。作る・書き換える・頼み直すたびに替える |

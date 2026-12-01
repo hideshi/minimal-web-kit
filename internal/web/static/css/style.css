@@ -491,16 +491,15 @@ h3 { font-size: 1.1rem; margin-top: var(--space-md); margin-bottom: var(--space-
   color: var(--color-text-sub);
 }
 
-/* リンクのプレビュー（固定ページの本文の「リンク: 」の行）。縦に1列で、項目の全体が1つのリンク。
-   長いURL・題名は折り返し、横にはみ出さない */
+/* リンクのプレビュー（固定ページの本文の「リンク: 」の行）。カード（.grid-3）と同じ格子に並べ、
+   項目の全体が1つのリンク。長いURL・題名は折り返し、横にはみ出さない */
 .link-previews {
   list-style: none;
   padding-left: 0;
   margin-block: var(--space-md);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-sm);
-  max-width: 40rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  gap: var(--space-md);
 }
 
 .link-preview {
@@ -520,9 +519,24 @@ h3 { font-size: 1.1rem; margin-top: var(--space-md); margin-bottom: var(--space-
   background-color: var(--color-hover-surface);
 }
 
+/* 同じ行のカードの高さをそろえる */
+.link-previews > li {
+  display: flex;
+}
+
+.link-previews > li > .link-preview {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 画像はOGPの標準の比（1.91:1）の枠に収め、はみ出しは切る。縦長の画像でも1枚が画面を占めない。
+   画像の地がカードと同じ色でも本文と見分けられるよう、枠線で区切る */
 .link-preview-image {
   width: 100%;
   height: auto;
+  aspect-ratio: 1.91 / 1;
+  object-fit: cover;
+  border: 1px solid var(--color-border);
   border-radius: var(--radius);
 }
 
@@ -532,11 +546,19 @@ h3 { font-size: 1.1rem; margin-top: var(--space-md); margin-bottom: var(--space-
   text-decoration: underline;
 }
 
+/* 説明は3行までにする（全文は要素に残る） */
 .link-preview-text {
   color: var(--color-text-sub);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
 }
 
+/* 高さをそろえたカードで、ホスト名を下端に置く */
 .link-preview-host {
+  margin-top: auto;
   font-size: 0.9rem;
   color: var(--color-text-muted);
 }
