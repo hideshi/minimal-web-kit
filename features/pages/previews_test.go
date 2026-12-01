@@ -8,6 +8,7 @@ import (
 	"image/png"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -271,6 +272,63 @@ func TestPreviews_Rendered(t *testing.T) {
 	}
 	if n := len(fake.calls); n != 0 {
 		t.Errorf("rendering must not fetch: %v", fake.calls)
+	}
+}
+
+// TestPreviews_WrittenDescription は、行に書いた説明が、取得済み・未取得・取得できなかった・取得中のどの行でも
+// 取った説明より先に描かれ、ページの要約に入らず、説明だけを替えた保存では行（token・頼み）が変わらないこと、
+// URLに | ・｜ を含む行で書く人に警告することを確かめる。
+// 不変条件: PAGES-INV-27
+func TestPreviews_WrittenDescription(t *testing.T) {
+	fx := setup(t)
+	fx.f.fetcher = &fakeFetcher{}
+	body := "最初の段落。\n\nリンク: https://a.example | 書いた<説明>\nリンク: https://a.example | 二つ目\nリンク: https://b.example | 失敗の説明\nリンク: https://c.example | 取得中の説明\nリンク: https://d.example"
+	id := fx.create("links", "リンク", body, "", true)
+	fx.exec("UPDATE page_link_previews SET status = 'ok', requested = 0, title = '題', description = '取った説明' WHERE page_id = ? AND url = 'https://a.example'", id)
+	fx.exec("UPDATE page_link_previews SET status = 'failed', requested = 0, reason = 'http' WHERE page_id = ? AND url = 'https://b.example'", id)
+	fx.exec("UPDATE page_link_previews SET status = 'ok', requested = 0, description = '取ったD' WHERE page_id = ? AND url = 'https://d.example'", id)
+	got := fx.get("/links", nil).Body.String()
+	for _, want := range []string{
+		`<span class="link-preview-title">題</span><span class="link-preview-text">書いた&lt;説明&gt;</span>`,
+		`<span class="link-preview-title">題</span><span class="link-preview-text">二つ目</span>`,
+		`<span class="link-preview-title">b.example</span><span class="link-preview-text">失敗の説明</span>`,
+		`<span class="link-preview-title">c.example</span><span class="link-preview-text">取得中の説明</span>`,
+		`<span class="link-preview-text">取ったD</span>`,
+		`<meta name="description" content="最初の段落。">`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %s", want)
+		}
+	}
+	if strings.Contains(got, "取った説明") {
+		t.Error("written description must win over the fetched one")
+	}
+	// 未保存の行（プレビュー）でも説明を描く
+	pv := fx.post("/admin/pages/preview", url.Values{"id": {strconv.FormatInt(id, 10)}, "slug": {"links"}, "title": {"リンク"}, "body": {"リンク: https://e.example | 未保存の説明"}}, fx.admin).Body.String()
+	if !strings.Contains(pv, `<span class="link-preview-title">e.example</span><span class="link-preview-text">未保存の説明</span>`) {
+		t.Error("preview of an unsaved line must show the written description")
+	}
+
+	// 説明だけを替えた保存は、行を替えない（保存が頼み直す未取得・失敗の行は、先に取得済みにしておく。PAGES-INV-22）
+	fx.exec("UPDATE page_link_previews SET status = 'ok', requested = 0, reason = '' WHERE page_id = ?", id)
+	before := fx.rows(id)
+	edited := strings.ReplaceAll(body, "書いた<説明>", "替えた説明") + "\nリンク: https://d.example | 足した説明"
+	if w := fx.post("/admin/pages/"+strconv.FormatInt(id, 10), url.Values{"slug": {"links"}, "title": {"リンク"}, "body": {edited}}, fx.admin); w.Code != http.StatusSeeOther {
+		t.Fatalf("update: %d", w.Code)
+	}
+	if after := fx.rows(id); !maps.Equal(before, after) {
+		t.Errorf("rows changed:\n%v\n%v", before, after)
+	}
+
+	// URLに | ・｜ を含む行は、編集の画面とMCPの確認の文に警告する
+	for _, b := range []string{"リンク: https://a.example/x|説明", "リンク: https://a.example/x｜説明"} {
+		ws := fx.f.bodyWarnings(context.Background(), b)
+		if !slices.ContainsFunc(ws, func(w string) bool { return strings.Contains(w, "URLに「|」か「｜」") }) {
+			t.Errorf("%s: no warning: %v", b, ws)
+		}
+	}
+	if ws := fx.f.bodyWarnings(context.Background(), "リンク: https://a.example/x | 説明"); slices.ContainsFunc(ws, func(w string) bool { return strings.Contains(w, "URLに「|」か「｜」") }) {
+		t.Errorf("separated description must not warn: %v", ws)
 	}
 }
 

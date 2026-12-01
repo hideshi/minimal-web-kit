@@ -465,13 +465,14 @@ func TestInit_WarnsAboutOldLPLines(t *testing.T) {
 	link := fx.create("link", "リンク", "- [上へ](#top-1)", "", false)
 	banner := fx.create("banner", "帯", "帯: a | b", "", false)
 	preview := fx.create("preview", "プレビュー", "リンク: https://example.com", "", false)
-	fx.create("preview-not", "プレビューにならない", "リンク: http://example.com\nリンク\\: https://example.com", "", false)
+	fx.create("preview-not", "プレビューにならない", "リンク: http://example.com\nリンク\\: https://example.com\nリンク: https://example.com 説明", "", false)
+	described := fx.create("described", "説明つき", "リンク: https://example.com | 説明", "", false) // PAGES-INV-27: 版を上げて段落からプレビューになる行
 	fx.logs.Reset()
 	if err := fx.f.Init(fx.core.DB()); err != nil {
 		t.Fatal(err)
 	}
 	logs := fx.logs.String()
-	if want := fmt.Sprintf("page_ids=\"[%d %d %d %d %d %d %d]\"", card, hero, faq, anchor, link, banner, preview); !strings.Contains(logs, want) {
+	if want := fmt.Sprintf("page_ids=\"[%d %d %d %d %d %d %d %d]\"", card, hero, faq, anchor, link, banner, preview, described);!strings.Contains(logs, want) {
 		t.Errorf("warning lacks %s: %s", want, logs)
 	}
 	if strings.Contains(logs, "本文カナリア") {

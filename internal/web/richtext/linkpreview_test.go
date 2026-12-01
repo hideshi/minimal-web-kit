@@ -15,6 +15,10 @@ func linkDump(doc Doc) string {
 		if b.Kind == "links" {
 			var us []string
 			for _, l := range b.Links {
+				if l.Desc != "" {
+					us = append(us, l.URL+"«"+l.Desc+"»")
+					continue
+				}
 				us = append(us, l.URL)
 			}
 			out = append(out, "links("+strings.Join(us, ",")+")")
@@ -78,6 +82,73 @@ func TestParseForPages_LinkPreviews(t *testing.T) {
 	}
 }
 
+// TestParseForPages_LinkDescriptions は docs/richtext.md 6節の、行に説明を書いたリンクのプレビューの例を確かめる
+// （説明の指定、URLの中の |、拒む文字、数え方）。
+// 不変条件: PAGES-INV-27
+func TestParseForPages_LinkDescriptions(t *testing.T) {
+	d200 := strings.Repeat("あ", 200)
+	d201 := strings.Repeat("あ", 201)
+	desc := "リンク: https://example.com | 説明"
+	var fortyNine []string
+	for i := range 49 {
+		if i > 0 && i%24 == 0 {
+			fortyNine = append(fortyNine, "")
+		}
+		fortyNine = append(fortyNine, desc)
+	}
+	links := func(n int) string {
+		return "links(" + strings.TrimSuffix(strings.Repeat("https://example.com«説明»,", n), ",") + ")"
+	}
+	cases := []struct{ in, want string }{
+		{"リンク: https://example.com | 日本語の紹介", "links(https://example.com«日本語の紹介»)"},
+		{"リンク: https://example.com\t|説明  ", "links(https://example.com«説明»)"},
+		{"リンク: https://example.com | a | b", "links(https://example.com«a | b»)"},
+		{"リンク: https://example.com | **太字** [x](/y) \\", "links(https://example.com«**太字** [x](/y) \\»)"},
+		{"リンク: https://example.com/x|y", "links(https://example.com/x|y)"},
+		{"リンク: https://example.com/x|y | 説明", "links(https://example.com/x|y«説明»)"},
+		{"リンク: https://example.com/x|説明", "links(https://example.com/x|説明)"},
+		{"リンク: https://example.com/x｜説明", "links(https://example.com/x｜説明)"},
+		{"リンク: https://example.com|説明", "p(リンク: https://example.com|説明)"},
+		{"リンク: https://example.com　| 説明", "links(https://example.com«説明»)"},
+		{"リンク: https://example.com   |説明", "links(https://example.com«説明»)"},
+		{"リンク: https://example.com | " + d200, "links(https://example.com«" + d200 + "»)"},
+		{"リンク: https://example.com | a\\|b", "links(https://example.com«a\\|b»)"},
+		{"リンク: https://example.com || 説明", "links(https://example.com«| 説明»)"},
+		{"リンク: https://example.com | 開発者👨\u200d💻向け", "links(https://example.com«開発者👨\u200d💻向け»)"},
+		{"リンク: https://example.com | a\nリンク: https://example.com | b", "links(https://example.com«a»,https://example.com«b»)"},
+		{"リンク: https://example.com |", "p(リンク: https://example.com |)"},
+		{"リンク: https://example.com |　", "p(リンク: https://example.com |)"},
+		{"リンク: https://example.com 説明", "p(リンク: https://example.com 説明)"},
+		{"リンク: https://example.com | " + d201, "p(リンク: https://example.com | " + d201 + ")"},
+		{"リンク: https://example.com ｜ 説明", "p(リンク: https://example.com ｜ 説明)"},
+		{"リンク: https://example.com a | 説明", "p(リンク: https://example.com a | 説明)"},
+		{"リンク: /about | 説明", "p(リンク: /about | 説明)"},
+		{"リンク: http://example.com | 説明", "p(リンク: http://example.com | 説明)"},
+		{"リンク: https://example.com | a\u202eb", "p(リンク: https://example.com | a\u202eb)"},
+		{"リンク: https://example.com | a\u2066b", "p(リンク: https://example.com | a\u2066b)"},
+		{"リンク: https://example.com | a\u2028b", "p(リンク: https://example.com | a\u2028b)"},
+		{"リンク: https://example.com | a\tb", "p(リンク: https://example.com | a\tb)"},
+		{strings.Join(fortyNine, "\n"), links(24) + "\n" + links(24) + "\np(" + desc + ")"},
+	}
+	for _, c := range cases {
+		doc, err := ParseForPages(c.in)
+		if err != nil {
+			t.Fatalf("%q: %v", c.in, err)
+		}
+		if got := linkDump(doc); got != c.want {
+			t.Errorf("%q:\n got %s\nwant %s", c.in, got, c.want)
+		}
+	}
+	// 同じURLで説明の違う行は、取りに行く先が1つ
+	doc, err := ParseForPages("リンク: https://example.com | a\nリンク: https://example.com | b\nリンク: https://example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := doc.LinkURLs(); !slices.Equal(got, []string{"https://example.com"}) {
+		t.Errorf("LinkURLs: %v", got)
+	}
+}
+
 // TestParseForPages_LinkURLs は、取りに行くURLが、読んだ行のURLから重複を除いた出現の順になることを確かめる。
 func TestParseForPages_LinkURLs(t *testing.T) {
 	doc, err := ParseForPages("リンク: https://b.example\nリンク: https://a.example\n\nリンク: https://b.example\nリンク: http://c.example")
@@ -112,6 +183,8 @@ func TestParseForPages_LinkLinearTime(t *testing.T) {
 		"lines": repeatLines("リンク: https://example.com", 10000),
 		"long":  "リンク: " + strings.Repeat("a", 50000),
 		"url":   "リンク: https://example.com/" + strings.Repeat("a", 49000),
+		"desc":  "リンク: https://example.com | " + strings.Repeat("あ", 50000),
+		"descs": repeatLines("リンク: https://example.com | "+strings.Repeat("あ", 200), 2000),
 	} {
 		start := time.Now()
 		if _, err := ParseForPages(body); err != nil {

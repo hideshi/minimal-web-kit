@@ -98,6 +98,7 @@ type Block struct {
 // Title が空なら、描く側はホスト名とパス（Fallback）を題名の代わりに出します。
 type LinkPreview struct {
 	URL      string // 本文に書いたURL（docs/richtext.md 5節の許可を通った https:// の外部）
+	Desc     string // 行に書いた説明（docs/richtext.md 2.5節の「説明の指定」）。Text より先に描く
 	Title    string
 	Text     string // 説明
 	Host     string
@@ -166,16 +167,26 @@ func (d Doc) LinkURLs() []string {
 // linkPrefix は、リンクのプレビューの行の前置きです（docs/richtext.md 2.5節）。
 const linkPrefix = "リンク: "
 
-// linkLine は、行がリンクのプレビューの形なら項目を返します。後ろは走査せず、前後の空白を除いた生の文字を
-// 1つのURLとして5節の許可に通し、https:// の外部だけを認めます。ホスト名と、題名の代わりに出す文字
-// （ホスト名とパス）もここで決めるので、描く側が何も入れなくてもリンクの名前は空になりません。
-// 読む時間は行の長さに比例します。
+// maxLinkDesc は、行に書く説明の最大の文字数（コードポイントの数）です（docs/richtext.md 2.5節）。
+const maxLinkDesc = 200
+
+// linkLine は、行がリンクのプレビューの形なら項目を返します。後ろは記法として走査せず、前後の空白を除いた生の文字を
+// 最初の空白で前と後ろに分けます。前を1つのURLとして5節の許可に通し、https:// の外部だけを認めます。後ろがあれば、
+// 「| 説明」の形（linkDesc）のときだけ当たります。ホスト名と、題名の代わりに出す文字（ホスト名とパス）もここで決めるので、
+// 描く側が何も入れなくてもリンクの名前は空になりません。読む時間は行の長さに比例します。
 func linkLine(line string) (LinkPreview, bool) {
 	rest, ok := strings.CutPrefix(line, linkPrefix)
 	if !ok {
 		return LinkPreview{}, false
 	}
 	raw := strings.TrimSpace(rest)
+	desc := ""
+	if i := strings.IndexFunc(raw, unicode.IsSpace); i >= 0 {
+		if desc, ok = linkDesc(raw[i:]); !ok {
+			return LinkPreview{}, false
+		}
+		raw = raw[:i]
+	}
 	if !strings.HasPrefix(raw, "https://") || AllowedURL(raw) != raw {
 		return LinkPreview{}, false
 	}
@@ -184,7 +195,37 @@ func linkLine(line string) (LinkPreview, bool) {
 		return LinkPreview{}, false
 	}
 	host := u.Hostname()
-	return LinkPreview{URL: raw, Host: host, Fallback: host + strings.TrimSuffix(u.Path, "/")}, true
+	return LinkPreview{URL: raw, Desc: desc, Host: host, Fallback: host + strings.TrimSuffix(u.Path, "/")}, true
+}
+
+// linkDesc は、URLの後ろ（空白で始まる）が「| 説明」の形なら説明を返します。説明は前後の空白を除いて1〜200文字で、
+// 拒む文字を含まないものだけです。中の |・\・記法は読まず、そのままの文字にします（docs/richtext.md 2.5節）。
+func linkDesc(after string) (string, bool) {
+	s, ok := strings.CutPrefix(strings.TrimLeftFunc(after, unicode.IsSpace), "|")
+	if !ok {
+		return "", false
+	}
+	s = strings.TrimSpace(s)
+	n := 0
+	for _, r := range s {
+		n++
+		if n > maxLinkDesc || rejectedDescRune(r) {
+			return "", false
+		}
+	}
+	return s, n > 0
+}
+
+// rejectedDescRune は、説明に使えない文字（制御文字、行・段落の区切り、文字の向きを変える書式文字）かを返します。
+// 絵文字をつなぐ U+200D などほかの書式文字は、説明は人が読む文で行き先を偽れないので、拒みません。
+func rejectedDescRune(r rune) bool {
+	switch {
+	case unicode.IsControl(r), r == 0x2028, r == 0x2029, r == 0x061c, r == 0x200e, r == 0x200f:
+		return true
+	case r >= 0x202a && r <= 0x202e, r >= 0x2066 && r <= 0x2069:
+		return true
+	}
+	return false
 }
 
 // Images は、本文の画像のファイル名を、重ねずに出てくる順で返します。

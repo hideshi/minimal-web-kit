@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"minimal-web-kit/features"
@@ -305,10 +306,13 @@ func (f *Feature) linkParts(ctx context.Context, doc *richtext.Doc, pageID int64
 			images = nil // 画像なしで描く
 		}
 	}
-	unsaved, failed, busy := 0, 0, 0
+	unsaved, failed, busy, bar := 0, 0, 0, 0
 	for i := range doc.Blocks {
 		for j := range doc.Blocks[i].Links {
 			l := &doc.Blocks[i].Links[j]
+			if strings.ContainsAny(l.URL, "|｜") {
+				bar++
+			}
 			p, ok := byURL[l.URL]
 			switch {
 			case !ok:
@@ -322,7 +326,7 @@ func (f *Feature) linkParts(ctx context.Context, doc *richtext.Doc, pageID int64
 			if p.Status != previewOK {
 				continue
 			}
-			l.Title, l.Text = p.Title, p.Description
+			l.Title, l.Text = p.Title, p.Description // 行に書いた説明（Desc）は、描く側が先に出す（PAGES-INV-27）
 			if img, ok := images[p.Image]; ok && p.Image != "" {
 				l.Src, l.Width, l.Height = img.Src, img.Width, img.Height
 				if preview {
@@ -340,6 +344,9 @@ func (f *Feature) linkParts(ctx context.Context, doc *richtext.Doc, pageID int64
 	}
 	if failed > 0 {
 		out = append(out, "リンク先のプレビューを取得できなかったリンクがあります（"+strconv.Itoa(failed)+"件）。文字のリンクで表示されます。")
+	}
+	if bar > 0 {
+		out = append(out, "URLに「|」か「｜」を含むリンクの行があります（"+strconv.Itoa(bar)+"件）。説明を書くなら、URLの後ろに空白を入れてから「| 説明」と書いてください。")
 	}
 	return out
 }
