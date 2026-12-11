@@ -76,11 +76,24 @@
 - 読み込む画面の応答だけ `web.AllowScripts` でCSPを緩め、テンプレートの検査（`test/template_test.go`）の許可リストに足す。
 - ブラウザでの操作を `test/browser/` のテスト（`make test-ui`）に書く。画面読み上げソフトでの確認は手で行い、未確認なら未確認と書く。
 
-## 6. カタログで承認済みの利用範囲
+## 6. 承認済みの利用範囲
+
+htmx は Core に1つ置き（`internal/web/static/js/htmx.min.js`、テンプレートでは `{{asset "js/htmx.min.js"}}`）、承認した画面で共有する。版・ハッシュ・更新の手順は `internal/web/third_party/htmx/README.md`。読み込む画面は `test/template_test.go` の `htmxScreens` にあり、どの画面も meta の設定で eval・応答の script・スタイルの挿入・ほかのオリジンへの要求・履歴の HTML の保存を止める（`TestHTMX_SafeConfiguration`）。画面を足すのは承認境界4・5に当たる。
+
+### 6.1 カタログの公開一覧
 
 公開一覧のGET検索・ページ送りだけに、固定版htmxとcatalog.jsを使う。script-srcはこの画面だけself。設定はheadのmetaに置き、allowEval/allowScriptTags/includeIndicatorStylesはfalse、selfRequestsOnlyはtrue、historyCacheSizeは0。historyRestoreAsHxRequestはfalse、refreshOnHistoryMissはtrueとして、履歴復元はページ全体の取得に戻す。管理画面・詳細では読み込まない。
 検索後はフォームにフォーカスを残し、ページ送り後は結果見出しへ移す。固定したrole=status領域を更新する。失敗時は元の結果を残し、通常GETでの再試行を提供する。新しい検索で古い要求を取り消す。管理操作は通常のフォームのcsrf_tokenを使う（Admin.Formは現状ヘッダーのトークンを検証しない）。
 管理画面の項目の作成・編集画面では、タグ選択にCoreのコンボボックス部品を使う。Alpine.jsはタグ選択の比較試作（`experiment/catalog-tags` ブランチ）でだけ評価し、採用しなかった。比較の内容と結果は [catalog-ui-comparison-plan.md](plans/catalog-ui-comparison-plan.md) にある。
+
+### 6.2 備品の貸出の記録（`/admin/lending/new`）
+
+管理画面で htmx を使う唯一の画面。行の追加・絞り込み・送信（POST）を、記録の画面の部分（`#lending-form`）の差し替えにし、`lending.js` で変化の通知とフォーカスを扱う。script-srcはこの画面の応答だけself。貸出の一覧・詳細・返却・取消・備品の画面では読み込まない。決めた理由は、通信の失敗で入力が失われないこと（E0〜E3 の比較、[lending-ui-comparison.md](plans/lending-ui-comparison.md)）。
+
+- 設定: allowEval/allowScriptTags/includeIndicatorStylesはfalse、selfRequestsOnlyはtrue、historyEnabledはfalse（履歴を使わない）。`responseHandling` で 400・409・503 も差し替え、成功は `HX-Redirect` で伝票の詳細へ移す（サーバーは `HX-Request` のときだけ 204 と `HX-Redirect` を返す）。送信中の2回目は `hx-sync="this:drop"` で送らない。
+- 失敗: 通信の失敗・時間切れ・記録の画面でない応答（ログインの期限切れ等）では差し替えず、入力を残して `role="alert"` の知らせへフォーカスを移す。
+- フォーカス: 差し替えの後は、誤りのある最初の欄、足した行（`autofocus`）、案内、差し替えの前の要素の順に移す。
+- 送信の守り: htmx の送信は本当の `Origin` を付けるので、本番は `AUTH_ORIGIN` の設定が要る（キットのフォームの守りは、`Origin` を `null` か `AUTH_ORIGIN` と照合する）。CSRFはフォームの `csrf_token` をそのまま送る。
 
 ## 7. テーマ（配色と書体の差し替え）
 

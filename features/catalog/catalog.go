@@ -268,7 +268,7 @@ func (f *Feature) handleList(w http.ResponseWriter, r *http.Request) {
 		pg.Prev = 0
 		pg.Next = 0
 	}
-	data := map[string]any{"HTMXURL": htmxURL, "CatalogScriptURL": catalogScriptURL, "Title": "カタログ", "Description": "公開中のカタログです。", "CanonicalPath": "/catalog", "Items": items, "Filter": filter, "Page": pg}
+	data := map[string]any{"CatalogScriptURL": catalogScriptURL, "Title": "カタログ", "Description": "公開中のカタログです。", "CanonicalPath": "/catalog", "Items": items, "Filter": filter, "Page": pg}
 	shown := filter
 	if invalidFilter {
 		// 公開候補に無い分類の指定は、存在しないものと同じ扱い（CATALOG-INV-1）。選択の状態は出さない
@@ -364,33 +364,30 @@ func (f *Feature) SitemapEntries(ctx context.Context) ([]web.SitemapEntry, error
 	return entries, rows.Err()
 }
 
-// scriptURL は、公開一覧が読み込むJSの版付きのURLを返します。ファイルは埋め込みなので、起動の後は変わりません。
-func scriptURL(name string) string {
-	body, err := contentFS.ReadFile("static/" + name)
+// catalogScriptURL は、公開一覧が読み込む catalog.js の版付きのURLです。ファイルは埋め込みなので、起動の後は変わりません。
+// htmx は Core の /static/js/htmx.min.js（テンプレートの {{asset}}）を使います。
+var catalogScriptURL = func() string {
+	body, err := contentFS.ReadFile("static/catalog.js")
 	if err != nil {
 		panic(err)
 	}
-	return "/catalog/static/" + name + "?v=" + web.ContentVersion(body)
-}
-
-var htmxURL, catalogScriptURL = scriptURL("htmx.min.js"), scriptURL("catalog.js")
+	return "/catalog/static/catalog.js?v=" + web.ContentVersion(body)
+}()
 
 func (f *Feature) RegisterIsolatedRoutes(mux *web.IsolatedMux) {
 	mux.HandleFunc("GET /catalog", f.handleList)
 	mux.HandleFunc("GET /catalog/{id}", f.handleShow)
 	mux.Handle("GET /catalog/{rest...}", http.NotFoundHandler())
-	for _, name := range []string{"htmx.min.js", "catalog.js"} {
-		mux.HandleFunc("GET /catalog/static/"+name, func(w http.ResponseWriter, r *http.Request) {
-			body, err := contentFS.ReadFile("static/" + name)
-			if err != nil {
-				f.fail(w)
-				return
-			}
-			web.VersionedCache(w, r, web.ContentVersion(body))
-			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-			_, _ = w.Write(body)
-		})
-	}
+	mux.HandleFunc("GET /catalog/static/catalog.js", func(w http.ResponseWriter, r *http.Request) {
+		body, err := contentFS.ReadFile("static/catalog.js")
+		if err != nil {
+			f.fail(w)
+			return
+		}
+		web.VersionedCache(w, r, web.ContentVersion(body))
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		_, _ = w.Write(body)
+	})
 	if f.admin != nil {
 		f.registerAdmin(mux)
 	}

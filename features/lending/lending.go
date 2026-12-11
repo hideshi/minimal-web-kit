@@ -21,6 +21,19 @@ var migrationSQL string
 //go:embed views/*.html
 var viewsFS embed.FS
 
+// lendingScript は、貸出の記録の画面だけで htmx（Core の /static/js/htmx.min.js）と一緒に読み込むJSです。
+//
+//go:embed static/lending.js
+var lendingScript []byte
+
+var lendingScriptURL = "/lending/static/lending.js?v=" + web.ContentVersion(lendingScript)
+
+func handleLendingScript(w http.ResponseWriter, r *http.Request) {
+	web.VersionedCache(w, r, web.ContentVersion(lendingScript))
+	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+	_, _ = w.Write(lendingScript)
+}
+
 // Feature は同梱機能の備品の貸出（lending）です。備品の台帳・貸出伝票・貸出の明細を、自前の表で扱います。
 // 全ての画面にログインが要ります。借りる人の呼び名に管理者認証のアカウントの一覧を使うので、federatedauth とは組み合わせられません。
 // 業務記録（features/records）の表は読み書きしません。

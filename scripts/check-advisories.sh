@@ -10,7 +10,7 @@ set -eu
 } | grep -v '^minimal-web-kit' | sort -u >"${TMPDIR:-/tmp}/kit-modules.$$"
 trap 'rm -f "${TMPDIR:-/tmp}/kit-modules.$$"' EXIT
 
-htmx=$(sed -n 's/.*htmx \([0-9][0-9.]*\)、.*/\1/p' features/catalog/static/README.md | head -1)
+htmx=$(sed -n 's/.*htmx \([0-9][0-9.]*\)、.*/\1/p' internal/web/third_party/htmx/README.md | head -1)
 if [ ! -s "${TMPDIR:-/tmp}/kit-modules.$$" ] || [ -z "$htmx" ]; then
 	echo "調べる対象を読めません" >&2
 	exit 2

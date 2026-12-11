@@ -24,8 +24,6 @@ var crossSitePrefixes = []string{"/oidc/", "/agent/", "/mcp", "/.well-known/", "
 var unresolvedRoutesOK = map[string]int{
 	// IsolatedMux.HandleFunc と、独立経路をCoreの mux へ写す処理。経路は呼び出し元の登録で読む
 	"../internal/web/handler.go": 3,
-	// カタログの公開一覧で読み込む同梱のJS（/catalog/static/ の2つ）を、名前の一覧から登録する
-	"../features/catalog/catalog.go": 1,
 	// 経路ではなく、ログの出力（slog.Handler の Handle）を内側へ渡す呼び出し
 	"../internal/notify/notify.go": 1,
 }

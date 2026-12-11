@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -20,6 +21,7 @@ import (
 	"minimal-web-kit/features/lending"
 	"minimal-web-kit/internal/app"
 	"minimal-web-kit/internal/store"
+	"minimal-web-kit/internal/web"
 )
 
 type lendEnv struct {
@@ -233,6 +235,58 @@ func TestLending_DoubleSubmitAndAddRow(t *testing.T) {
 	var n int
 	if err := e.core.DB().QueryRow("SELECT COUNT(*) FROM lending_slips").Scan(&n); err != nil || n != 1 {
 		t.Fatalf("伝票の数 %d %v", n, err)
+	}
+}
+
+// JSを読み込むのは貸出の記録の画面だけ。その応答だけ script-src 'self'。htmx の送信の成功は 204 と HX-Redirect、
+// 通常の送信は 303 のまま。誤りの応答はJSの有無で同じ。
+// 不変条件: LENDING-INV-19
+func TestLending_ScriptsOnlyOnRecordScreen(t *testing.T) {
+	e := newLendEnv(t, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	alice := e.user("user")
+	a, b := e.item("A-001"), e.item("A-002")
+	htmx, err := web.AssetURL("js/htmx.min.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	form := e.get(alice, "/admin/lending/new")
+	body := form.Body.String()
+	if !strings.Contains(form.Header().Get("Content-Security-Policy"), "script-src 'self'") ||
+		!strings.Contains(body, `<script src="`+htmx+`" defer></script>`) || !strings.Contains(body, `/lending/static/lending.js?v=`) || !strings.Contains(body, `hx-post="/admin/lending/new"`) {
+		t.Fatalf("記録の画面がJSを読み込まない: %q", form.Header().Get("Content-Security-Policy"))
+	}
+	slip := slipFromLocation(t, e.post(alice, "/admin/lending/new", url.Values{"due_date": {"2099-01-01"}, "item": {itoa64(a)}}).Result())
+	for _, path := range []string{"/admin/lending", "/admin/lending/" + slip, "/admin/lending/" + slip + "/cancel", "/admin/lending-items", "/admin/lending-items/" + itoa64(a)} {
+		w := e.get(alice, path)
+		if w.Code != http.StatusOK || !strings.Contains(w.Header().Get("Content-Security-Policy"), "script-src 'none'") || strings.Contains(w.Body.String(), "<script") {
+			t.Errorf("%s: %d %q", path, w.Code, w.Header().Get("Content-Security-Policy"))
+		}
+	}
+	script := e.get(alice, "/lending/static/lending.js")
+	if script.Code != http.StatusOK || !strings.HasPrefix(script.Header().Get("Content-Type"), "text/javascript") {
+		t.Fatalf("lending.js: %d", script.Code)
+	}
+
+	hx := func(values url.Values) *httptest.ResponseRecorder {
+		values.Set("csrf_token", alice.csrf)
+		req := httptest.NewRequest(http.MethodPost, "/admin/lending/new", strings.NewReader(values.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("Origin", "null")
+		req.Header.Set("Sec-Fetch-Site", "same-origin")
+		req.Header.Set("HX-Request", "true")
+		req.AddCookie(alice.cookie)
+		w := httptest.NewRecorder()
+		e.routes.ServeHTTP(w, req)
+		return w
+	}
+	w := hx(url.Values{"due_date": {"2099-01-01"}, "item": {itoa64(b)}})
+	if w.Code != http.StatusNoContent || !strings.HasPrefix(w.Header().Get("HX-Redirect"), "/admin/lending/") || w.Header().Get("Location") != "" {
+		t.Fatalf("htmx の成功: %d %q", w.Code, w.Header().Get("HX-Redirect"))
+	}
+	bad := url.Values{"due_date": {"2000-01-01"}, "item": {itoa64(a)}}
+	plain, viaHX := e.post(alice, "/admin/lending/new", bad), hx(bad)
+	if plain.Code != http.StatusBadRequest || viaHX.Code != http.StatusBadRequest || !strings.Contains(viaHX.Body.String(), `id="lending-form"`) {
+		t.Fatalf("誤りの応答: %d %d", plain.Code, viaHX.Code)
 	}
 }
 

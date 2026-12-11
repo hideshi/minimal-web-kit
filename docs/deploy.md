@@ -123,7 +123,7 @@ example.com {
 - **プロキシのアクセスログに注意してください。** nginxは既定で、IPアドレス・User-Agent・URLを記録します。アプリはこれらを記録しない作りなので、プロキシ側で記録しないか、保持期間を決めて `/privacy` の説明と合わせます。Caddyは `log` を書かなければアクセスログを出しません。
 - ファイアウォールでは、SSHと80・443番だけを開けます。8080番は外部に開けません。
 - 大量のリクエストへの対策（レート制限等）は、キットの範囲外です。プロキシやCloudflare等で行います。
-- **`/static/` のキャッシュ**: 同梱のレイアウトは、CSS・アイコンを中身の版付きのURL（`?v=` に中身のハッシュ）で読み込みます（カタログの公開一覧のJS `/catalog/static/` も同じです）。キットは、版が一致すれば `public, max-age=31536000, immutable`、版が無いか古ければ `public, max-age=600` を指定します。前段にCDNを置くときは、次の2つを別々に確かめてください。
+- **`/static/` のキャッシュ**: 同梱のレイアウトは、CSS・アイコンを中身の版付きのURL（`?v=` に中身のハッシュ）で読み込みます（同梱の htmx `/static/js/htmx.min.js`、カタログの公開一覧のJS `/catalog/static/`、貸出の記録の画面のJS `/lending/static/` も同じです）。キットは、版が一致すれば `public, max-age=31536000, immutable`、版が無いか古ければ `public, max-age=600` を指定します。前段にCDNを置くときは、次の2つを別々に確かめてください。
   - **ブラウザ向けの期間**: Cloudflare の Browser Cache TTL は、元の応答の期間が設定より短いと、設定の値まで引き上げます。版の無いURL（OGPの画像等）も10分で返したいなら、「Respect Existing Headers」にします。版付きのURLは1年を指定しているため、この設定の影響を受けません。
   - **キャッシュのキー**: `/static/` のキャッシュのキーにクエリ（`v`）を含めます。Cloudflare のキャッシュレベルを「Ignore Query String」にすると、違う版のURLが同じキャッシュになり、更新が届きません（既定の「Standard」は含めます）。
   - **確かめ方**: 配備の前後で、HTMLの中のCSSのURL（`?v=` の値）が変わり、新しいURLが新しい中身を返すことを確かめます。古い版のURLにも今の中身を返す作りのため、同じ稼働版に違う `v` を送って中身を比べても確かめられません。
@@ -348,7 +348,7 @@ SITE_URL=https://example.com CONTACT_FORM_URL=https://forms.example.com/... go r
 ## カタログを使う場合
 
 `make add-catalog` はAuthも有効にします。`/admin/catalog` はシステム管理者・サイト管理者の両方が使えます。AuthのOrigin・RP ID・Secure Cookieは既存の管理者認証の設定を適用してください。カタログはSQLiteを使うため静的書き出しはできません。
-公開一覧だけ同梱htmxとcatalog.jsを自サイトから配信し、CSPのscript-srcをselfにします。CDNや外部APIへの通信はありません。プロキシでCSPを上書きする場合はこの画面だけの例外と、他画面のnoneを維持してください。カタログのHTMLはno-storeを維持し、通常/断片/履歴復元のVaryを削除しないでください。
+公開一覧だけ同梱htmx（Coreの `/static/js/htmx.min.js`）とcatalog.jsを自サイトから読み込み、CSPのscript-srcをselfにします。CDNや外部APIへの通信はありません。プロキシでCSPを上書きする場合はこの画面だけの例外と、他画面のnoneを維持してください。カタログのHTMLはno-storeを維持し、通常/断片/履歴復元のVaryを削除しないでください。
 データは明示削除まで保持し、機能を外しても残ります。バックアップとWALの保持・削除は運営者が決めてください。取得・保存内容はデータ台帳6節にあります。
 
 ## 備品の貸出を使う場合

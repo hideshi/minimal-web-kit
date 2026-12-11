@@ -1,6 +1,7 @@
 package test
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -42,7 +43,8 @@ func TestJavaScript_OnlyApprovedFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	slices.Sort(found)
-	approved := []string{"../features/auth/static/webauthn.js", "../features/catalog/static/catalog.js", "../features/catalog/static/htmx.min.js", "../internal/web/static/js/analytics.js", "../internal/web/static/js/combobox.js"}
+	approved := []string{"../features/auth/static/webauthn.js", "../features/catalog/static/catalog.js", "../features/lending/static/lending.js",
+		"../internal/web/static/js/analytics.js", "../internal/web/static/js/combobox.js", "../internal/web/static/js/htmx.min.js"}
 	if !slices.Equal(found, approved) {
 		t.Fatalf("only explicitly approved auth/catalog JavaScript is allowed, found %v", found)
 	}
@@ -88,6 +90,63 @@ func TestTemplate_StaticAssetsUseAsset(t *testing.T) {
 	}
 }
 
+// htmxScreens は、htmx を読み込んでよい画面のテンプレートと、その画面のつなぎのJSです（AGENTS.md のコア原則3）。
+// 足すのは承認境界4・5に当たる。
+var htmxScreens = map[string][]string{
+	"../features/catalog/views/list.html":      {`<script src="{{.CatalogScriptURL}}" defer></script>`},
+	"../features/lending/views/slip_form.html": {`<script src="{{.LendingScriptURL}}" defer></script>`},
+}
+
+const htmxScriptTag = `<script src="{{asset "js/htmx.min.js"}}" defer></script>`
+
+// TestHTMX_SafeConfiguration は、htmx を読み込む全部の画面が、<meta name="htmx-config"> で
+// eval・応答の script の評価・スタイルの挿入・ほかのオリジンへの要求を止め、履歴の HTML を保存しないことを確かめます。
+func TestHTMX_SafeConfiguration(t *testing.T) {
+	files, _ := featureViews()
+	core, _ := filepath.Glob("../internal/web/views/*.html")
+	found := 0
+	for _, file := range append(core, files...) {
+		content, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(content), "js/htmx.min.js") {
+			continue
+		}
+		found++
+		if _, ok := htmxScreens[filepath.ToSlash(file)]; !ok {
+			t.Errorf("%s loads htmx but is not an approved screen", file)
+		}
+		match := regexp.MustCompile(`name="htmx-config" content='([^']+)'`).FindSubmatch(content)
+		if match == nil {
+			t.Errorf("%s: no htmx-config meta", file)
+			continue
+		}
+		var config map[string]any
+		if err := json.Unmarshal(match[1], &config); err != nil {
+			t.Errorf("%s: %v", file, err)
+			continue
+		}
+		for _, key := range []string{"allowEval", "allowScriptTags", "includeIndicatorStyles"} {
+			if config[key] != false {
+				t.Errorf("%s: %s must be false", file, key)
+			}
+		}
+		if config["selfRequestsOnly"] != true {
+			t.Errorf("%s: selfRequestsOnly must be true", file)
+		}
+		if config["historyEnabled"] != false && config["historyCacheSize"] != float64(0) {
+			t.Errorf("%s: history HTML must not be stored (historyEnabled false or historyCacheSize 0)", file)
+		}
+		if settle, _ := config["attributesToSettle"].([]any); len(settle) != 1 || settle[0] != "class" {
+			t.Errorf("%s: attributesToSettle must be [class] (no style copying)", file)
+		}
+	}
+	if found != len(htmxScreens) {
+		t.Errorf("htmx screens: found %d, approved %d", found, len(htmxScreens))
+	}
+}
+
 // TestTemplate_NoInlineStylesOrScripts は全HTMLテンプレートにインラインstyle属性、タグ、イベントハンドラがないことを検証します。
 func TestTemplate_NoInlineStylesOrScripts(t *testing.T) {
 	coreFiles, err := filepath.Glob("../internal/web/views/*.html")
@@ -126,15 +185,16 @@ func TestTemplate_NoInlineStylesOrScripts(t *testing.T) {
 			if strings.Count(str, "<script") != 1 || strings.Count(str, tag) != 1 {
 				t.Errorf("%s may contain only %s", file, tag)
 			}
-		} else if filepath.ToSlash(file) == "../features/catalog/views/list.html" {
-			for _, tag := range []string{`<script src="{{.HTMXURL}}" defer></script>`, `<script src="{{.CatalogScriptURL}}" defer></script>`} {
+		} else if tags, ok := htmxScreens[filepath.ToSlash(file)]; ok {
+			// 承認済みの例外: htmx（Core の1本）と、その画面のつなぎのJSだけを読み込める
+			for _, tag := range append([]string{htmxScriptTag}, tags...) {
 				if strings.Count(str, tag) != 1 {
-					t.Errorf("missing approved catalog script: %s", tag)
+					t.Errorf("missing approved script in %s: %s", file, tag)
 				}
 				str = strings.ReplaceAll(str, tag, "")
 			}
 			if strings.Contains(str, "<script") {
-				t.Errorf("unapproved catalog script in %s", file)
+				t.Errorf("unapproved script in %s", file)
 			}
 		} else if filepath.Base(file) == "components.html" {
 			// 承認済みの例外: アクセス解析の部品だけ、自サイトの analytics.js を1つ読み込める

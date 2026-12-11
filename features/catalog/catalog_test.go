@@ -182,13 +182,13 @@ func TestPublicRoutesPrivacyAndRepresentations(t *testing.T) {
 				}
 			}
 			// Public static assets do not expose other embedded files.
-			for _, path := range []string{"/catalog/static/htmx.min.js", "/catalog/static/catalog.js"} {
-				if w := fx.send("GET", path, nil, nil, nil); w.Code != 200 || len(w.Result().Cookies()) != 0 {
-					t.Fatal("static route")
-				}
+			if w := fx.send("GET", "/catalog/static/catalog.js", nil, nil, nil); w.Code != 200 || len(w.Result().Cookies()) != 0 {
+				t.Fatal("static route")
 			}
-			if w := fx.send("GET", "/catalog/static/LICENSE-htmx", nil, nil, nil); w.Code == 200 {
-				t.Fatal("unexpected embedded file exposure")
+			for _, path := range []string{"/catalog/static/README.md", "/catalog/static/htmx.min.js"} {
+				if w := fx.send("GET", path, nil, nil, nil); w.Code == 200 {
+					t.Fatal("unexpected embedded file exposure", path)
+				}
 			}
 		})
 	}
@@ -494,15 +494,9 @@ func hash(token string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// htmx の本体の版は internal/web/htmx_test.go が、全画面に共通の安全な設定は test/template_test.go が確かめる。
+// ここでは、公開一覧だけの履歴の設定を確かめる。
 func TestApprovedLibraryAndConfiguration(t *testing.T) {
-	body, err := contentFS.ReadFile("static/htmx.min.js")
-	if err != nil {
-		t.Fatal(err)
-	}
-	sum := sha256.Sum256(body)
-	if hex.EncodeToString(sum[:]) != "d6fdc75f204e6bdefa99b69bf1e6d4ac69b8a364f77929f45c13476b4000f717" {
-		t.Fatal("vendored htmx differs from recorded version")
-	}
 	template, err := contentFS.ReadFile("views/list.html")
 	if err != nil {
 		t.Fatal(err)
@@ -592,6 +586,10 @@ func TestCatalogScripts_VersionedCache(t *testing.T) {
 	list := fx.send("GET", "/catalog", nil, nil, nil)
 	if !strings.Contains(list.Header().Get("Cache-Control"), "no-store") {
 		t.Fatalf("the list must stay uncached: %q", list.Header().Get("Cache-Control"))
+	}
+	htmxURL, err := web.AssetURL("js/htmx.min.js")
+	if err != nil {
+		t.Fatal(err)
 	}
 	for _, url := range []string{htmxURL, catalogScriptURL} {
 		if !strings.Contains(list.Body.String(), `<script src="`+url+`" defer></script>`) {
