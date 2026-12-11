@@ -30,7 +30,8 @@
     </tbody>
   </table>
 </div>
-{{if .Slip.Open}}
+{{if .OwnSlip}}<p>{{.OwnSlipMessage}}</p>{{end}}
+{{if .Operate}}
 <h2>返却</h2>
 <form method="post" action="/admin/lending/{{.Slip.ID}}/return" class="card">
   <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
@@ -38,9 +39,16 @@
   {{template "choices" .Return}}
   <button type="submit" class="btn btn-primary">返却する</button>
 </form>
+<h2>記録の訂正</h2>
+<p>返却の予定日は、いつでも変えられます。{{if .Correctable}}記録し忘れた備品の追加と、誤って記録した備品の取消は、貸し出してから24時間以内だけです。{{else}}貸し出してから24時間を過ぎたので、備品の追加と記録の取消はできません。手元に戻った備品は「返却」で記録してください。{{end}}</p>
+{{if .Correctable}}
+<form method="get" action="/admin/lending/{{.Slip.ID}}/cancel-lines" class="card">
+  <input type="hidden" name="revision" value="{{.Slip.Revision}}">
+  {{template "choices" .CancelLines}}
+  <button type="submit" class="btn btn-secondary">選んだ備品の記録を取り消す</button>
+</form>
 {{end}}
-{{if .CanCancel}}
-<div class="action-bar"><a href="/admin/lending/{{.Slip.ID}}/cancel" class="btn btn-danger">取り消す</a></div>
+<div class="action-bar"><a href="/admin/lending/{{.Slip.ID}}/edit" class="btn btn-secondary">{{if .Correctable}}予定日を変える・備品を足す{{else}}予定日を変える{{end}}</a>{{if .CanCancel}}<a href="/admin/lending/{{.Slip.ID}}/cancel" class="btn btn-danger">貸出ごと取り消す</a>{{end}}</div>
 {{end}}
 <p><a href="/admin/lending">貸出の一覧へ戻る</a></p>
 {{end}}

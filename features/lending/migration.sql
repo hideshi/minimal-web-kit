@@ -57,3 +57,10 @@ WHEN OLD.state != 'open'
 BEGIN
     SELECT RAISE(ABORT, 'lending slip is closed');
 END;
+
+-- 閉じた伝票には明細を足さない（明細の追加は貸出中の伝票だけ）。
+CREATE TRIGGER IF NOT EXISTS lending_lines_open_slip BEFORE INSERT ON lending_lines
+WHEN (SELECT state FROM lending_slips WHERE id = NEW.slip_id) IS NOT 'open'
+BEGIN
+    SELECT RAISE(ABORT, 'lending slip is not open');
+END;

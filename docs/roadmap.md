@@ -5,7 +5,7 @@
 | 候補 | 状態 | 内容と動機 |
 |---|---|---|
 | 取得・保存データの台帳の構造化 | 未着手 | 今は `data-inventory.md`（Markdown）が正本で、テストが表を解析して照合している。表名・列名・目的・保持を構造のある定義（Go のコード等）に置き、Markdown はそこから生成する形に移す。業務記録の節を定義から生成する仕組みがうまく働くことを確かめてから考える |
-| 業務記録の次の段階 | 計画中 | 業務記録（[plans/records-plan.md](plans/records-plan.md)、2026-11-06 に実装）の続き。種類をまたぐ参照（例: 貸出の記録が備品を指す）、状態の遷移と承認。業務記録の最初の版を使ってから、必要か判断する。先に、専用の機能で複数の表の業務を1つ作り、何が要るかを確かめる（[plans/business-app-plan.md](plans/business-app-plan.md)）。その1つ目として、備品の貸出（[domain/lending.md](domain/lending.md)）を Go＋HTML で作った（2026-12-11）。画面の作り方の比較（段階3）は、E0〜E3 を測り、決まりにより htmx の版を選んで、記録の画面に入れた（2026-12-12、[plans/lending-ui-comparison.md](plans/lending-ui-comparison.md)）。明細の訂正と窓口型の権限は、計画が承認され、実装中（[plans/lending-edit-plan.md](plans/lending-edit-plan.md)） |
+| 業務記録の次の段階 | 計画中 | 業務記録（[plans/records-plan.md](plans/records-plan.md)、2026-11-06 に実装）の続き。種類をまたぐ参照（例: 貸出の記録が備品を指す）、状態の遷移と承認。業務記録の最初の版を使ってから、必要か判断する。先に、専用の機能で複数の表の業務を1つ作り、何が要るかを確かめる（[plans/business-app-plan.md](plans/business-app-plan.md)）。その1つ目として、備品の貸出（[domain/lending.md](domain/lending.md)）を Go＋HTML で作った（2026-12-11）。画面の作り方の比較（段階3）は、E0〜E3 を測り、決まりにより htmx の版を選んで、記録の画面に入れた（2026-12-12、[plans/lending-ui-comparison.md](plans/lending-ui-comparison.md)）。明細の訂正と窓口型の権限（担当者だけが記録・返却・訂正し、借りる本人は読むだけ）を実装した（2026-12-12、[plans/lending-edit-plan.md](plans/lending-edit-plan.md)） |
 | グループと部署 | 未着手 | まず階層の無いグループ（兼務あり）を、社内文書の共有先と承認者の候補に使う。決裁が要ると決まったら、階層・部署の長・申請の時点の経路の固定を足す。所属は従業員の個人データなので、承認境界2に当たる |
 | 公開の終了日時 | 未着手 | お知らせ・カタログ・固定ページの期間限定の掲載。予約公開（公開の開始日時）の計画では範囲外にした |
 | お知らせ・カタログのOGPの画像 | 未着手 | 固定ページは、題名からOGPの画像を自動で作る（`internal/web/ogimage`、2026-11-06）。お知らせとカタログは、まだサイト共通の画像。同じ部品で、題名から作る形に広げる。公開の経路（`/ogp/news/…` 等）を足すので、承認境界5に当たる |

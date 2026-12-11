@@ -1,6 +1,6 @@
 {{define "content"}}
 {{template "list-header" (listHeader "備品の貸出" .Notice)}}
-<div class="action-bar"><a href="/admin/lending/new" class="btn btn-primary">貸出を記録する</a><a href="/admin/lending-items">備品の一覧</a></div>
+<div class="action-bar">{{if .Staff}}<a href="/admin/lending/new" class="btn btn-primary">貸出を記録する</a>{{end}}<a href="/admin/lending-items">備品の一覧</a></div>
 <form method="get" action="/admin/lending" class="card">
   {{range .Search}}{{template "field" .}}{{end}}
   {{range .Checks}}{{template "field" .}}{{end}}

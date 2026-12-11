@@ -18,7 +18,7 @@ import (
 )
 
 var pageNames = []string{
-	"slips.html", "slip_form.html", "slip.html", "slip_cancel.html",
+	"slips.html", "slip_form.html", "slip.html", "slip_cancel.html", "slip_edit.html", "slip_cancel_lines.html",
 	"items.html", "item.html", "item_form.html", "item_delete.html",
 }
 
@@ -33,23 +33,35 @@ const (
 var messages = notice.Messages{
 	"lent": "貸出を記録しました。", "returned": "返却を記録しました。", "canceled": "貸出を取り消しました。",
 	"return_done": "返却は記録済みです。", "cancel_done": "取消は記録済みです。", "conflict": conflictMessage,
+	"lines_canceled": "備品の記録を取り消しました。", "lines_cancel_done": "備品の記録の取消は済んでいます。",
+	"line_added": "備品を足しました。", "line_add_done": "この備品は足してあります。",
+	"due_changed": "返却の予定日を変えました。", "due_done": "返却の予定日は、その日付になっています。",
 	"item_added": "備品を追加しました。", "item_saved": "備品の変更を保存しました。", "item_deleted": "備品を削除しました。",
 }
 
 var fieldErrors = form.FieldErrors{
-	"name":         "名前は1〜100文字で、改行を含めずに入力してください。",
-	"asset_number": "管理番号は1〜50文字で、改行を含めずに入力してください。",
-	"asset_taken":  "同じ管理番号の備品があります。別の管理番号にしてください。",
-	"asset_locked": "貸出の記録がある備品の管理番号は変えられません。",
-	"memo":         "メモは500文字以内で入力してください。",
-	"due":          "返却の予定日を、今日以降の日付で入力してください。",
-	"borrower":     "借りる人を選び直してください。停止中・削除済みのアカウントは選べません。",
-	"lines":        "備品を1〜20件選んでください。",
-	"items":        "返却する備品を選んでください。",
+	"name":             "名前は1〜100文字で、改行を含めずに入力してください。",
+	"asset_number":     "管理番号は1〜50文字で、改行を含めずに入力してください。",
+	"asset_taken":      "同じ管理番号の備品があります。別の管理番号にしてください。",
+	"asset_locked":     "貸出の記録がある備品の管理番号は変えられません。",
+	"memo":             "メモは500文字以内で入力してください。",
+	"due":              "返却の予定日を、今日以降の日付で入力してください。",
+	"borrower":         "借りる人を選び直してください。停止中・削除済みのアカウントは選べません。",
+	"lines":            "備品を1〜20件選んでください。",
+	"items":            "返却する備品を、貸出中の備品から選んでください。",
+	"borrower_missing": "借りる人を選んでください。",
+	"borrower_self":    "自分の貸出は、ほかの担当者が記録します。",
+	"item_in_slip":     "この貸出に既にある備品です。",
+	"lines_full":       "1つの貸出の備品は20件までです（取り消した備品も数えます）。",
+	"item_unavailable": unavailableMessage,
+	"item_missing":     "足す備品を選んでください。",
+	"cancel_items":     "取り消す備品を、貸出中の備品から選んでください。",
 }
 
 const (
 	conflictMessage    = "画面を開いた後に内容が変わりました。今の内容を確かめてから、もう一度操作してください。"
+	expiredMessage     = "貸し出してから24時間を過ぎたので、記録の取消と備品の追加はできません。手元に戻った備品は「返却」で記録してください。"
+	ownSlipMessage     = "自分の貸出は、ほかの担当者が扱います。"
 	unavailableMessage = "貸し出せない備品です。"
 	duplicateMessage   = "同じ備品をほかの行でも選んでいます。"
 )
@@ -62,15 +74,22 @@ func (f *Feature) RegisterIsolatedRoutes(mux *web.IsolatedMux) {
 	if f.admin == nil {
 		return
 	}
-	page, submit := f.admin.AccountPage, f.admin.AccountForm
+	// 読むのは全員（一般ユーザーは自分が借りる人の伝票だけ）。伝票の操作はサイト管理者以上の経路にする。
+	page := f.admin.AccountPage
+	staffPage, staffSubmit := f.admin.Page, f.admin.Form
 	mux.HandleFunc("GET /admin/lending", page(f.handleList))
-	mux.HandleFunc("GET /admin/lending/new", page(f.handleNew))
+	mux.HandleFunc("GET /admin/lending/new", staffPage(f.handleNew))
 	mux.HandleFunc("GET /lending/static/lending.js", handleLendingScript)
-	mux.HandleFunc("POST /admin/lending/new", submit(f.handleLend))
+	mux.HandleFunc("POST /admin/lending/new", staffSubmit(f.handleLend))
 	mux.HandleFunc("GET /admin/lending/{id}", page(f.handleShow))
-	mux.HandleFunc("POST /admin/lending/{id}/return", submit(f.handleReturn))
-	mux.HandleFunc("GET /admin/lending/{id}/cancel", page(f.handleCancelPage))
-	mux.HandleFunc("POST /admin/lending/{id}/cancel", submit(f.handleCancel))
+	mux.HandleFunc("POST /admin/lending/{id}/return", staffSubmit(f.handleReturn))
+	mux.HandleFunc("GET /admin/lending/{id}/cancel", staffPage(f.handleCancelPage))
+	mux.HandleFunc("POST /admin/lending/{id}/cancel", staffSubmit(f.handleCancel))
+	mux.HandleFunc("GET /admin/lending/{id}/edit", staffPage(f.handleEdit))
+	mux.HandleFunc("POST /admin/lending/{id}/due", staffSubmit(f.handleDue))
+	mux.HandleFunc("POST /admin/lending/{id}/lines", staffSubmit(f.handleAddLine))
+	mux.HandleFunc("GET /admin/lending/{id}/cancel-lines", staffPage(f.handleCancelLinesPage))
+	mux.HandleFunc("POST /admin/lending/{id}/cancel-lines", staffSubmit(f.handleCancelLines))
 	mux.HandleFunc("GET /admin/lending-items", page(f.handleItems))
 	mux.HandleFunc("POST /admin/lending-items", f.admin.Form(f.handleAddItem))
 	mux.HandleFunc("GET /admin/lending-items/{id}", page(f.handleItem))
@@ -111,6 +130,8 @@ func (f *Feature) failed(w http.ResponseWriter, r *http.Request, err error) bool
 		http.Error(w, "Forbidden", http.StatusForbidden)
 	case errors.Is(err, ErrConflict):
 		http.Error(w, conflictMessage, http.StatusConflict)
+	case errors.Is(err, ErrExpired):
+		http.Error(w, expiredMessage, http.StatusConflict)
 	case store.Busy(err):
 		web.WriteBusy(w)
 	default:
@@ -413,28 +434,22 @@ func (f *Feature) renderLend(w http.ResponseWriter, r *http.Request, s features.
 	due := v.In.DueDate
 	data["Due"] = form.Field{ID: "lending-due", Name: "due_date", Label: "返却の予定日", Type: "date", Required: true, Value: due, Hint: "今日以降の日付。", Error: fieldErrors.For(e.Field, "due")}
 	data["Query"] = form.Field{ID: "lending-q", Name: "q", Label: "備品を絞り込む語", Optional: true, Value: v.Query, MaxLength: maxQueryRunes, Hint: "名前か管理番号の一部。「絞り込む」で、各行の候補を絞ります。入力した内容は残ります。"}
-	if a.Staff {
-		ppl, err := f.people(ctx, a)
-		if f.failed(w, r, err) {
-			return
-		}
-		borrower := v.In.Borrower
-		if borrower == 0 {
-			borrower = a.ID
-		}
-		bf := form.Field{ID: "lending-borrower", Name: "borrower", Label: "借りる人", Required: true, Error: fieldErrors.For(e.Field, "borrower")}
-		for _, acc := range ppl.all {
-			if acc.Disabled && acc.ID != borrower {
-				continue
-			}
-			label := acc.Name
-			if acc.ID == a.ID {
-				label += "（自分）"
-			}
-			bf.Options = append(bf.Options, form.Option{Value: strconv.FormatInt(acc.ID, 10), Label: label, Selected: acc.ID == borrower})
-		}
-		data["Borrower"] = bf
+	ppl, err := f.people(ctx, a)
+	if f.failed(w, r, err) {
+		return
 	}
+	// 借りる人は既定で選ばず、自分は候補に出さない（自分の貸出は、ほかの担当者が記録する）。不変条件: LENDING-INV-21
+	borrower := v.In.Borrower
+	bf := form.Field{ID: "lending-borrower", Name: "borrower", Label: "借りる人", Required: true,
+		Hint: "自分の貸出は、ほかの担当者が記録します。", Error: fieldErrors.For(e.Field, "borrower", "borrower_missing", "borrower_self")}
+	bf.Options = append(bf.Options, form.Option{Value: "", Label: "選んでください", Selected: borrower == 0})
+	for _, acc := range ppl.all {
+		if acc.ID == a.ID || (acc.Disabled && acc.ID != borrower) {
+			continue
+		}
+		bf.Options = append(bf.Options, form.Option{Value: strconv.FormatInt(acc.ID, 10), Label: acc.Name, Selected: acc.ID == borrower})
+	}
+	data["Borrower"] = bf
 	f.render(w, status, "slip_form.html", data)
 }
 
@@ -467,12 +482,6 @@ func (f *Feature) handleShow(w http.ResponseWriter, r *http.Request, s features.
 
 func (f *Feature) renderSlip(w http.ResponseWriter, r *http.Request, s features.AdminSession, sl Slip, ppl people, errMsg string, status int) {
 	a := actor(s)
-	var options []form.Option
-	for _, l := range sl.Lines {
-		if !l.Released() {
-			options = append(options, form.Option{Value: strconv.FormatInt(l.ItemID, 10), Label: l.ItemName + "（" + l.AssetNumber + "）"})
-		}
-	}
 	data := s.PageData(fmt.Sprintf("貸出 %d", sl.ID), root)
 	data["Slip"] = sl
 	data["People"] = ppl
@@ -480,9 +489,69 @@ func (f *Feature) renderSlip(w http.ResponseWriter, r *http.Request, s features.
 	data["Notice"] = messages.From(r)
 	data["Error"] = errMsg
 	data["Staff"] = a.Staff
-	data["Return"] = form.Choices{ID: "lending-return", Name: "item", Legend: "返却する備品", Multiple: true, Options: options, Hint: "返却された備品を選んでください。"}
-	data["CanCancel"] = sl.Open() && !hasReturned(sl) && CanCancel(a, sl)
+	// 操作は、担当者が、自分が借りる人でない貸出中の伝票にだけ出す。不変条件: LENDING-INV-21
+	operate := sl.Open() && CanOperate(a, sl)
+	correctable := operate && sl.Correctable(f.store.now())
+	data["Operate"] = operate
+	data["OwnSlip"] = sl.Open() && a.Staff && sl.Borrower == a.ID
+	data["OwnSlipMessage"] = ownSlipMessage
+	data["Correctable"] = correctable
+	data["CanCancel"] = correctable && !hasReturned(sl)
+	if operate {
+		options := openOptions(sl)
+		data["Return"] = form.Choices{ID: "lending-return", Name: "item", Legend: "返却する備品", Multiple: true, Options: options, Hint: "返却された備品を選んでください。"}
+		data["CancelLines"] = form.Choices{ID: "lending-cancel-lines", Name: "item", Legend: "取り消す備品", Multiple: true, Options: openOptions(sl),
+			Hint: "誤って記録した備品（実際には貸し出していない備品）を選んでください。次の画面で確かめます。"}
+	}
 	f.render(w, status, "slip.html", data)
+}
+
+// openOptions は、伝票の解放していない明細の備品の選択肢です。
+func openOptions(sl Slip) []form.Option {
+	var options []form.Option
+	for _, l := range sl.Lines {
+		if !l.Released() {
+			options = append(options, form.Option{Value: strconv.FormatInt(l.ItemID, 10), Label: l.ItemName + "（" + l.AssetNumber + "）"})
+		}
+	}
+	return options
+}
+
+// readItems は、繰り返しの「item」を読みます。番号でないか、20件を超えたら false です。
+func readItems(values []string) ([]int64, bool) {
+	var items []int64
+	for _, raw := range values {
+		item, ok := form.ID(raw)
+		if !ok || len(items) >= maxLines {
+			return nil, false
+		}
+		items = append(items, item)
+	}
+	return items, true
+}
+
+// slipError は、伝票の操作の、入力の誤り・競合・期限切れを詳細の画面に描き直します。描いたら true です。
+func (f *Feature) slipError(w http.ResponseWriter, r *http.Request, s features.AdminSession, err error) bool {
+	var input InputError
+	var msg string
+	status := http.StatusConflict
+	switch {
+	case errors.As(err, &input):
+		msg, status = fieldErrors[input.Field], http.StatusBadRequest
+	case errors.Is(err, ErrConflict):
+		msg = conflictMessage
+	case errors.Is(err, ErrExpired):
+		msg = expiredMessage
+	case errors.Is(err, ErrReturned):
+		msg = "返却した備品がある貸出は取り消せません。"
+	default:
+		return false
+	}
+	sl, ppl, ok := f.slipFor(w, r, s)
+	if ok {
+		f.renderSlip(w, r, s, sl, ppl, msg, status)
+	}
+	return true
 }
 
 func readRevision(r *http.Request) (int64, bool) {
@@ -499,14 +568,10 @@ func (f *Feature) handleReturn(w http.ResponseWriter, r *http.Request, s feature
 		http.Error(w, "Bad Request", http.StatusBadRequest)
 		return
 	}
-	var items []int64
-	for _, raw := range r.PostForm["item"] {
-		item, ok := form.ID(raw)
-		if !ok || len(items) >= maxLines {
-			http.Error(w, "Bad Request", http.StatusBadRequest)
-			return
-		}
-		items = append(items, item)
+	items, ok := readItems(r.PostForm["item"])
+	if !ok {
+		http.Error(w, "Bad Request", http.StatusBadRequest)
+		return
 	}
 	err := f.store.Return(r.Context(), actor(s), id, revision, items)
 	switch {
@@ -517,40 +582,38 @@ func (f *Feature) handleReturn(w http.ResponseWriter, r *http.Request, s feature
 		notice.Redirect(w, r, slipPath(id), "return_done")
 		return
 	}
-	var input InputError
-	if errors.As(err, &input) || errors.Is(err, ErrConflict) {
-		sl, ppl, ok := f.slipFor(w, r, s)
-		if !ok {
-			return
-		}
-		if errors.As(err, &input) {
-			f.renderSlip(w, r, s, sl, ppl, fieldErrors[input.Field], http.StatusBadRequest)
-		} else {
-			f.renderSlip(w, r, s, sl, ppl, conflictMessage, http.StatusConflict)
-		}
-		return
+	if !f.slipError(w, r, s, err) {
+		f.failed(w, r, err)
 	}
-	f.failed(w, r, err)
+}
+
+// operableSlip は、操作の画面を出す伝票を読みます。自分が借りる人の伝票は403、
+// 貸出中でないか、ok に当たらなければ、確認の画面を出さずに詳細へ戻します（その操作は詳細に出ない）。
+func (f *Feature) operableSlip(w http.ResponseWriter, r *http.Request, s features.AdminSession, ok func(Slip) bool) (Slip, people, bool) {
+	sl, ppl, found := f.slipFor(w, r, s)
+	if !found {
+		return Slip{}, people{}, false
+	}
+	if !CanOperate(actor(s), sl) {
+		http.Error(w, "Forbidden", http.StatusForbidden)
+		return Slip{}, people{}, false
+	}
+	if !sl.Open() || !ok(sl) {
+		http.Redirect(w, r, slipPath(sl.ID), http.StatusSeeOther)
+		return Slip{}, people{}, false
+	}
+	return sl, ppl, true
 }
 
 func (f *Feature) handleCancelPage(w http.ResponseWriter, r *http.Request, s features.AdminSession) {
-	sl, ppl, ok := f.slipFor(w, r, s)
+	sl, ppl, ok := f.operableSlip(w, r, s, func(sl Slip) bool { return sl.Correctable(f.store.now()) && !hasReturned(sl) })
 	if !ok {
 		return
 	}
-	if !sl.Open() || hasReturned(sl) {
-		// 取り消せない伝票では確認の画面を出さず、詳細へ戻す（取消の操作は詳細に出ない）
-		http.Redirect(w, r, slipPath(sl.ID), http.StatusSeeOther)
-		return
-	}
-	f.renderCancel(w, r, s, sl, ppl, "", http.StatusOK)
+	f.renderCancel(w, s, sl, ppl, "", http.StatusOK)
 }
 
-func (f *Feature) renderCancel(w http.ResponseWriter, r *http.Request, s features.AdminSession, sl Slip, ppl people, errMsg string, status int) {
-	if !CanCancel(actor(s), sl) {
-		http.Error(w, "Forbidden", http.StatusForbidden)
-		return
-	}
+func (f *Feature) renderCancel(w http.ResponseWriter, s features.AdminSession, sl Slip, ppl people, errMsg string, status int) {
 	data := s.PageData("貸出の取消の確認", root)
 	data["Slip"] = sl
 	data["People"] = ppl
@@ -580,19 +643,225 @@ func (f *Feature) handleCancel(w http.ResponseWriter, r *http.Request, s feature
 	case errors.Is(err, ErrDone):
 		notice.Redirect(w, r, slipPath(id), "cancel_done")
 		return
-	case errors.Is(err, ErrConflict), errors.Is(err, ErrReturned):
-		sl, ppl, ok := f.slipFor(w, r, s)
-		if !ok {
-			return
-		}
-		msg := conflictMessage
-		if errors.Is(err, ErrReturned) {
-			msg = "返却した備品がある貸出は取り消せません。"
-		}
-		f.renderSlip(w, r, s, sl, ppl, msg, http.StatusConflict)
+	}
+	if !f.slipError(w, r, s, err) {
+		f.failed(w, r, err)
+	}
+}
+
+// ---- 記録の取消（明細） ----
+
+// handleCancelLinesPage は、詳細の画面で選んだ備品の記録の取消を確かめる画面です（GET の入力は item と revision）。
+func (f *Feature) handleCancelLinesPage(w http.ResponseWriter, r *http.Request, s features.AdminSession) {
+	q := r.URL.Query()
+	revision, okRev := form.ID(q.Get("revision"))
+	items, okItems := readItems(q["item"])
+	if !okRev || !okItems {
+		http.Error(w, "Bad Request", http.StatusBadRequest)
 		return
 	}
-	f.failed(w, r, err)
+	sl, ppl, ok := f.operableSlip(w, r, s, func(sl Slip) bool { return sl.Correctable(f.store.now()) })
+	if !ok {
+		return
+	}
+	if sl.Revision != revision {
+		f.renderSlip(w, r, s, sl, ppl, conflictMessage, http.StatusConflict)
+		return
+	}
+	chosen := map[int64]bool{}
+	for _, it := range items {
+		chosen[it] = true
+	}
+	var lines []Line
+	for _, l := range sl.Lines {
+		if chosen[l.ItemID] && !l.Released() {
+			lines = append(lines, l)
+		}
+	}
+	if len(lines) == 0 || len(lines) != len(chosen) {
+		f.renderSlip(w, r, s, sl, ppl, fieldErrors["cancel_items"], http.StatusBadRequest)
+		return
+	}
+	hidden := []form.Hidden{{Name: "revision", Value: strconv.FormatInt(sl.Revision, 10)}}
+	for _, l := range lines {
+		hidden = append(hidden, form.Hidden{Name: "item", Value: strconv.FormatInt(l.ItemID, 10)})
+	}
+	data := s.PageData("記録の取消の確認", root)
+	data["Slip"] = sl
+	data["People"] = ppl
+	data["Lines"] = lines
+	data["All"] = len(lines) == len(openOptions(sl))
+	data["Confirm"] = form.Confirm{
+		Action: slipPath(sl.ID) + "/cancel-lines", Back: slipPath(sl.ID), CSRFToken: s.CSRFToken(),
+		Submit: "取り消す", BackText: "取り消さずに戻る", Primary: true, Hidden: hidden,
+	}
+	f.render(w, http.StatusOK, "slip_cancel_lines.html", data)
+}
+
+func (f *Feature) handleCancelLines(w http.ResponseWriter, r *http.Request, s features.AdminSession) {
+	id, ok := web.PathID(w, r, "id")
+	if !ok {
+		return
+	}
+	revision, okRev := readRevision(r)
+	items, okItems := readItems(r.PostForm["item"])
+	if !okRev || !okItems {
+		http.Error(w, "Bad Request", http.StatusBadRequest)
+		return
+	}
+	err := f.store.CancelLines(r.Context(), actor(s), id, revision, items)
+	switch {
+	case err == nil:
+		notice.Redirect(w, r, slipPath(id), "lines_canceled")
+		return
+	case errors.Is(err, ErrDone):
+		notice.Redirect(w, r, slipPath(id), "lines_cancel_done")
+		return
+	}
+	if !f.slipError(w, r, s, err) {
+		f.failed(w, r, err)
+	}
+}
+
+// ---- 訂正（返却の予定日・備品の追加） ----
+
+// editForm は訂正の画面の入力と誤りです。
+type editForm struct {
+	Due     string
+	Item    int64
+	Query   string
+	Invalid string
+	Error   string
+}
+
+func (f *Feature) handleEdit(w http.ResponseWriter, r *http.Request, s features.AdminSession) {
+	query := strings.TrimSpace(r.URL.Query().Get("q"))
+	if len([]rune(query)) > maxQueryRunes {
+		http.Error(w, "Bad Request", http.StatusBadRequest)
+		return
+	}
+	sl, ppl, ok := f.operableSlip(w, r, s, func(Slip) bool { return true })
+	if !ok {
+		return
+	}
+	f.renderEdit(w, r, s, sl, ppl, editForm{Due: sl.DueDate, Query: query}, http.StatusOK)
+}
+
+func (f *Feature) renderEdit(w http.ResponseWriter, r *http.Request, s features.AdminSession, sl Slip, ppl people, v editForm, status int) {
+	data := s.PageData("貸出の訂正", root)
+	data["Slip"] = sl
+	data["People"] = ppl
+	data["Error"] = v.Error
+	data["Due"] = form.Field{ID: "lending-due", Name: "due_date", Label: "返却の予定日", Type: "date", Required: true, Value: v.Due, Hint: "今日以降の日付。", Error: fieldErrors.For(v.Invalid, "due")}
+	canAdd := sl.Correctable(f.store.now()) && len(sl.Lines) < maxLines
+	data["CanAdd"] = canAdd
+	data["Correctable"] = sl.Correctable(f.store.now())
+	if canAdd {
+		candidates, err := f.store.Candidates(r.Context(), v.Query)
+		if f.failed(w, r, err) {
+			return
+		}
+		inSlip := map[int64]bool{}
+		for _, l := range sl.Lines {
+			inSlip[l.ItemID] = true
+		}
+		fld := form.Field{ID: "lending-add-item", Name: "item", Label: "足す備品", Required: true,
+			Error: fieldErrors.For(v.Invalid, "item_missing", "item_in_slip", "lines_full", "item_unavailable")}
+		fld.Options = append(fld.Options, form.Option{Value: "", Label: "選んでください", Selected: v.Item == 0})
+		for _, it := range candidates {
+			if !inSlip[it.ID] {
+				fld.Options = append(fld.Options, form.Option{Value: strconv.FormatInt(it.ID, 10), Label: it.Label(), Selected: it.ID == v.Item})
+			}
+		}
+		data["Item"] = fld
+		data["Query"] = form.Field{ID: "lending-add-q", Name: "q", Label: "備品を絞り込む語", Optional: true, Value: v.Query, MaxLength: maxQueryRunes, Hint: "名前か管理番号の一部。"}
+	}
+	f.render(w, status, "slip_edit.html", data)
+}
+
+// editError は、訂正の操作の誤りを訂正の画面に描き直します。描いたら true です。
+func (f *Feature) editError(w http.ResponseWriter, r *http.Request, s features.AdminSession, err error, v editForm) bool {
+	var input InputError
+	status := http.StatusConflict
+	switch {
+	case errors.As(err, &input):
+		v.Invalid, status = input.Field, http.StatusBadRequest
+	case errors.Is(err, ErrConflict):
+		v.Error = conflictMessage
+	case errors.Is(err, ErrExpired):
+		v.Error = expiredMessage
+	default:
+		return false
+	}
+	sl, ppl, ok := f.slipFor(w, r, s)
+	if !ok {
+		return true
+	}
+	if !sl.Open() {
+		f.renderSlip(w, r, s, sl, ppl, v.Error, status)
+		return true
+	}
+	if v.Due == "" {
+		v.Due = sl.DueDate
+	}
+	f.renderEdit(w, r, s, sl, ppl, v, status)
+	return true
+}
+
+func (f *Feature) handleDue(w http.ResponseWriter, r *http.Request, s features.AdminSession) {
+	id, ok := web.PathID(w, r, "id")
+	if !ok {
+		return
+	}
+	revision, ok := readRevision(r)
+	if !ok {
+		http.Error(w, "Bad Request", http.StatusBadRequest)
+		return
+	}
+	due := r.PostForm.Get("due_date")
+	err := f.store.ChangeDue(r.Context(), actor(s), id, revision, due)
+	switch {
+	case err == nil:
+		notice.Redirect(w, r, slipPath(id), "due_changed")
+		return
+	case errors.Is(err, ErrDone):
+		notice.Redirect(w, r, slipPath(id), "due_done")
+		return
+	}
+	if !f.editError(w, r, s, err, editForm{Due: due}) {
+		f.failed(w, r, err)
+	}
+}
+
+func (f *Feature) handleAddLine(w http.ResponseWriter, r *http.Request, s features.AdminSession) {
+	id, ok := web.PathID(w, r, "id")
+	if !ok {
+		return
+	}
+	revision, ok := readRevision(r)
+	if !ok {
+		http.Error(w, "Bad Request", http.StatusBadRequest)
+		return
+	}
+	var item int64
+	if raw := r.PostForm.Get("item"); raw != "" {
+		if item, ok = form.ID(raw); !ok {
+			http.Error(w, "Bad Request", http.StatusBadRequest)
+			return
+		}
+	}
+	err := f.store.AddLine(r.Context(), actor(s), id, revision, item)
+	switch {
+	case err == nil:
+		notice.Redirect(w, r, slipPath(id), "line_added")
+		return
+	case errors.Is(err, ErrDone):
+		notice.Redirect(w, r, slipPath(id), "line_add_done")
+		return
+	}
+	if !f.editError(w, r, s, err, editForm{Item: item}) {
+		f.failed(w, r, err)
+	}
 }
 
 // ---- 備品 ----

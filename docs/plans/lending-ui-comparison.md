@@ -37,6 +37,8 @@ Q13（Solid）は、評価だけ（S1）が承認された。
 
 画面読み上げソフトでの確認は、していない（未確認）。
 
+窓口型への変更（[lending-edit-plan.md](lending-edit-plan.md)、2026-12-12）の後に、記録する人を担当者に変えて、E0 と E1 の試験（`TestLending_KeyboardFlowWithoutJS`・`TestLending_InputAfterNetworkFailure`・`TestLendingHTMX_Requirements`）を流し直し、上と3節の結果は変わらなかった。借りる人の欄（既定は空）が増えたので、試験では、予定日と同じく値を直接入れている（選択の欄のキーでの選び方は、備品の行と同じブラウザの標準の動き）。
+
 ## 3. E1（htmx）の測定
 
 試作: `experiment/lending-htmx`。利用者が E1・E2 の試作を承認（2026-12-12）。試験は `test/browser/lending_htmx_test.go`。

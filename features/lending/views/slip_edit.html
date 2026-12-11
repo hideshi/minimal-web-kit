@@ -1,0 +1,30 @@
+{{define "content"}}
+<h1>貸出の訂正</h1>{{template "error" .Error}}
+<p>貸出 {{.Slip.ID}}（借りる人: {{.People.Name .Slip.Borrower}}）</p>
+<h2>返却の予定日</h2>
+<form method="post" action="/admin/lending/{{.Slip.ID}}/due" class="card">
+  <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+  <input type="hidden" name="revision" value="{{.Slip.Revision}}">
+  {{template "field" .Due}}
+  <button type="submit" class="btn btn-primary">予定日を変える</button>
+</form>
+<h2>備品の追加</h2>
+{{if .CanAdd}}
+<p>記録し忘れた備品を、この貸出に足します。候補には、貸し出せる備品だけが出ます。</p>
+<form method="get" action="/admin/lending/{{.Slip.ID}}/edit" class="card">
+  {{template "field" .Query}}
+  <button type="submit" class="btn btn-secondary">絞り込む</button>
+</form>
+<form method="post" action="/admin/lending/{{.Slip.ID}}/lines" class="card">
+  <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+  <input type="hidden" name="revision" value="{{.Slip.Revision}}">
+  {{template "field" .Item}}
+  <button type="submit" class="btn btn-primary">備品を足す</button>
+</form>
+{{else if .Correctable}}
+<p>1つの貸出の備品は20件までです（取り消した備品も数えます）。ほかの備品は、新しい貸出で記録してください。</p>
+{{else}}
+<p>貸し出してから24時間を過ぎたので、備品は足せません。新しい貸出で記録してください。</p>
+{{end}}
+<p><a href="/admin/lending/{{.Slip.ID}}">貸出 {{.Slip.ID}} へ戻る</a></p>
+{{end}}

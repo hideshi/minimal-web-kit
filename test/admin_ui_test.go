@@ -269,6 +269,7 @@ func setupAdminUI(t *testing.T, full bool) *adminUI {
 		t.Fatal(err)
 	}
 	ui.ids["lending_slip"], ui.ids["lending_item"], ui.ids["lending_item_free"] = itoa(slip), itoa(usedItem), itoa(freeItem)
+	ui.ids["lending_borrower"] = itoa(otherID)
 
 	// 業務記録: 自分の日報、全員の備品、削除済みのアカウント（使われたことの無いID）の日報
 	now := time.Now().Unix()
@@ -450,6 +451,8 @@ var adminSamples = []adminSample{
 	{"GET /admin/lending/new", "/admin/lending/new", "site_admin", "slip_form.html", kindForm},
 	{"GET /admin/lending/{id}", "/admin/lending/{lending_slip}", "admin", "slip.html", kindDetail},
 	{"GET /admin/lending/{id}/cancel", "/admin/lending/{lending_slip}/cancel", "admin", "slip_cancel.html", kindAct},
+	{"GET /admin/lending/{id}/edit", "/admin/lending/{lending_slip}/edit", "admin", "slip_edit.html", kindForm},
+	{"GET /admin/lending/{id}/cancel-lines", "/admin/lending/{lending_slip}/cancel-lines?revision=1&item={lending_item}", "admin", "slip_cancel_lines.html", kindAct},
 	{"GET /admin/lending-items", "/admin/lending-items", "admin", "items.html", kindListAdd},
 	{"GET /admin/lending-items/{id}", "/admin/lending-items/{lending_item}", "admin", "item.html", kindDetail},
 	{"GET /admin/lending-items/{id}", "/admin/lending-items/{lending_item_free}", "site_admin", "item.html", kindDetail},
@@ -501,8 +504,11 @@ type adminFailure struct {
 var adminFailures = []adminFailure{
 	{"/admin/documents", url.Values{"title": {""}, "body": {"残す本文"}, "folder": {"0"}}, 400, "文書の作成", "document-title", "残す本文"},
 	{"/admin/document-folders", url.Values{"name": {""}}, 400, "フォルダの管理", "folder-name", ""},
-	{"/admin/lending/new", url.Values{"due_date": {"2099-01-01"}, "item": {"", "999999", ""}}, 400, "貸出の記録", "line-2-item", "2099-01-01"},
-	{"/admin/lending/new", url.Values{"due_date": {"2000-01-01"}, "item": {"{lending_item_free}"}}, 400, "貸出の記録", "lending-due", "2000-01-01"},
+	{"/admin/lending/new", url.Values{"borrower": {"{lending_borrower}"}, "due_date": {"2099-01-01"}, "item": {"", "999999", ""}}, 400, "貸出の記録", "line-2-item", "2099-01-01"},
+	{"/admin/lending/new", url.Values{"borrower": {"{lending_borrower}"}, "due_date": {"2000-01-01"}, "item": {"{lending_item_free}"}}, 400, "貸出の記録", "lending-due", "2000-01-01"},
+	{"/admin/lending/new", url.Values{"due_date": {"2099-01-01"}, "item": {"{lending_item_free}"}}, 400, "貸出の記録", "lending-borrower", "2099-01-01"},
+	{"/admin/lending/{lending_slip}/due", url.Values{"revision": {"1"}, "due_date": {"2000-01-01"}}, 400, "貸出の訂正", "lending-due", "2000-01-01"},
+	{"/admin/lending/{lending_slip}/lines", url.Values{"revision": {"1"}, "item": {"999999"}}, 400, "貸出の訂正", "lending-add-item", ""},
 	{"/admin/lending-items", url.Values{"name": {"残す名前"}, "asset_number": {"PC-001"}}, 400, "備品の一覧", "item-asset-number", "残す名前"},
 	{"/admin/lending-items/{lending_item}/edit", url.Values{"name": {"残す名前"}, "asset_number": {"PC-999"}, "revision": {"1"}}, 400, "備品の編集", "item-asset-number", "残す名前"},
 	{"/admin/catalog/classifications/categories", url.Values{"name": {"住宅"}}, 400, "カテゴリの管理", "classification-name", "住宅"},
@@ -795,9 +801,8 @@ var accountRoutes = []string{
 	"GET /admin/documents/{id}/approval", "POST /admin/documents/{id}/approval", "GET /admin/documents/{id}/reads", "GET /admin/documents/{id}/versions",
 	"GET /admin/documents/{id}/versions/{version}", "POST /admin/documents/{id}/versions/{version}/approve", "POST /admin/documents/{id}/versions/{version}/reject",
 	"GET /admin/documents/{id}/delete", "POST /admin/documents/{id}/delete",
-	// 貸出: 備品の追加・編集・削除は、ここに入れない（一般ユーザーには403）
-	"GET /admin/lending", "GET /admin/lending/new", "POST /admin/lending/new", "GET /admin/lending/{id}", "POST /admin/lending/{id}/return",
-	"GET /admin/lending/{id}/cancel", "POST /admin/lending/{id}/cancel", "GET /admin/lending-items", "GET /admin/lending-items/{id}",
+	// 貸出: 読むだけ。伝票の記録・返却・取消・訂正と、備品の追加・編集・削除は、ここに入れない（一般ユーザーには403）
+	"GET /admin/lending", "GET /admin/lending/{id}", "GET /admin/lending-items", "GET /admin/lending-items/{id}",
 	"GET /admin/records", "GET /admin/records/{kind}", "GET /admin/records/{kind}/new", "POST /admin/records/{kind}",
 	"GET /admin/records/{kind}/{id}", "GET /admin/records/{kind}/{id}/edit", "POST /admin/records/{kind}/{id}/edit",
 	"GET /admin/records/{kind}/{id}/delete", "POST /admin/records/{kind}/{id}/delete",

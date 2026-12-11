@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -61,12 +62,14 @@ func TestLending_KeyboardFlowWithoutJS(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	cookie, _ := authtest.NewAccountSession(t, core.DB(), "user")
+	// 窓口型: 担当者が、ほかの人を借りる人に選んで記録する
+	cookie, _ := authtest.NewAccountSession(t, core.DB(), "site_admin")
+	_, borrower := authtest.NewAccountSession(t, core.DB(), "user")
 
 	b := newBrowser(t)
 	b.do(t, disableScripts(), setCookie(srv.URL, cookie), chromedp.Navigate(srv.URL+"/admin/lending/new"))
 	b.waitFor(t, `document.getElementById("line-3-item")`)
-	b.do(t, chromedp.SetValue("#lending-due", "2099-01-01"))
+	b.do(t, chromedp.SetValue("#lending-borrower", strconv.FormatInt(borrower, 10)), chromedp.SetValue("#lending-due", "2099-01-01"))
 
 	// 絞り込む: 語を入れ、Tab で「絞り込む」へ移って押す
 	b.do(t, chromedp.Focus("#lending-q"))
@@ -155,12 +158,13 @@ func TestLending_InputAfterNetworkFailure(t *testing.T) {
 	if _, err := lending.NewStore(core.DB(), time.Now).AddItem(context.Background(), lending.Actor{ID: 1, Staff: true}, lending.ItemInput{Name: "プロジェクター", AssetNumber: "PJ-001"}); err != nil {
 		t.Fatal(err)
 	}
-	cookie, _ := authtest.NewAccountSession(t, core.DB(), "user")
+	cookie, _ := authtest.NewAccountSession(t, core.DB(), "site_admin")
+	_, borrower := authtest.NewAccountSession(t, core.DB(), "user")
 
 	b := newBrowser(t)
 	b.do(t, disableScripts(), setCookie(srv.URL, cookie), chromedp.Navigate(srv.URL+"/admin/lending/new"))
 	b.waitFor(t, `document.getElementById("line-1-item")`)
-	b.do(t, chromedp.SetValue("#lending-due", "2099-01-01"), chromedp.Focus("#line-1-item"))
+	b.do(t, chromedp.SetValue("#lending-borrower", strconv.FormatInt(borrower, 10)), chromedp.SetValue("#lending-due", "2099-01-01"), chromedp.Focus("#line-1-item"))
 	b.press(t, "ArrowDown")
 	failPost.Store(true)
 	b.do(t, chromedp.Focus("#lending-q"))

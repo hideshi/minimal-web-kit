@@ -1,0 +1,9 @@
+{{define "content"}}
+<h1>記録の取消の確認</h1>{{template "error" .Error}}
+<p>次の備品を、誤って記録したもの（実際には貸し出していないもの）として取り消します。元に戻せません。手元に戻った備品は、取り消さずに「返却」で記録してください。{{if .All}}貸出中の備品が残らないので、貸出は閉じます。{{end}}</p>
+<div class="card">
+  <p>貸出 {{.Slip.ID}}（借りる人: {{.People.Name .Slip.Borrower}}）</p>
+  <p>取り消す備品: {{range $i, $l := .Lines}}{{if $i}}、{{end}}{{$l.ItemName}}（{{$l.AssetNumber}}）{{end}}</p>
+</div>
+{{template "confirm-actions" .Confirm}}
+{{end}}

@@ -31,6 +31,8 @@ const (
 
 	// recentWindow は、二重送信の案内に使う「直前」の長さです（LENDING-INV-12）。
 	recentWindow = 10 * time.Minute
+	// correctionWindow は、記録の誤りを直せる（明細・伝票の取消と明細の追加）、伝票を作ってからの長さです（LENDING-INV-20）。
+	correctionWindow = 24 * time.Hour
 )
 
 var (
@@ -46,6 +48,8 @@ var (
 	ErrReturned = errors.New("lending: has returned lines")
 	// ErrInUse は、伝票から指されている備品を消そうとしたことを表します。
 	ErrInUse = errors.New("lending: item in use")
+	// ErrExpired は、記録の誤りを直せる期間（伝票を作ってから24時間）を過ぎたことを表します。
+	ErrExpired = errors.New("lending: correction window passed")
 )
 
 // InputError は、どの欄の入力が誤りかを示します。
@@ -110,6 +114,23 @@ func (s Slip) Open() bool { return s.State == stateOpen }
 // Overdue は、貸出中で返却の予定日を過ぎているかを返します。today は "YYYY-MM-DD" です。
 func (s Slip) Overdue(today string) bool { return s.State == stateOpen && s.DueDate < today }
 
+// Correctable は、貸出中で、伝票を作ってから24時間以内か（記録の誤りを直せるか）を返します。不変条件: LENDING-INV-20
+func (s Slip) Correctable(now time.Time) bool {
+	return s.State == stateOpen && now.Before(s.CreatedAt.Add(correctionWindow))
+}
+
+// CanOperate は、伝票の記録・返却・取消・訂正ができる人かを返します（状態は見ません）。
+// 担当者だけができ、自分が借りる人の伝票は扱えません（職務の分離）。不変条件: LENDING-INV-13、LENDING-INV-21
+func CanOperate(a Actor, sl Slip) bool { return a.Staff && sl.Borrower != a.ID }
+
+// operable は、CanOperate でなければ ErrForbidden を返します。
+func operable(a Actor, sl Slip) error {
+	if !CanOperate(a, sl) {
+		return ErrForbidden
+	}
+	return nil
+}
+
 // Line は貸出の明細です。
 type Line struct {
 	ItemID      int64
@@ -140,7 +161,7 @@ func (l Line) ReleaseLabel() string {
 	case kindReturned:
 		return "返却済み"
 	case kindCanceled:
-		return "取消"
+		return "取消（記録の誤り）"
 	}
 	return "貸出中"
 }
@@ -265,7 +286,9 @@ type SlipRow struct {
 	Count int
 }
 
-// Slips は、読める伝票の新しい順の一覧です。全体の件数は数えません。不変条件: LENDING-INV-7
+// Slips は、読める伝票の新しい順の一覧です。全体の件数は数えません。
+// 備品の名前と数には、記録の誤りとして取り消した明細を含めません（伝票ごと取り消した伝票では全部を出します）。
+// 不変条件: LENDING-INV-7
 func (s *Store) Slips(ctx context.Context, a Actor, f SlipFilter, p page.Page) ([]SlipRow, error) {
 	active := "[]"
 	if f.Unusable && a.Staff && len(f.Active) > 0 {
@@ -276,8 +299,9 @@ func (s *Store) Slips(ctx context.Context, a Actor, f SlipFilter, p page.Page) (
 		active = string(b)
 	}
 	rows, err := s.db.QueryContext(ctx, "SELECT "+slipColumns+`,
-		(SELECT group_concat(i.name || '（' || i.asset_number || '）', '、') FROM lending_lines l JOIN lending_items i ON i.id = l.item_id WHERE l.slip_id = s.id),
-		(SELECT COUNT(*) FROM lending_lines l WHERE l.slip_id = s.id)
+		(SELECT group_concat(i.name || '（' || i.asset_number || '）', '、') FROM lending_lines l JOIN lending_items i ON i.id = l.item_id
+			WHERE l.slip_id = s.id AND (s.state = 'canceled' OR l.release_kind IS NOT 'canceled')),
+		(SELECT COUNT(*) FROM lending_lines l WHERE l.slip_id = s.id AND (s.state = 'canceled' OR l.release_kind IS NOT 'canceled'))
 		FROM lending_slips s
 		WHERE (? OR s.borrower_account = ?)
 		AND (? = '' OR s.state = ?)
@@ -392,12 +416,16 @@ func (s *Store) History(ctx context.Context, a Actor, itemID int64) ([]SlipRow, 
 // ---- 起動時の照合と掃除 ----
 
 // Inconsistent は、伝票の状態と明細の解放が食い違う伝票の件数です。値は出さず、件数だけを返します。
+// 食い違いは、open で解放していない明細が無い、閉じたのに解放していない明細がある、canceled なのに返却した明細がある、
+// closed なのに返却した明細が無い、のどれかです。
 // 不変条件: LENDING-INV-15
 func (s *Store) Inconsistent(ctx context.Context) (int, error) {
 	var n int
 	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM lending_slips s WHERE
 		(s.state = 'open' AND NOT EXISTS (SELECT 1 FROM lending_lines l WHERE l.slip_id = s.id AND l.released_at IS NULL))
-		OR (s.state != 'open' AND EXISTS (SELECT 1 FROM lending_lines l WHERE l.slip_id = s.id AND l.released_at IS NULL))`).Scan(&n)
+		OR (s.state != 'open' AND EXISTS (SELECT 1 FROM lending_lines l WHERE l.slip_id = s.id AND l.released_at IS NULL))
+		OR (s.state = 'canceled' AND EXISTS (SELECT 1 FROM lending_lines l WHERE l.slip_id = s.id AND l.release_kind = 'returned'))
+		OR (s.state = 'closed' AND NOT EXISTS (SELECT 1 FROM lending_lines l WHERE l.slip_id = s.id AND l.release_kind = 'returned'))`).Scan(&n)
 	return n, err
 }
 
@@ -408,7 +436,7 @@ const (
 	canceledRetention = 30 * 24 * time.Hour
 )
 
-// Purge は、保持期間を過ぎた返却済み・取消の伝票を、明細ごと消します。貸出中の伝票は消しません。
+// Purge は、閉じてから保持期間を過ぎた返却済み・取消の伝票を、明細ごと消します。貸出中の伝票は消しません。
 // 不変条件: LENDING-INV-10
 func (s *Store) Purge(ctx context.Context) error {
 	now := s.now()

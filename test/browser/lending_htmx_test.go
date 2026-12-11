@@ -83,7 +83,9 @@ func TestLendingHTMX_Requirements(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	cookie, _ := authtest.NewAccountSession(t, core.DB(), "user")
+	// 窓口型: 担当者が、ほかの人を借りる人に選んで記録する
+	cookie, _ := authtest.NewAccountSession(t, core.DB(), "site_admin")
+	_, borrower := authtest.NewAccountSession(t, core.DB(), "user")
 
 	b := newBrowser(t)
 	b.do(t, setCookie(origin, cookie), chromedp.Navigate(origin+"/admin/lending/new"))
@@ -91,7 +93,7 @@ func TestLendingHTMX_Requirements(t *testing.T) {
 	if !strings.Contains(evaluate[string](t, b, `document.querySelector('meta[name="htmx-config"]').content`), `"allowEval":false`) {
 		t.Error("eval を止める設定が無い（U8a）")
 	}
-	b.do(t, chromedp.SetValue("#lending-due", "2099-01-01"))
+	b.do(t, chromedp.SetValue("#lending-borrower", fmt.Sprint(borrower)), chromedp.SetValue("#lending-due", "2099-01-01"))
 	loaded := func() int32 { return posts.Load() }
 
 	// 絞り込む: 画面を描き直さずに差し替え、フォーカスは「絞り込む」に戻る（U3 の一部）
