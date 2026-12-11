@@ -456,13 +456,9 @@ func (f *Feature) handleShow(w http.ResponseWriter, r *http.Request, s features.
 func (f *Feature) renderSlip(w http.ResponseWriter, r *http.Request, s features.AdminSession, sl Slip, ppl people, errMsg string, status int) {
 	a := actor(s)
 	var options []form.Option
-	returned := false
 	for _, l := range sl.Lines {
 		if !l.Released() {
 			options = append(options, form.Option{Value: strconv.FormatInt(l.ItemID, 10), Label: l.ItemName + "（" + l.AssetNumber + "）"})
-		}
-		if l.ReleaseKind == kindReturned {
-			returned = true
 		}
 	}
 	data := s.PageData(fmt.Sprintf("貸出 %d", sl.ID), root)
@@ -473,7 +469,7 @@ func (f *Feature) renderSlip(w http.ResponseWriter, r *http.Request, s features.
 	data["Error"] = errMsg
 	data["Staff"] = a.Staff
 	data["Return"] = form.Choices{ID: "lending-return", Name: "item", Legend: "返却する備品", Multiple: true, Options: options, Hint: "返却された備品を選んでください。"}
-	data["CanCancel"] = sl.Open() && !returned && CanCancel(a, sl)
+	data["CanCancel"] = sl.Open() && !hasReturned(sl) && CanCancel(a, sl)
 	f.render(w, status, "slip.html", data)
 }
 
@@ -528,6 +524,11 @@ func (f *Feature) handleReturn(w http.ResponseWriter, r *http.Request, s feature
 func (f *Feature) handleCancelPage(w http.ResponseWriter, r *http.Request, s features.AdminSession) {
 	sl, ppl, ok := f.slipFor(w, r, s)
 	if !ok {
+		return
+	}
+	if !sl.Open() || hasReturned(sl) {
+		// 取り消せない伝票では確認の画面を出さず、詳細へ戻す（取消の操作は詳細に出ない）
+		http.Redirect(w, r, slipPath(sl.ID), http.StatusSeeOther)
 		return
 	}
 	f.renderCancel(w, r, s, sl, ppl, "", http.StatusOK)

@@ -152,7 +152,10 @@ func TestLend_RejectsUnavailable(t *testing.T) {
 			t.Errorf("%q: %+v", in.DueDate, e)
 		}
 	}
-	if e := lendErr(t, func() error { _, err := s.Lend(ctx, alice, LendInput{DueDate: due, Items: []int64{0, 0}}, usable); return err }()); e.Field != "lines" {
+	if e := lendErr(t, func() error {
+		_, err := s.Lend(ctx, alice, LendInput{DueDate: due, Items: []int64{0, 0}}, usable)
+		return err
+	}()); e.Field != "lines" {
 		t.Errorf("行なし: %+v", e)
 	}
 	if n := count(t, db, "SELECT COUNT(*) FROM lending_slips"); n != 1 {
@@ -180,6 +183,29 @@ func TestLend_FailureMidwayChangesNothing(t *testing.T) {
 	}
 }
 
+// 返却・取消で、明細を書いた後に失敗すると、明細も伝票も元のまま。
+// 不変条件: LENDING-INV-5
+func TestReturnCancel_FailureMidwayChangesNothing(t *testing.T) {
+	ctx := context.Background()
+	s, db := newStore(t)
+	a, b := addItem(t, s, "A-001"), addItem(t, s, "A-002")
+	id := lend(t, s, alice, 0, a, b)
+	boom := errors.New("injected")
+	s.stepHook = func(string) error { return boom }
+	if err := s.Return(ctx, alice, id, 1, []int64{a, b}); !errors.Is(err, boom) {
+		t.Fatalf("返却: %v", err)
+	}
+	if err := s.Cancel(ctx, alice, id, 1); !errors.Is(err, boom) {
+		t.Fatalf("取消: %v", err)
+	}
+	if n := count(t, db, "SELECT COUNT(*) FROM lending_lines WHERE slip_id = ? AND released_at IS NULL", id); n != 2 {
+		t.Fatalf("明細が解放された: 残り %d", n)
+	}
+	if sl, _ := s.Slip(ctx, alice, id); sl.State != stateOpen || sl.Revision != 1 {
+		t.Fatalf("伝票が変わった: %+v", sl)
+	}
+}
+
 // 担当者でない人の借りる人は、送った値に関係なく本人になる。担当者が停止中のアカウントを選ぶと断る。
 // 不変条件: LENDING-INV-13
 func TestLend_Borrower(t *testing.T) {
@@ -195,7 +221,10 @@ func TestLend_Borrower(t *testing.T) {
 	if err != nil || sl.Borrower != alice.ID || sl.RecordedBy != alice.ID || called {
 		t.Fatalf("本人に固定されない: %+v %v 確認=%v", sl, err, called)
 	}
-	if e := lendErr(t, func() error { _, err := s.Lend(ctx, staff, LendInput{Borrower: stopped, DueDate: due, Items: []int64{b}}, usable); return err }()); e.Field != "borrower" {
+	if e := lendErr(t, func() error {
+		_, err := s.Lend(ctx, staff, LendInput{Borrower: stopped, DueDate: due, Items: []int64{b}}, usable)
+		return err
+	}()); e.Field != "borrower" {
 		t.Fatalf("停止中: %+v", e)
 	}
 	id = lend(t, s, staff, bob.ID, b)
@@ -218,29 +247,71 @@ func TestLend_DoubleSubmit(t *testing.T) {
 		t.Fatalf("案内にならない: %v", err)
 	}
 	// 一部の行だけ当たるときは、その行の誤りと案内
-	e := lendErr(t, func() error { _, err := s.Lend(ctx, alice, LendInput{DueDate: due, Items: []int64{a, c}}, usable); return err }())
+	e := lendErr(t, func() error {
+		_, err := s.Lend(ctx, alice, LendInput{DueDate: due, Items: []int64{a, c}}, usable)
+		return err
+	}())
 	if e.Rows[0] != rowUnavailable || e.Recent[0] != id || len(e.Rows) != 1 {
 		t.Fatalf("一部の行: %+v", e)
 	}
+	// 備品の一部だけ・予定日の違う送信は、記録済みではなく行の誤り（同じ伝票へのリンクは添える）
+	e = lendErr(t, func() error {
+		_, err := s.Lend(ctx, alice, LendInput{DueDate: due, Items: []int64{b}}, usable)
+		return err
+	}())
+	if e.Rows[0] != rowUnavailable || e.Recent[0] != id {
+		t.Fatalf("一部の備品: %+v", e)
+	}
+	e = lendErr(t, func() error {
+		_, err := s.Lend(ctx, alice, LendInput{DueDate: "2099-02-01", Items: []int64{a, b}}, usable)
+		return err
+	}())
+	if len(e.Rows) != 2 {
+		t.Fatalf("予定日が違う: %+v", e)
+	}
+	// 担当者が別の借りる人で送り直すと、記録済みにしない
+	staffSlip := lend(t, s, staff, alice.ID, c)
+	e = lendErr(t, func() error {
+		_, err := s.Lend(ctx, staff, LendInput{Borrower: bob.ID, DueDate: due, Items: []int64{c}}, usable)
+		return err
+	}())
+	if e.Recent[0] != staffSlip {
+		t.Fatalf("借りる人が違う: %+v", e)
+	}
+	if _, err := s.Lend(ctx, staff, LendInput{Borrower: alice.ID, DueDate: due, Items: []int64{c}}, usable); !errors.As(err, &rec) || rec.SlipID != staffSlip {
+		t.Fatalf("担当者の二度目: %v", err)
+	}
+	if err := s.Cancel(ctx, staff, staffSlip, 1); err != nil {
+		t.Fatal(err)
+	}
 	// 他人には案内しない
-	e = lendErr(t, func() error { _, err := s.Lend(ctx, bob, LendInput{DueDate: due, Items: []int64{a}}, usable); return err }())
+	e = lendErr(t, func() error {
+		_, err := s.Lend(ctx, bob, LendInput{DueDate: due, Items: []int64{a}}, usable)
+		return err
+	}())
 	if len(e.Recent) != 0 {
 		t.Fatalf("他人の伝票を案内した: %+v", e)
 	}
 	// 担当者が他人の分を記録し、一般ユーザーへ下がった後は案内しない
 	staffID := lend(t, s, staff, bob.ID, c)
 	demoted := Actor{ID: staff.ID}
-	e = lendErr(t, func() error { _, err := s.Lend(ctx, demoted, LendInput{DueDate: due, Items: []int64{c}}, usable); return err }())
+	e = lendErr(t, func() error {
+		_, err := s.Lend(ctx, demoted, LendInput{DueDate: due, Items: []int64{c}}, usable)
+		return err
+	}())
 	if len(e.Recent) != 0 {
 		t.Fatalf("読めない伝票 %d を案内した: %+v", staffID, e)
 	}
 	// 10分を過ぎたら案内しない
 	later := NewStore(db, func() time.Time { return base.Add(11 * time.Minute) })
-	e = lendErr(t, func() error { _, err := later.Lend(ctx, alice, LendInput{DueDate: due, Items: []int64{a, b}}, usable); return err }())
+	e = lendErr(t, func() error {
+		_, err := later.Lend(ctx, alice, LendInput{DueDate: due, Items: []int64{a, b}}, usable)
+		return err
+	}())
 	if len(e.Recent) != 0 {
 		t.Fatalf("古い伝票を案内した: %+v", e)
 	}
-	if n := count(t, db, "SELECT COUNT(*) FROM lending_slips"); n != 2 {
+	if n := count(t, db, "SELECT COUNT(*) FROM lending_slips"); n != 3 {
 		t.Fatalf("伝票の数 %d", n)
 	}
 }
@@ -266,11 +337,14 @@ func TestReturn(t *testing.T) {
 	if err := s.Return(ctx, alice, id, 1, nil); !errors.As(err, &input) {
 		t.Fatalf("0件: %v", err)
 	}
-	if err := s.Return(ctx, alice, id, 1, []int64{a}); err != nil {
-		t.Fatal(err)
+	if err := s.Return(ctx, alice, id, 1, []int64{a, a}); err != nil {
+		t.Fatalf("同じ備品を2回送った: %v", err)
 	}
 	if err := s.Return(ctx, alice, id, 1, []int64{a}); !errors.Is(err, ErrDone) {
 		t.Fatalf("二度目: %v", err)
+	}
+	if err := s.Return(ctx, alice, id, 2, []int64{a, b}); !errors.As(err, &input) {
+		t.Fatalf("今の版で返却済みを混ぜた: %v", err)
 	}
 	if err := s.Return(ctx, alice, id, 1, []int64{b}); !errors.Is(err, ErrConflict) {
 		t.Fatalf("古い版: %v", err)
@@ -354,6 +428,19 @@ func TestFrozenRows(t *testing.T) {
 	open := lend(t, s, alice, 0, addItem(t, s, "A-002"))
 	if _, err := db.Exec("UPDATE lending_lines SET released_at = 1 WHERE slip_id = ?", open); err == nil {
 		t.Error("解放の日時だけが入った")
+	}
+	canceled := lend(t, s, alice, 0, addItem(t, s, "A-003"))
+	if err := s.Cancel(ctx, alice, canceled, 1); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		"UPDATE lending_slips SET state = 'open', closed_at = NULL WHERE id = ?",
+		"UPDATE lending_slips SET due_date = '2099-12-31' WHERE id = ?",
+		"UPDATE lending_lines SET release_kind = 'returned' WHERE slip_id = ?",
+	} {
+		if _, err := db.Exec(q, canceled); err == nil {
+			t.Errorf("取り消した伝票が書き換えられた: %s", q)
+		}
 	}
 }
 
@@ -474,6 +561,25 @@ func TestInconsistent(t *testing.T) {
 		t.Fatal(err)
 	}
 	if n, err := s.Inconsistent(ctx); err != nil || n != 1 {
-		t.Fatalf("%d %v", n, err)
+		t.Fatalf("明細の無い open: %d %v", n, err)
+	}
+	// 閉じた・取り消した伝票に、解放していない明細がある
+	for _, state := range []string{stateClosed, stateCanceled} {
+		res, err := db.Exec("INSERT INTO lending_slips (borrower_account, recorded_by, due_date, state, created_at, closed_at) VALUES (1, 1, '2099-01-01', ?, 1, 1)", state)
+		if err != nil {
+			t.Fatal(err)
+		}
+		slip, _ := res.LastInsertId()
+		if _, err := db.Exec("INSERT INTO lending_lines (slip_id, item_id) VALUES (?, ?)", slip, addItem(t, s, "X-"+state)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n, err := s.Inconsistent(ctx); err != nil || n != 3 {
+		t.Fatalf("解放していない明細のある閉じた伝票: %d %v", n, err)
+	}
+	// 食い違いの無い伝票は数えない
+	lend(t, s, alice, 0, addItem(t, s, "A-001"))
+	if n, _ := s.Inconsistent(ctx); n != 3 {
+		t.Fatalf("正しい伝票を数えた: %d", n)
 	}
 }

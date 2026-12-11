@@ -124,6 +124,16 @@ func (Line) LogValue() slog.Value { return slog.StringValue("[lending line]") }
 // Released は、明細が解放済みかを返します。
 func (l Line) Released() bool { return l.ReleaseKind != "" }
 
+// hasReturned は、伝票に返却した明細があるかを返します（あれば取り消せない）。
+func hasReturned(sl Slip) bool {
+	for _, l := range sl.Lines {
+		if l.ReleaseKind == kindReturned {
+			return true
+		}
+	}
+	return false
+}
+
 // ReleaseLabel は画面に出す明細の状態です。
 func (l Line) ReleaseLabel() string {
 	switch l.ReleaseKind {
@@ -141,9 +151,18 @@ type Store struct {
 	now func() time.Time
 	// lineHook は試験で、明細を n 件書いた後に失敗を入れる口です。本番では nil です。
 	lineHook func(n int) error
+	// stepHook は試験で、返却・取消の明細を書いた後、伝票を書く前に失敗を入れる口です。本番では nil です。
+	stepHook func(op string) error
 }
 
 func NewStore(db *sql.DB, now func() time.Time) *Store { return &Store{db: db, now: now} }
+
+func (s *Store) hook(op string) error {
+	if s.stepHook == nil {
+		return nil
+	}
+	return s.stepHook(op)
+}
 
 // querier は、接続とDBのどちらからでも読むための口です。業務の操作の下の関数は、これを受けて自分ではトランザクションを開きません。
 type querier interface {

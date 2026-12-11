@@ -236,6 +236,45 @@ func TestLending_DoubleSubmitAndAddRow(t *testing.T) {
 	}
 }
 
+// 担当者が選んだ借りる人は、その時点のアカウントの一覧で確かめ、停止中・無いアカウントなら断る。
+// 不変条件: LENDING-INV-13
+func TestLending_BorrowerMustBeActive(t *testing.T) {
+	e := newLendEnv(t, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	staff, bob := e.user("site_admin"), e.user("user")
+	item := itoa64(e.item("A-001"))
+	if _, err := e.core.DB().Exec("UPDATE auth_accounts SET disabled_at = 1 WHERE id = ?", bob.id); err != nil {
+		t.Fatal(err)
+	}
+	for _, borrower := range []string{itoa64(bob.id), "999999"} {
+		w := e.post(staff, "/admin/lending/new", url.Values{"borrower": {borrower}, "due_date": {"2099-01-01"}, "item": {item}})
+		if w.Code != http.StatusBadRequest {
+			t.Errorf("借りる人 %s: %d", borrower, w.Code)
+		}
+	}
+	var n int
+	if err := e.core.DB().QueryRow("SELECT COUNT(*) FROM lending_slips").Scan(&n); err != nil || n != 0 {
+		t.Fatalf("伝票ができた: %d %v", n, err)
+	}
+}
+
+// 取り消せない伝票（返却がある・閉じた）の取消の確認は、確認の画面を出さず詳細へ戻す。
+// 不変条件: LENDING-INV-6
+func TestLending_CancelPageOnlyForCancelable(t *testing.T) {
+	e := newLendEnv(t, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	alice := e.user("user")
+	a, b := itoa64(e.item("A-001")), itoa64(e.item("A-002"))
+	slip := slipFromLocation(t, e.post(alice, "/admin/lending/new", url.Values{"due_date": {"2099-01-01"}, "item": {a, b}}).Result())
+	if w := e.get(alice, "/admin/lending/"+slip+"/cancel"); w.Code != http.StatusOK {
+		t.Fatalf("取り消せる伝票: %d", w.Code)
+	}
+	if w := e.post(alice, "/admin/lending/"+slip+"/return", url.Values{"revision": {"1"}, "item": {a}}); w.Code != http.StatusSeeOther {
+		t.Fatalf("返却: %d", w.Code)
+	}
+	if w := e.get(alice, "/admin/lending/"+slip+"/cancel"); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/admin/lending/"+slip {
+		t.Fatalf("返却のある伝票: %d %s", w.Code, w.Header().Get("Location"))
+	}
+}
+
 // システム管理者は、指されていない備品だけを消せる。
 // 不変条件: LENDING-INV-9、LENDING-INV-17
 // ユースケース: UC-LENDING-7
@@ -312,6 +351,19 @@ func TestCanary_LendingDoesNotLeakInput(t *testing.T) {
 	slip := slipFromLocation(t, w.Result())
 	e.get(staff, "/admin/lending/"+slip)
 	e.get(staff, "/admin/lending-items?q="+canary)
+	// 保存の失敗（500）の経路: DBのエラーの文に備品の名前が入っても、ログに出さない
+	if _, err := e.core.DB().Exec(`CREATE TRIGGER canary_fail BEFORE INSERT ON lending_lines BEGIN
+		SELECT RAISE(ABORT, (SELECT name FROM lending_items WHERE id = NEW.item_id)); END`); err != nil {
+		t.Fatal(err)
+	}
+	e.post(staff, "/admin/lending-items", url.Values{"name": {canary}, "asset_number": {"C-002"}})
+	items, _ = e.store.Candidates(context.Background(), "C-002")
+	if w := e.post(staff, "/admin/lending/new", url.Values{"due_date": {"2099-01-01"}, "item": {itoa64(items[0].ID)}}); w.Code != http.StatusInternalServerError {
+		t.Fatalf("失敗の経路を通らない: %d", w.Code)
+	}
+	if !strings.Contains(logBuf.String(), `"level":"ERROR"`) {
+		t.Fatal("失敗がログに残らない")
+	}
 	if strings.Contains(logBuf.String(), canary) {
 		t.Fatalf("canary found in logs:\n%s", logBuf.String())
 	}

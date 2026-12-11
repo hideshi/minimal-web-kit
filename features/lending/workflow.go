@@ -118,7 +118,13 @@ func (s *Store) Lend(ctx context.Context, a Actor, in LendInput, usable func(id 
 		}
 		if len(lerr.Rows) > 0 {
 			if done := sameRecent(lerr, len(rows)); done != 0 {
-				return &RecordedError{SlipID: done}
+				same, err := sameContent(ctx, c, done, in.Borrower, due.Format(time.DateOnly), len(rows))
+				if err != nil {
+					return err
+				}
+				if same {
+					return &RecordedError{SlipID: done}
+				}
 			}
 			return lerr
 		}
@@ -174,6 +180,17 @@ func sameRecent(e *LendError, chosen int) int64 {
 	return id
 }
 
+// sameContent は、伝票の借りる人・返却の予定日が送られた値と同じで、解放していない明細が送られた行と同じ数かを返します。
+// 送られた行は全部この伝票の解放していない明細なので、数が同じなら備品の集合も同じです。
+// 不変条件: LENDING-INV-12
+func sameContent(ctx context.Context, q querier, slipID, borrower int64, due string, lines int) (bool, error) {
+	var same bool
+	err := q.QueryRowContext(ctx, `SELECT s.borrower_account = ? AND s.due_date = ?
+		AND (SELECT COUNT(*) FROM lending_lines l WHERE l.slip_id = s.id AND l.released_at IS NULL) = ?
+		FROM lending_slips s WHERE s.id = ?`, borrower, due, lines, slipID).Scan(&same)
+	return same, err
+}
+
 // recentSlipFor は、備品の解放していない明細を持つ伝票のうち、直前に作られ、操作する人が借りる人か、
 // 担当者として記録した人であるものの番号を返します。どちらでもない伝票（読めない伝票を含む）は返しません。
 // 不変条件: LENDING-INV-7、LENDING-INV-12
@@ -220,7 +237,12 @@ func (s *Store) Return(ctx context.Context, a Actor, slipID, revision int64, ite
 		}
 		var targets []target
 		returned := 0
+		seen := map[int64]bool{}
 		for _, item := range items {
+			if seen[item] {
+				continue // 同じ備品を2回送っても1回と同じ
+			}
+			seen[item] = true
 			var t target
 			err := c.QueryRowContext(ctx, "SELECT id, COALESCE(release_kind, '') FROM lending_lines WHERE slip_id = ? AND item_id = ?", slipID, item).Scan(&t.id, &t.kind)
 			if errors.Is(err, sql.ErrNoRows) {
@@ -237,14 +259,21 @@ func (s *Store) Return(ctx context.Context, a Actor, slipID, revision int64, ite
 		if returned == len(targets) {
 			return ErrDone
 		}
-		if sl.State != stateOpen || sl.Revision != revision || returned > 0 {
+		if sl.State != stateOpen || sl.Revision != revision {
 			return ErrConflict
+		}
+		if returned > 0 {
+			// 今の版の画面では返却済みの備品を選べないので、入力の誤りとして扱う
+			return InputError{"items"}
 		}
 		now := s.now().Unix()
 		for _, t := range targets {
 			if err := affected(c.ExecContext(ctx, "UPDATE lending_lines SET released_at = ?, release_kind = 'returned' WHERE id = ? AND released_at IS NULL", now, t.id)); err != nil {
 				return err
 			}
+		}
+		if err := s.hook("return"); err != nil {
+			return err
 		}
 		var left int
 		if err := c.QueryRowContext(ctx, "SELECT COUNT(*) FROM lending_lines WHERE slip_id = ? AND released_at IS NULL", slipID).Scan(&left); err != nil {
@@ -289,6 +318,9 @@ func (s *Store) Cancel(ctx context.Context, a Actor, slipID, revision int64) err
 		}
 		now := s.now().Unix()
 		if _, err := c.ExecContext(ctx, "UPDATE lending_lines SET released_at = ?, release_kind = 'canceled' WHERE slip_id = ? AND released_at IS NULL", now, slipID); err != nil {
+			return err
+		}
+		if err := s.hook("cancel"); err != nil {
 			return err
 		}
 		return bumpSlip(ctx, c, slipID, stateCanceled, now)
