@@ -65,6 +65,7 @@ func (f *Feature) RegisterIsolatedRoutes(mux *web.IsolatedMux) {
 	page, submit := f.admin.AccountPage, f.admin.AccountForm
 	mux.HandleFunc("GET /admin/lending", page(f.handleList))
 	mux.HandleFunc("GET /admin/lending/new", page(f.handleNew))
+	mux.HandleFunc("GET /lending/static/lending.js", f.handleScript)
 	mux.HandleFunc("POST /admin/lending/new", submit(f.handleLend))
 	mux.HandleFunc("GET /admin/lending/{id}", page(f.handleShow))
 	mux.HandleFunc("POST /admin/lending/{id}/return", submit(f.handleReturn))
@@ -89,6 +90,10 @@ func (f *Feature) render(w http.ResponseWriter, status int, name string, data ma
 		f.logger.Error("lending render failed", web.RequestIDAttr(w))
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 		return
+	}
+	if name == "slip_form.html" {
+		// 試作 E2: 貸出の記録の画面の応答だけ、自サイトのJS（lending.js）を許す
+		web.AllowScripts(w)
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
@@ -395,6 +400,14 @@ func (f *Feature) renderLend(w http.ResponseWriter, r *http.Request, s features.
 	data["CanAdd"] = len(v.In.Items) < maxLines
 	data["AddAction"] = fmt.Sprintf("%s/new#line-%d-item", root, len(v.In.Items)+1)
 	data["Recorded"] = v.Recorded
+	// 試作 E2: 行の雛形（lending.js が複製して番号を振り直す）と、行数の上限
+	tmpl := form.Field{ID: "line-0-item", Name: "item", Label: "0行目の備品", LabelHidden: true, Options: []form.Option{{Value: "", Label: "選ばない", Selected: true}}}
+	for _, it := range candidates {
+		tmpl.Options = append(tmpl.Options, form.Option{Value: strconv.FormatInt(it.ID, 10), Label: it.Label()})
+	}
+	data["NewLine"] = lineRow{N: 0, Field: tmpl}
+	data["MaxLines"] = maxLines
+	data["LendingScriptURL"] = lendingScriptURL
 	if e.Field == "busy" {
 		data["Error"] = "ほかの書き込みと重なりました。少し待ってから、もう一度「貸し出す」を押してください。"
 	}

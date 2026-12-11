@@ -227,7 +227,7 @@ func TestLending_DoubleSubmitAndAddRow(t *testing.T) {
 	add := url.Values{"due_date": {"2000-01-01"}, "item": {"", ""}, "action": {"add"}}
 	w = e.post(alice, "/admin/lending/new", add)
 	body := w.Body.String()
-	if w.Code != http.StatusOK || strings.Count(body, `name="item"`) != 3 || !strings.Contains(body, `id="line-3-item"`) || !strings.Contains(body, "autofocus") || !strings.Contains(body, "2000-01-01") || strings.Contains(body, "aria-invalid") {
+	if w.Code != http.StatusOK || strings.Count(body, `name="item"`) != 4 /* 試作 E2: 3行と、行の雛形（template）の1つ */ || !strings.Contains(body, `id="line-3-item"`) || !strings.Contains(body, "autofocus") || !strings.Contains(body, "2000-01-01") || strings.Contains(body, "aria-invalid") {
 		t.Fatalf("行を足す: %d\n%s", w.Code, body)
 	}
 	var n int

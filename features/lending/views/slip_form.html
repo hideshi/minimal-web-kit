@@ -1,7 +1,8 @@
+{{define "script"}}<script src="{{.LendingScriptURL}}" defer></script>{{end}}
 {{define "content"}}
 <h1>貸出の記録</h1>{{template "error" .Error}}
 {{if .Recorded}}<p class="alert alert-info" role="status">この貸出は記録済みです。新しくは記録していません。<a href="/admin/lending/{{.Recorded}}">記録した貸出 {{.Recorded}} を開く</a></p>{{end}}
-<form method="post" action="/admin/lending/new" class="card">
+<form id="lending-form" method="post" action="/admin/lending/new" class="card">
   <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
   <button type="submit" class="btn btn-primary">貸し出す</button>
   {{with .Borrower}}{{template "field" .}}{{end}}
@@ -15,7 +16,7 @@
           <th scope="col">備品</th>
         </tr>
       </thead>
-      <tbody>
+      <tbody id="lending-lines" data-max="{{.MaxLines}}">
         {{range .Lines}}
         <tr id="line-{{.N}}">
           <th scope="row">{{.N}}</th>
@@ -25,10 +26,12 @@
       </tbody>
     </table>
   </div>
+  <template id="lending-line-template">{{with .NewLine}}<tr id="line-0"><th scope="row">0</th><td>{{template "field" .Field}}</td></tr>{{end}}</template>
+  <p id="lending-count" class="field-hint" role="status" hidden></p>
   {{template "field" .Query}}
   <div class="action-bar">
-    {{if .CanAdd}}<button type="submit" name="action" value="add" formaction="{{.AddAction}}" formnovalidate class="btn btn-secondary">行を足す</button>{{end}}
-    <button type="submit" name="action" value="filter" formnovalidate class="btn btn-secondary">絞り込む</button>
+    {{if .CanAdd}}<button type="submit" id="lending-add" name="action" value="add" formaction="{{.AddAction}}" formnovalidate class="btn btn-secondary">行を足す</button>{{end}}
+    <button type="submit" id="lending-filter" name="action" value="filter" formnovalidate class="btn btn-secondary">絞り込む</button>
   </div>
 </form>
 <p>候補には、貸し出せる備品だけが出ます。貸出中かどうかは<a href="/admin/lending-items">備品の一覧</a>で確かめられます。</p>
