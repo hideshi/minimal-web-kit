@@ -79,8 +79,8 @@
 {{end}}
 {{end}}
 
-{{/* field の内部用。説明とエラーを関連付け、エラーがあれば aria-invalid を付ける */}}
-{{define "field-described"}}{{if or .Hint .Error}} aria-describedby="{{if .Hint}}{{.ID}}-hint{{end}}{{if and .Hint .Error}} {{end}}{{if .Error}}{{.ID}}-error{{end}}"{{end}}{{if .Error}} aria-invalid="true"{{end}}{{end}}
+{{/* field の内部用。説明とエラーを関連付け、エラーがあれば aria-invalid を付ける。Autofocus なら autofocus を付ける */}}
+{{define "field-described"}}{{if or .Hint .Error}} aria-describedby="{{if .Hint}}{{.ID}}-hint{{end}}{{if and .Hint .Error}} {{end}}{{if .Error}}{{.ID}}-error{{end}}"{{end}}{{if .Error}} aria-invalid="true"{{end}}{{if .Autofocus}} autofocus{{end}}{{end}}
 
 {{/*
   同じ名前のラジオ・チェックボックスの組。引数は form.Choices。fieldset と legend で囲み、説明・エラーを組に関連付ける。

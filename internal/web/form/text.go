@@ -86,6 +86,8 @@ type Field struct {
 	Readonly    bool   // 表示用の欄（登録URL等、選んでコピーする値）
 	Accept      string // Type が "file" のとき、選べるファイルの種類（例: "image/jpeg,image/png"）
 	Checked     bool   // Type が "checkbox" のとき、選んだ状態にする（Value の既定は "1"）
+	// Autofocus は、画面を開いたときにこの欄へフォーカスを移す（例: 明細の表で「行を足す」で足した行の最初の欄）。1画面に1つだけ使う
+	Autofocus bool
 }
 
 // ImageChoices は、共通の画面部品 "image-choices"（縮小表示つきのラジオの組）と "image-pager" に渡す値です。

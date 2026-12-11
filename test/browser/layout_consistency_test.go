@@ -18,6 +18,7 @@ import (
 	"minimal-web-kit/features/catalog"
 	"minimal-web-kit/features/contact"
 	"minimal-web-kit/features/documents"
+	"minimal-web-kit/features/lending"
 	"minimal-web-kit/features/mcp"
 	"minimal-web-kit/features/media"
 	"minimal-web-kit/features/news"
@@ -33,7 +34,7 @@ var listScreens = []string{
 	"/admin/accounts", "/admin/catalog", "/admin/catalog/classifications/categories", "/admin/catalog/classifications/tags",
 	"/admin/contact", "/admin/contact/all", "/admin/documents", "/admin/documents/approvals", "/admin/documents/mine",
 	"/admin/documents/transfer", "/admin/document-folders", "/admin/mcp", "/admin/media", "/admin/news", "/admin/news-categories", "/admin/pages",
-	"/admin/records", "/admin/records/deleted-owners",
+	"/admin/records", "/admin/records/deleted-owners", "/admin/lending", "/admin/lending-items",
 }
 
 // listScreenPatterns は、経路に名前の入る一覧の型の画面と、開くURLです（業務記録の種類ごとの一覧）。
@@ -97,6 +98,7 @@ func TestLayout_ListScreensMatch(t *testing.T) {
 	reg.Register(contact.NewFeature(logger))
 	reg.Register(pages.NewFeature(logger))
 	reg.Register(documents.NewFeature(logger))
+	reg.Register(lending.NewFeature(logger))
 	reg.Register(records.NewFeature(logger, defs.Defs, defs.Retired))
 	reg.Register(media.NewFeature(logger))
 	reg.Register(mcp.NewFeature(logger))

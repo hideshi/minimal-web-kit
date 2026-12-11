@@ -20,6 +20,7 @@ var bundledLabels = map[string]string{
 	"media":         "画像",
 	"documents":     "社内文書",
 	"records":       "業務記録",
+	"lending":       "備品の貸出",
 	"analytics":     "アクセス解析",
 	"mcp":           "MCP（AIエージェント）",
 	"auth":          "パスキーの管理者認証",

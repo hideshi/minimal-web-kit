@@ -1,0 +1,42 @@
+{{define "content"}}
+{{template "list-header" (listHeader "備品の貸出" .Notice)}}
+<div class="action-bar"><a href="/admin/lending/new" class="btn btn-primary">貸出を記録する</a><a href="/admin/lending-items">備品の一覧</a></div>
+<form method="get" action="/admin/lending" class="card">
+  {{range .Search}}{{template "field" .}}{{end}}
+  {{range .Checks}}{{template "field" .}}{{end}}
+  <button type="submit" class="btn btn-secondary">絞り込む</button>
+</form>
+{{if .Rows}}
+<div class="table-container">
+  <table>
+    <caption class="admin-caption">{{if .Staff}}全ての貸出{{else}}自分が借りた貸出{{end}}の一覧（新しい順）</caption>
+    <thead>
+      <tr>
+        <th scope="col">番号</th>
+        <th scope="col">備品</th>
+        <th scope="col">借りる人</th>
+        <th scope="col">返却の予定日</th>
+        <th scope="col">状態</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{$people := .People}}{{$today := .Today}}
+      {{range .Rows}}
+      <tr>
+        <td><a href="/admin/lending/{{.ID}}">貸出 {{.ID}}</a></td>
+        <td>{{.Items}}</td>
+        <td>{{$people.Name .Borrower}}</td>
+        <td><time datetime="{{.DueDate}}">{{.DueDate}}</time>{{if .Overdue $today}}（予定日を過ぎています）{{end}}</td>
+        <td>{{.StateLabel}}</td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+</div>
+{{template "pagination" .Page}}
+{{else if .Filtered}}
+<p>条件に合う貸出はありません。</p>
+{{else}}
+<p>貸出の記録はまだありません。</p>
+{{end}}
+{{end}}

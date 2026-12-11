@@ -351,6 +351,18 @@ SITE_URL=https://example.com CONTACT_FORM_URL=https://forms.example.com/... go r
 公開一覧だけ同梱htmxとcatalog.jsを自サイトから配信し、CSPのscript-srcをselfにします。CDNや外部APIへの通信はありません。プロキシでCSPを上書きする場合はこの画面だけの例外と、他画面のnoneを維持してください。カタログのHTMLはno-storeを維持し、通常/断片/履歴復元のVaryを削除しないでください。
 データは明示削除まで保持し、機能を外しても残ります。バックアップとWALの保持・削除は運営者が決めてください。取得・保存内容はデータ台帳6節にあります。
 
+## 備品の貸出を使う場合
+
+`make add-lending` は管理者認証も有効にします。表は起動の時に作り、外への通信はありません。返却した貸出は1年、取り消した貸出は30日で、起動時と定期の処理が消します（期間はコードの定数 `closedRetention`・`canceledRetention` で、変えたらデータ台帳の15節とログイン後の説明も直します）。
+
+`make remove-lending` で登録を外すと、表は残り、この掃除も止まります。借りた人のアカウントIDが期間を過ぎても残るので、使うのをやめたら、バックアップを取った後に表を消します。
+
+```sh
+sudo -u mwk sqlite3 /var/lib/minimal-web-kit/app.db 'DROP TABLE lending_lines; DROP TABLE lending_slips; DROP TABLE lending_items;'
+```
+
+消した値も、それまでのバックアップには、その保持の期間だけ残ります。
+
 ## 画像を使う場合
 
 `make add-media` は管理者認証も有効にします。画像はDBに入るため、書き込み先のフォルダは増えません。

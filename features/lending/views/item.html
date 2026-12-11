@@ -1,0 +1,44 @@
+{{define "content"}}
+<h1>備品: {{.Item.Name}}</h1>{{template "notice" .Notice}}
+<dl class="card">
+  <dt>管理番号</dt><dd>{{.Item.AssetNumber}}</dd>
+  <dt>状態</dt><dd>{{if .Item.Retired}}使わない{{else if .Item.OnLoan}}貸出中{{else}}貸出できます{{end}}</dd>
+  {{if .Item.Memo}}<dt>メモ</dt><dd>{{.Item.Memo}}</dd>{{end}}
+</dl>
+{{if .Staff}}
+<div class="action-bar">
+  <a href="/admin/lending-items/{{.Item.ID}}/edit">編集する</a>
+  {{if and .Admin (not .Item.Referenced)}}<a href="/admin/lending-items/{{.Item.ID}}/delete" class="btn btn-danger">削除する</a>{{end}}
+</div>
+{{end}}
+<h2>{{if .Staff}}貸出の履歴{{else}}自分の貸出の履歴{{end}}</h2>
+{{if .History}}
+<div class="table-container">
+  <table>
+    <caption class="admin-caption">{{if .Staff}}この備品の貸出（新しい順、50件まで）{{else}}自分が借りた、この備品の貸出（新しい順）{{end}}</caption>
+    <thead>
+      <tr>
+        <th scope="col">貸出</th>
+        <th scope="col">借りる人</th>
+        <th scope="col">貸し出した日時</th>
+        <th scope="col">この備品の状態</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{$people := .People}}
+      {{range .History}}
+      <tr>
+        <td><a href="/admin/lending/{{.ID}}">貸出 {{.ID}}</a></td>
+        <td>{{$people.Name .Borrower}}</td>
+        <td>{{template "datetime" .CreatedAt}}</td>
+        <td>{{.Items}}</td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+</div>
+{{else}}
+<p>表示できる貸出の記録はありません。</p>
+{{end}}
+<p><a href="/admin/lending-items">備品の一覧へ戻る</a></p>
+{{end}}

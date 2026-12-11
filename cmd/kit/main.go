@@ -155,6 +155,18 @@ func main() {
 			os.Exit(1)
 		}
 		fmt.Println("Documents registration disabled; stored documents are kept.")
+	case "add-lending":
+		if err := addLending(); err != nil {
+			fmt.Fprintf(os.Stderr, "Error enabling lending feature: %v\n", err)
+			os.Exit(1)
+		}
+		fmt.Println("Successfully enabled equipment lending with admin authentication. Site admins add items at /admin/lending-items.")
+	case "remove-lending":
+		if err := removeLending(); err != nil {
+			fmt.Fprintf(os.Stderr, "Error disabling lending feature: %v\n", err)
+			os.Exit(1)
+		}
+		fmt.Println("Lending registration disabled; stored slips are kept and no longer purged (see docs/deploy.md).")
 	case "add-records":
 		if err := addRecords(); err != nil {
 			fmt.Fprintf(os.Stderr, "Error enabling records feature: %v\n", err)
@@ -211,6 +223,8 @@ func printUsage() {
 	fmt.Println("  remove-analytics Disable the analytics registration")
 	fmt.Println("  add-documents Enable internal documents, together with admin authentication")
 	fmt.Println("  remove-documents Disable the documents registration (stored documents are kept)")
+	fmt.Println("  add-lending   Enable equipment lending (items, slips and lines), together with admin authentication")
+	fmt.Println("  remove-lending Disable the lending registration (stored slips are kept)")
 	fmt.Println("  add-records   Enable records (definitions in features/records/defs), together with admin authentication")
 	fmt.Println("  remove-records Disable the records registration (stored records are kept)")
 	fmt.Println("  add-mcp      Enable the MCP server for AI agents, together with admin authentication")
@@ -258,6 +272,7 @@ const (
 	bundledDocumentsMarker = "// minimal-web-kit: bundled-feature documents"
 	bundledAnalyticsMarker = "// minimal-web-kit: bundled-feature analytics"
 	bundledRecordsMarker   = "// minimal-web-kit: bundled-feature records"
+	bundledLendingMarker   = "// minimal-web-kit: bundled-feature lending"
 )
 
 var (
@@ -275,9 +290,10 @@ var (
 	analyticsBundle = bundle{name: "analytics", label: "Analytics", marker: bundledAnalyticsMarker}
 	// 業務記録は、アプリの定義を渡す入口（features/records/app）を登録する
 	recordsBundle = bundle{name: "records", label: "Records", marker: bundledRecordsMarker, dir: "records/app", needsAdmin: true}
+	lendingBundle = bundle{name: "lending", label: "Lending", marker: bundledLendingMarker, needsAdmin: true}
 
 	// bundles は全ての同梱機能です。機能を足したら、ここに加えます。
-	bundles = []bundle{siteBundle, newsBundle, catalogBundle, contactBundle, pagesBundle, mediaBundle, documentsBundle, recordsBundle, analyticsBundle, mcpBundle, authBundle, oidcBundle, federatedBundle}
+	bundles = []bundle{siteBundle, newsBundle, catalogBundle, contactBundle, pagesBundle, mediaBundle, documentsBundle, recordsBundle, lendingBundle, analyticsBundle, mcpBundle, authBundle, oidcBundle, federatedBundle}
 )
 
 func addSite() error               { return toggleSite(true) }
@@ -387,6 +403,25 @@ func addRecords() error {
 	return toggleBundle(recordsBundle, true)
 }
 func removeRecords() error { return toggleBundle(recordsBundle, false) }
+
+// addLending は、備品の貸出と管理者認証の登録を有効にします。借りる人の呼び名を出すので、federatedauth とは組み合わせられません。
+func addLending() error {
+	if err := verifyBundle(lendingBundle); err != nil {
+		return err
+	}
+	federated, err := enabled(federatedBundle)
+	if err != nil {
+		return err
+	}
+	if federated {
+		return errors.New("lending needs account names, which federatedauth does not have; use add-auth instead")
+	}
+	if err := ensureAdminProvider(); err != nil {
+		return err
+	}
+	return toggleBundle(lendingBundle, true)
+}
+func removeLending() error { return toggleBundle(lendingBundle, false) }
 
 func addMCP() error {
 	if err := verifyBundle(mcpBundle); err != nil {

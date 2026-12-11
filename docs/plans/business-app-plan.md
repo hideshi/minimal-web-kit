@@ -1,6 +1,6 @@
 # 複数の表を扱う業務アプリの基盤の計画
 
-- 状態: 段階1（仕様の案）。2026-12-11 に3.3節の推奨の選択肢が承認された。仕様の案は [lending-spec.md](lending-spec.md)。表の追加（承認境界2）は未承認で、実装・依存の追加・保存データの追加はまだ行わない
+- 状態: 段階2（縦切りの実装）まで完了（2026-12-11）。3.3節の推奨の選択肢と、表の追加（承認境界2）が承認された。仕様の案は [lending-spec.md](lending-spec.md)、今の仕様は [domain/lending.md](../domain/lending.md)。段階3（画面の比較の試作）は未着手
 - 対象の時点: `main` の `61f7881`（2026-12-11）
 - 正本: 業務記録は [domain/records.md](../domain/records.md)、社内文書は [domain/documents.md](../domain/documents.md)、MCPは [domain/mcp.md](../domain/mcp.md)、UIの方針は [ui-guidelines.md](../ui-guidelines.md)。この計画の決定は、段階2（実装）で試験と同じコミットに、新しい `docs/domain/<機能>.md` と `docs/ui/use-cases.md` へ移す
 - 関係する候補: [roadmap.md](../roadmap.md) の「業務記録の次の段階」

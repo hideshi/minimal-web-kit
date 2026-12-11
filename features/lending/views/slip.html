@@ -1,0 +1,46 @@
+{{define "content"}}
+<h1>貸出 {{.Slip.ID}}</h1>{{template "notice" .Notice}}{{template "error" .Error}}
+<dl class="card">
+  <dt>状態</dt><dd>{{.Slip.StateLabel}}</dd>
+  <dt>借りる人</dt><dd>{{.People.Name .Slip.Borrower}}</dd>
+  <dt>記録した人</dt><dd>{{.People.Name .Slip.RecordedBy}}</dd>
+  <dt>返却の予定日</dt><dd><time datetime="{{.Slip.DueDate}}">{{.Slip.DueDate}}</time>{{if .Slip.Overdue .Today}}（予定日を過ぎています）{{end}}</dd>
+  <dt>貸し出した日時</dt><dd>{{template "datetime" .Slip.CreatedAt}}</dd>
+</dl>
+<div class="table-container">
+  <table>
+    <caption class="admin-caption">貸し出した備品</caption>
+    <thead>
+      <tr>
+        <th scope="col">備品</th>
+        <th scope="col">管理番号</th>
+        <th scope="col">状態</th>
+        <th scope="col">日時</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range .Slip.Lines}}
+      <tr>
+        <td><a href="/admin/lending-items/{{.ItemID}}">{{.ItemName}}</a></td>
+        <td>{{.AssetNumber}}</td>
+        <td>{{.ReleaseLabel}}</td>
+        <td>{{if .ReleasedAt.IsZero}}なし{{else}}{{template "datetime" .ReleasedAt}}{{end}}</td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+</div>
+{{if .Slip.Open}}
+<h2>返却</h2>
+<form method="post" action="/admin/lending/{{.Slip.ID}}/return" class="card">
+  <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+  <input type="hidden" name="revision" value="{{.Slip.Revision}}">
+  {{template "choices" .Return}}
+  <button type="submit" class="btn btn-primary">返却する</button>
+</form>
+{{end}}
+{{if .CanCancel}}
+<div class="action-bar"><a href="/admin/lending/{{.Slip.ID}}/cancel" class="btn btn-danger">取り消す</a></div>
+{{end}}
+<p><a href="/admin/lending">貸出の一覧へ戻る</a></p>
+{{end}}

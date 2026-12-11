@@ -1,0 +1,6 @@
+{{define "content"}}
+<h1>備品の削除</h1>{{template "error" .Error}}
+<p>次の備品を削除します。元に戻せません。貸出の記録がある備品は削除できません。</p>
+<p class="card">{{.Item.Name}}（{{.Item.AssetNumber}}）</p>
+{{template "confirm-actions" .Confirm}}
+{{end}}

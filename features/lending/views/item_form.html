@@ -1,0 +1,10 @@
+{{define "content"}}
+<h1>備品の編集</h1>{{template "error" .Error}}
+<form method="post" action="/admin/lending-items/{{.Item.ID}}/edit" class="card">
+  <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+  <input type="hidden" name="revision" value="{{.Item.Revision}}">
+  {{range .Fields}}{{template "field" .}}{{end}}
+  <button type="submit" class="btn btn-primary">変更を保存する</button>
+</form>
+<p><a href="/admin/lending-items/{{.Item.ID}}">備品へ戻る</a></p>
+{{end}}

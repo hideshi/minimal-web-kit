@@ -1,0 +1,43 @@
+{{define "content"}}
+{{template "list-header" (listHeader "備品の一覧" .Notice (linkAction "貸出の一覧へ戻る" "/admin/lending"))}}{{template "error" .Error}}
+<form method="get" action="/admin/lending-items" class="card">
+  {{template "field" .Search}}
+  <button type="submit" class="btn btn-secondary">探す</button>
+</form>
+{{if .Items}}
+<div class="table-container">
+  <table>
+    <caption class="admin-caption">備品の一覧（管理番号の順）</caption>
+    <thead>
+      <tr>
+        <th scope="col">管理番号</th>
+        <th scope="col">名前</th>
+        <th scope="col">状態</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range .Items}}
+      <tr>
+        <td>{{.AssetNumber}}</td>
+        <td><a href="/admin/lending-items/{{.ID}}">{{.Name}}</a></td>
+        <td>{{if .Retired}}使わない{{else if .OnLoan}}貸出中{{else}}貸出できます{{end}}</td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+</div>
+{{template "pagination" .Page}}
+{{else if .Filtered}}
+<p>条件に合う備品はありません。</p>
+{{else}}
+<p>備品はまだありません。</p>
+{{end}}
+{{if .Staff}}
+<h2>備品の追加</h2>
+<form method="post" action="/admin/lending-items" class="card">
+  <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+  {{range .Fields}}{{template "field" .}}{{end}}
+  <button type="submit" class="btn btn-primary">追加する</button>
+</form>
+{{end}}
+{{end}}

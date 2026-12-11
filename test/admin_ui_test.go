@@ -29,6 +29,7 @@ import (
 	"minimal-web-kit/features/catalog"
 	"minimal-web-kit/features/contact"
 	"minimal-web-kit/features/documents"
+	"minimal-web-kit/features/lending"
 	"minimal-web-kit/features/mcp"
 	"minimal-web-kit/features/media"
 	"minimal-web-kit/features/news"
@@ -65,6 +66,7 @@ func newAdminUIRegistry(logger *slog.Logger) *features.Registry {
 	reg.Register(pages.NewFeature(logger))
 	reg.Register(media.NewFeature(logger))
 	reg.Register(documents.NewFeature(logger))
+	reg.Register(lending.NewFeature(logger))
 	reg.Register(records.NewFeature(logger, defs.Defs, defs.Retired))
 	reg.Register(mcp.NewFeature(logger))
 	return reg
@@ -254,6 +256,20 @@ func setupAdminUI(t *testing.T, full bool) *adminUI {
 	ui.ids["doc_draft"], ui.ids["doc_published"], ui.ids["doc_pending"] = itoa(draftDoc), itoa(publishedDoc), itoa(pendingDoc)
 	ui.ids["doc_pending_version"], ui.ids["doc_folder"] = itoa(pv.ID), itoa(folders[0].ID)
 
+	// 貸出: 貸出中の伝票（返却も取消もできる）、伝票から指されている備品、指されていない備品
+	lend := lending.NewStore(db, time.Now)
+	staffActor := lending.Actor{ID: adminID, Staff: true, Admin: true}
+	usedItem, err := lend.AddItem(ctx, staffActor, lending.ItemInput{Name: "見本のノートPC", AssetNumber: "PC-001", Memo: "2階の棚"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	freeItem, _ := lend.AddItem(ctx, staffActor, lending.ItemInput{Name: "見本のプロジェクター", AssetNumber: "PJ-001"})
+	slip, err := lend.Lend(ctx, staffActor, lending.LendInput{Borrower: otherID, DueDate: "2099-01-01", Items: []int64{usedItem}}, func(int64) (bool, error) { return true, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	ui.ids["lending_slip"], ui.ids["lending_item"], ui.ids["lending_item_free"] = itoa(slip), itoa(usedItem), itoa(freeItem)
+
 	// 業務記録: 自分の日報、全員の備品、削除済みのアカウント（使われたことの無いID）の日報
 	now := time.Now().Unix()
 	for key, q := range map[string][]any{
@@ -429,6 +445,16 @@ var adminSamples = []adminSample{
 	{"GET /admin/document-folders/{id}", "/admin/document-folders/{doc_folder}", "admin", "document_folder.html", kindForm},
 	{"GET /admin/document-folders/{id}/delete", "/admin/document-folders/{doc_folder}/delete", "admin", "document_folder_delete.html", kindConfirm},
 	{"GET /admin/documents/transfer", "/admin/documents/transfer", "admin", "document_transfer.html", kindListAdd},
+	{"GET /admin/lending", "/admin/lending", "admin", "slips.html", kindList},
+	{"GET /admin/lending/new", "/admin/lending/new", "admin", "slip_form.html", kindForm},
+	{"GET /admin/lending/new", "/admin/lending/new", "site_admin", "slip_form.html", kindForm},
+	{"GET /admin/lending/{id}", "/admin/lending/{lending_slip}", "admin", "slip.html", kindDetail},
+	{"GET /admin/lending/{id}/cancel", "/admin/lending/{lending_slip}/cancel", "admin", "slip_cancel.html", kindAct},
+	{"GET /admin/lending-items", "/admin/lending-items", "admin", "items.html", kindListAdd},
+	{"GET /admin/lending-items/{id}", "/admin/lending-items/{lending_item}", "admin", "item.html", kindDetail},
+	{"GET /admin/lending-items/{id}", "/admin/lending-items/{lending_item_free}", "site_admin", "item.html", kindDetail},
+	{"GET /admin/lending-items/{id}/edit", "/admin/lending-items/{lending_item}/edit", "admin", "item_form.html", kindForm},
+	{"GET /admin/lending-items/{id}/delete", "/admin/lending-items/{lending_item_free}/delete", "admin", "item_delete.html", kindConfirm},
 	{"GET /admin/records", "/admin/records", "admin", "records_kinds.html", kindList},
 	{"GET /admin/records/{kind}", "/admin/records/daily_report", "admin", "records_list.html", kindList},
 	{"GET /admin/records/{kind}", "/admin/records/equipment", "admin", "records_list.html", kindList},
@@ -475,6 +501,10 @@ type adminFailure struct {
 var adminFailures = []adminFailure{
 	{"/admin/documents", url.Values{"title": {""}, "body": {"残す本文"}, "folder": {"0"}}, 400, "文書の作成", "document-title", "残す本文"},
 	{"/admin/document-folders", url.Values{"name": {""}}, 400, "フォルダの管理", "folder-name", ""},
+	{"/admin/lending/new", url.Values{"due_date": {"2099-01-01"}, "item": {"", "999999", ""}}, 400, "貸出の記録", "line-2-item", "2099-01-01"},
+	{"/admin/lending/new", url.Values{"due_date": {"2000-01-01"}, "item": {"{lending_item_free}"}}, 400, "貸出の記録", "lending-due", "2000-01-01"},
+	{"/admin/lending-items", url.Values{"name": {"残す名前"}, "asset_number": {"PC-001"}}, 400, "備品の一覧", "item-asset-number", "残す名前"},
+	{"/admin/lending-items/{lending_item}/edit", url.Values{"name": {"残す名前"}, "asset_number": {"PC-999"}, "revision": {"1"}}, 400, "備品の編集", "item-asset-number", "残す名前"},
 	{"/admin/catalog/classifications/categories", url.Values{"name": {"住宅"}}, 400, "カテゴリの管理", "classification-name", "住宅"},
 	{"/admin/catalog/classifications/tags", url.Values{"name": {" "}}, 400, "タグの管理", "classification-name", ""},
 	{"/admin/catalog/classifications/tags/{tag_unused}", url.Values{"name": {"新築"}}, 400, "タグの編集", "classification-name", "新築"},
@@ -765,6 +795,9 @@ var accountRoutes = []string{
 	"GET /admin/documents/{id}/approval", "POST /admin/documents/{id}/approval", "GET /admin/documents/{id}/reads", "GET /admin/documents/{id}/versions",
 	"GET /admin/documents/{id}/versions/{version}", "POST /admin/documents/{id}/versions/{version}/approve", "POST /admin/documents/{id}/versions/{version}/reject",
 	"GET /admin/documents/{id}/delete", "POST /admin/documents/{id}/delete",
+	// 貸出: 備品の追加・編集・削除は、ここに入れない（一般ユーザーには403）
+	"GET /admin/lending", "GET /admin/lending/new", "POST /admin/lending/new", "GET /admin/lending/{id}", "POST /admin/lending/{id}/return",
+	"GET /admin/lending/{id}/cancel", "POST /admin/lending/{id}/cancel", "GET /admin/lending-items", "GET /admin/lending-items/{id}",
 	"GET /admin/records", "GET /admin/records/{kind}", "GET /admin/records/{kind}/new", "POST /admin/records/{kind}",
 	"GET /admin/records/{kind}/{id}", "GET /admin/records/{kind}/{id}/edit", "POST /admin/records/{kind}/{id}/edit",
 	"GET /admin/records/{kind}/{id}/delete", "POST /admin/records/{kind}/{id}/delete",
@@ -953,6 +986,9 @@ func TestAdminUI_AllPagesFollowStandard(t *testing.T) {
 		values := url.Values{}
 		for k, v := range f.Values {
 			values[k] = slices.Clone(v)
+			for i := range values[k] {
+				values[k][i] = full.expand(values[k][i]) // 見本のデータの識別子（例: 選ぶ備品）
+			}
 		}
 		w := full.post("admin", full.expand(f.URL), values)
 		label := "失敗 POST " + f.URL
