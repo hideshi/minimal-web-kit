@@ -1,7 +1,14 @@
+{{define "script"}}
+<meta name="htmx-config" content='{"allowEval":false,"allowScriptTags":false,"includeIndicatorStyles":false,"selfRequestsOnly":true,"historyEnabled":false,"attributesToSettle":["class"],"defaultFocusScroll":false,"responseHandling":[{"code":"204","swap":false},{"code":"2..","swap":true},{"code":"(400|409|503)","swap":true,"error":false},{"code":"...","swap":false,"error":true}]}'>
+<script src="{{.HTMXURL}}" defer></script>
+<script src="{{.LendingScriptURL}}" defer></script>
+{{end}}
 {{define "content"}}
-<h1>貸出の記録</h1>{{template "error" .Error}}
+<h1>貸出の記録</h1>
+<p id="lending-failure" class="alert alert-warning" role="alert" tabindex="-1" hidden></p>
+<div id="lending-form">{{template "error" .Error}}
 {{if .Recorded}}<p class="alert alert-info" role="status">この貸出は記録済みです。新しくは記録していません。<a href="/admin/lending/{{.Recorded}}">記録した貸出 {{.Recorded}} を開く</a></p>{{end}}
-<form method="post" action="/admin/lending/new" class="card">
+<form method="post" action="/admin/lending/new" class="card" hx-post="/admin/lending/new" hx-target="#lending-form" hx-select="#lending-form" hx-swap="outerHTML" hx-sync="this:drop">
   <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
   <button type="submit" class="btn btn-primary">貸し出す</button>
   {{with .Borrower}}{{template "field" .}}{{end}}
@@ -27,10 +34,11 @@
   </div>
   {{template "field" .Query}}
   <div class="action-bar">
-    {{if .CanAdd}}<button type="submit" name="action" value="add" formaction="{{.AddAction}}" formnovalidate class="btn btn-secondary">行を足す</button>{{end}}
-    <button type="submit" name="action" value="filter" formnovalidate class="btn btn-secondary">絞り込む</button>
+    {{if .CanAdd}}<button type="submit" id="lending-add" name="action" value="add" formaction="{{.AddAction}}" formnovalidate class="btn btn-secondary">行を足す</button>{{end}}
+    <button type="submit" id="lending-filter" name="action" value="filter" formnovalidate class="btn btn-secondary">絞り込む</button>
   </div>
 </form>
+</div>
 <p>候補には、貸し出せる備品だけが出ます。貸出中かどうかは<a href="/admin/lending-items">備品の一覧</a>で確かめられます。</p>
 <p><a href="/admin/lending">貸出の一覧へ戻る</a></p>
 {{end}}

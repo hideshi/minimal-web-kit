@@ -65,6 +65,8 @@ func (f *Feature) RegisterIsolatedRoutes(mux *web.IsolatedMux) {
 	page, submit := f.admin.AccountPage, f.admin.AccountForm
 	mux.HandleFunc("GET /admin/lending", page(f.handleList))
 	mux.HandleFunc("GET /admin/lending/new", page(f.handleNew))
+	mux.HandleFunc("GET /lending/static/htmx.min.js", f.handleScript("htmx.min.js"))
+	mux.HandleFunc("GET /lending/static/lending.js", f.handleScript("lending.js"))
 	mux.HandleFunc("POST /admin/lending/new", submit(f.handleLend))
 	mux.HandleFunc("GET /admin/lending/{id}", page(f.handleShow))
 	mux.HandleFunc("POST /admin/lending/{id}/return", submit(f.handleReturn))
@@ -89,6 +91,10 @@ func (f *Feature) render(w http.ResponseWriter, status int, name string, data ma
 		f.logger.Error("lending render failed", web.RequestIDAttr(w))
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 		return
+	}
+	if name == "slip_form.html" {
+		// 試作 E1: 貸出の記録の画面の応答だけ、自サイトのJS（htmx と lending.js）を許す
+		web.AllowScripts(w)
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
@@ -314,6 +320,12 @@ func (f *Feature) handleLend(w http.ResponseWriter, r *http.Request, s features.
 	if f.failed(w, r, err) {
 		return
 	}
+	if r.Header.Get("HX-Request") == "true" {
+		// 試作 E1: htmx の送信では、画面全体を伝票の詳細へ移す
+		w.Header().Set("HX-Redirect", notice.URL(slipPath(id), "lent"))
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	notice.Redirect(w, r, slipPath(id), "lent")
 }
 
@@ -395,6 +407,7 @@ func (f *Feature) renderLend(w http.ResponseWriter, r *http.Request, s features.
 	data["CanAdd"] = len(v.In.Items) < maxLines
 	data["AddAction"] = fmt.Sprintf("%s/new#line-%d-item", root, len(v.In.Items)+1)
 	data["Recorded"] = v.Recorded
+	data["HTMXURL"], data["LendingScriptURL"] = htmxURL, lendingScriptURL
 	if e.Field == "busy" {
 		data["Error"] = "ほかの書き込みと重なりました。少し待ってから、もう一度「貸し出す」を押してください。"
 	}

@@ -21,6 +21,34 @@ var migrationSQL string
 //go:embed views/*.html
 var viewsFS embed.FS
 
+// 試作 E1: 貸出の記録の画面だけで読み込むJS（htmx は features/catalog/static と同じ固定の版の写し）。
+//
+//go:embed static/htmx.min.js static/lending.js
+var staticFS embed.FS
+
+var htmxURL, lendingScriptURL = scriptURL("htmx.min.js"), scriptURL("lending.js")
+
+func scriptURL(name string) string {
+	body, err := staticFS.ReadFile("static/" + name)
+	if err != nil {
+		panic(err)
+	}
+	return "/lending/static/" + name + "?v=" + web.ContentVersion(body)
+}
+
+func (f *Feature) handleScript(name string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		body, err := staticFS.ReadFile("static/" + name)
+		if err != nil {
+			f.failed(w, r, err)
+			return
+		}
+		web.VersionedCache(w, r, web.ContentVersion(body))
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		_, _ = w.Write(body)
+	}
+}
+
 // Feature は同梱機能の備品の貸出（lending）です。備品の台帳・貸出伝票・貸出の明細を、自前の表で扱います。
 // 全ての画面にログインが要ります。借りる人の呼び名に管理者認証のアカウントの一覧を使うので、federatedauth とは組み合わせられません。
 // 業務記録（features/records）の表は読み書きしません。

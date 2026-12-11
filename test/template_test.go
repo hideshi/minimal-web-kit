@@ -42,7 +42,10 @@ func TestJavaScript_OnlyApprovedFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	slices.Sort(found)
-	approved := []string{"../features/auth/static/webauthn.js", "../features/catalog/static/catalog.js", "../features/catalog/static/htmx.min.js", "../internal/web/static/js/analytics.js", "../internal/web/static/js/combobox.js"}
+	approved := []string{"../features/auth/static/webauthn.js", "../features/catalog/static/catalog.js", "../features/catalog/static/htmx.min.js",
+		// 試作 E1（experiment/lending-htmx のブランチだけ。main には入れない）
+		"../features/lending/static/htmx.min.js", "../features/lending/static/lending.js",
+		"../internal/web/static/js/analytics.js", "../internal/web/static/js/combobox.js"}
 	if !slices.Equal(found, approved) {
 		t.Fatalf("only explicitly approved auth/catalog JavaScript is allowed, found %v", found)
 	}
@@ -125,6 +128,17 @@ func TestTemplate_NoInlineStylesOrScripts(t *testing.T) {
 			tag := `<script src="{{asset "js/combobox.js"}}" defer></script>`
 			if strings.Count(str, "<script") != 1 || strings.Count(str, tag) != 1 {
 				t.Errorf("%s may contain only %s", file, tag)
+			}
+		} else if filepath.ToSlash(file) == "../features/lending/views/slip_form.html" {
+			// 試作 E1（experiment/lending-htmx のブランチだけ）: 貸出の記録の画面だけ、htmx と lending.js を読み込める
+			for _, tag := range []string{`<script src="{{.HTMXURL}}" defer></script>`, `<script src="{{.LendingScriptURL}}" defer></script>`} {
+				if strings.Count(str, tag) != 1 {
+					t.Errorf("missing approved lending script: %s", tag)
+				}
+				str = strings.ReplaceAll(str, tag, "")
+			}
+			if strings.Contains(str, "<script") {
+				t.Errorf("unapproved lending script in %s", file)
 			}
 		} else if filepath.ToSlash(file) == "../features/catalog/views/list.html" {
 			for _, tag := range []string{`<script src="{{.HTMXURL}}" defer></script>`, `<script src="{{.CatalogScriptURL}}" defer></script>`} {
