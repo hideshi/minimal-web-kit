@@ -374,9 +374,6 @@ func (s *Store) AddLine(ctx context.Context, a Actor, slipID, revision, item int
 	if !a.Staff {
 		return ErrForbidden
 	}
-	if item == 0 {
-		return InputError{"item_missing"}
-	}
 	return s.atomic(ctx, func(c *sql.Conn) error {
 		sl, err := readableSlip(ctx, c, a, slipID)
 		if err != nil {
@@ -384,6 +381,9 @@ func (s *Store) AddLine(ctx context.Context, a Actor, slipID, revision, item int
 		}
 		if err := operable(a, sl); err != nil {
 			return err
+		}
+		if item == 0 {
+			return InputError{"item_missing"}
 		}
 		var kind sql.NullString
 		err = c.QueryRowContext(ctx, "SELECT release_kind FROM lending_lines WHERE slip_id = ? AND item_id = ?", slipID, item).Scan(&kind)

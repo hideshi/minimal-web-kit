@@ -294,7 +294,8 @@ func TestLending_StaffCannotHandleOwnSlip(t *testing.T) {
 	if !strings.Contains(own, "自分の貸出は、ほかの担当者が扱います。") || strings.Contains(own, "返却する") || strings.Contains(own, "/edit") {
 		t.Fatalf("自分が借りる人の伝票の詳細:\n%s", own)
 	}
-	for _, path := range []string{"/edit", "/cancel", "/cancel-lines?revision=1&item=" + itoa64(a)} {
+	// 入力が誤っていても、認可を先に判定する
+	for _, path := range []string{"/edit", "/edit?q=" + strings.Repeat("あ", 200), "/cancel", "/cancel-lines?revision=1&item=" + itoa64(a), "/cancel-lines?revision=x"} {
 		if w := e.get(second, "/admin/lending/"+slip+path); w.Code != http.StatusForbidden {
 			t.Errorf("GET %s: %d", path, w.Code)
 		}
@@ -380,8 +381,10 @@ func TestLending_CorrectSlip(t *testing.T) {
 	if strings.Contains(e.get(staff, root+"/edit").Body.String(), root+"/lines") {
 		t.Fatal("24時間後に追加のフォームが出た")
 	}
-	if w := e.get(staff, root+"/cancel"); w.Code != http.StatusSeeOther {
-		t.Fatalf("24時間後の取消の確認: %d", w.Code)
+	for _, path := range []string{"/cancel", "/cancel-lines?revision=4&item=" + itoa64(b)} {
+		if w := e.get(staff, root+path); w.Code != http.StatusSeeOther || w.Header().Get("Location") != root {
+			t.Fatalf("24時間後の確認 %s: %d", path, w.Code)
+		}
 	}
 	if w := e.post(staff, root+"/cancel-lines", url.Values{"revision": {"4"}, "item": {itoa64(b)}}); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "24時間を過ぎた") {
 		t.Fatalf("24時間後の記録の取消: %d", w.Code)

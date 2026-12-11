@@ -653,15 +653,16 @@ func (f *Feature) handleCancel(w http.ResponseWriter, r *http.Request, s feature
 
 // handleCancelLinesPage は、詳細の画面で選んだ備品の記録の取消を確かめる画面です（GET の入力は item と revision）。
 func (f *Feature) handleCancelLinesPage(w http.ResponseWriter, r *http.Request, s features.AdminSession) {
+	// 伝票の有無と認可を、入力の検査より先に判定する（LENDING-INV-5）
+	sl, ppl, ok := f.operableSlip(w, r, s, func(sl Slip) bool { return sl.Correctable(f.store.now()) })
+	if !ok {
+		return
+	}
 	q := r.URL.Query()
 	revision, okRev := form.ID(q.Get("revision"))
 	items, okItems := readItems(q["item"])
 	if !okRev || !okItems {
 		http.Error(w, "Bad Request", http.StatusBadRequest)
-		return
-	}
-	sl, ppl, ok := f.operableSlip(w, r, s, func(sl Slip) bool { return sl.Correctable(f.store.now()) })
-	if !ok {
 		return
 	}
 	if sl.Revision != revision {
@@ -735,13 +736,13 @@ type editForm struct {
 }
 
 func (f *Feature) handleEdit(w http.ResponseWriter, r *http.Request, s features.AdminSession) {
+	sl, ppl, ok := f.operableSlip(w, r, s, func(Slip) bool { return true })
+	if !ok {
+		return
+	}
 	query := strings.TrimSpace(r.URL.Query().Get("q"))
 	if len([]rune(query)) > maxQueryRunes {
 		http.Error(w, "Bad Request", http.StatusBadRequest)
-		return
-	}
-	sl, ppl, ok := f.operableSlip(w, r, s, func(Slip) bool { return true })
-	if !ok {
 		return
 	}
 	f.renderEdit(w, r, s, sl, ppl, editForm{Due: sl.DueDate, Query: query}, http.StatusOK)

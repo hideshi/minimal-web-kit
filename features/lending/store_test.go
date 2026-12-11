@@ -364,6 +364,9 @@ func TestCancelLines(t *testing.T) {
 	if err := s.CancelLines(ctx, staff2, own, 1, []int64{other}); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("自分が借りる人の伝票: %v", err)
 	}
+	if err := s.CancelLines(ctx, Actor{ID: staff.ID}, id, 1, []int64{a}); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("ロールを下げた後: %v", err)
+	}
 	wantInput(t, s.CancelLines(ctx, staff, id, 1, nil), "cancel_items", "0件")
 	wantInput(t, s.CancelLines(ctx, staff, id, 1, []int64{a, other}), "cancel_items", "他の伝票の備品")
 	if err := s.CancelLines(ctx, staff, id, 1, []int64{a}); err != nil {
@@ -421,8 +424,14 @@ func TestAddLine(t *testing.T) {
 	if err := s.AddLine(ctx, alice, id, 1, b); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("一般ユーザー: %v", err)
 	}
-	if err := s.AddLine(ctx, staff2, own, 1, b); !errors.Is(err, ErrForbidden) {
-		t.Fatalf("自分が借りる人の伝票: %v", err)
+	// 認可は入力の誤りより先（選んでいない送信でも403）。ロールを下げた後も断る
+	for _, item := range []int64{b, 0} {
+		if err := s.AddLine(ctx, staff2, own, 1, item); !errors.Is(err, ErrForbidden) {
+			t.Fatalf("自分が借りる人の伝票（備品 %d）: %v", item, err)
+		}
+	}
+	if err := s.AddLine(ctx, Actor{ID: staff.ID}, id, 1, b); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("ロールを下げた後: %v", err)
 	}
 	wantInput(t, s.AddLine(ctx, staff, id, 1, 0), "item_missing", "選んでいない")
 	for _, item := range []int64{loaned, retired, 999} {
@@ -470,6 +479,46 @@ func TestAddLine(t *testing.T) {
 	}
 }
 
+// 同じ備品を、同時にいくつもの伝票へ足しても、1件だけが通る。
+// 不変条件: LENDING-INV-2
+func TestAddLine_ConcurrentSameItem(t *testing.T) {
+	ctx := context.Background()
+	s, db := newStore(t)
+	target := addItem(t, s, "T-001")
+	var slips []int64
+	for i := range 8 {
+		slips = append(slips, lend(t, s, staff, alice.ID, addItem(t, s, fmt.Sprintf("S-%d", i))))
+	}
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	ok, rejected := 0, 0
+	for _, slip := range slips {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			err := s.AddLine(ctx, staff2, slip, 1, target)
+			mu.Lock()
+			defer mu.Unlock()
+			var input InputError
+			switch {
+			case err == nil:
+				ok++
+			case errors.As(err, &input) && input.Field == "item_unavailable", store.Busy(err):
+				rejected++
+			default:
+				t.Errorf("想定外: %v", err)
+			}
+		}()
+	}
+	wg.Wait()
+	if ok != 1 || ok+rejected != len(slips) {
+		t.Fatalf("成功 %d、断り %d", ok, rejected)
+	}
+	if n := count(t, db, "SELECT COUNT(*) FROM lending_lines WHERE item_id = ?", target); n != 1 {
+		t.Fatalf("足した明細 %d", n)
+	}
+}
+
 // 返却の予定日は、担当者が、貸出中の伝票で、期限なく今日以降に変えられる。同じ日付は記録済み。
 // 不変条件: LENDING-INV-5、LENDING-INV-6、LENDING-INV-21
 func TestChangeDue(t *testing.T) {
@@ -481,8 +530,13 @@ func TestChangeDue(t *testing.T) {
 	if err := s.ChangeDue(ctx, alice, id, 1, "2099-02-01"); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("一般ユーザー: %v", err)
 	}
-	if err := s.ChangeDue(ctx, staff2, own, 1, "2099-02-01"); !errors.Is(err, ErrForbidden) {
-		t.Fatalf("自分が借りる人の伝票: %v", err)
+	for _, d := range []string{"2099-02-01", "bad"} {
+		if err := s.ChangeDue(ctx, staff2, own, 1, d); !errors.Is(err, ErrForbidden) {
+			t.Fatalf("自分が借りる人の伝票（%s）: %v", d, err)
+		}
+	}
+	if err := s.ChangeDue(ctx, Actor{ID: staff.ID}, id, 1, "2099-02-01"); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("ロールを下げた後: %v", err)
 	}
 	for _, d := range []string{"2099/02/01", "", base.AddDate(0, 0, -1).Format(time.DateOnly)} {
 		wantInput(t, s.ChangeDue(ctx, staff, id, 1, d), "due", d)

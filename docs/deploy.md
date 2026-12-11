@@ -353,7 +353,7 @@ SITE_URL=https://example.com CONTACT_FORM_URL=https://forms.example.com/... go r
 
 ## 備品の貸出を使う場合
 
-`make add-lending` は管理者認証も有効にします。表は起動の時に作り、外への通信はありません。返却した貸出は1年、取り消した貸出は30日で、起動時と定期の処理が消します（期間はコードの定数 `closedRetention`・`canceledRetention` で、変えたらデータ台帳の15節とログイン後の説明も直します）。
+`make add-lending` は管理者認証も有効にします。表は起動の時に作り、外への通信はありません。返却済みの貸出は閉じてから1年、取り消した貸出は閉じてから30日で、起動時と定期の処理が消します（期間はコードの定数 `closedRetention`・`canceledRetention` で、変えたらデータ台帳の15節とログイン後の説明も直します）。
 
 `make remove-lending` で登録を外すと、表は残り、この掃除も止まります。借りた人のアカウントIDが期間を過ぎても残るので、使うのをやめたら、バックアップを取った後に表を消します。
 
