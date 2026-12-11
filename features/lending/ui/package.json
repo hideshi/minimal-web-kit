@@ -1,0 +1,15 @@
+{
+  "name": "lending-solid-prototype",
+  "private": true,
+  "description": "試作 E3（experiment/lending-solid のブランチだけ。main には入れない）。貸出の記録の画面の Solid 版",
+  "type": "module",
+  "scripts": {
+    "build": "vite build"
+  },
+  "devDependencies": {
+    "@solidjs/vite-plugin": "3.0.1",
+    "@solidjs/web": "2.0.5",
+    "solid-js": "2.0.5",
+    "vite": "8.4.2"
+  }
+}

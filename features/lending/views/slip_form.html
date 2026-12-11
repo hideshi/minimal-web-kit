@@ -1,7 +1,8 @@
 {{define "content"}}
 <h1>貸出の記録</h1>{{template "error" .Error}}
 {{if .Recorded}}<p class="alert alert-info" role="status">この貸出は記録済みです。新しくは記録していません。<a href="/admin/lending/{{.Recorded}}">記録した貸出 {{.Recorded}} を開く</a></p>{{end}}
-<form method="post" action="/admin/lending/new" class="card">
+<script src="{{.SolidScriptURL}}" defer></script>
+<form method="post" action="/admin/lending/new" class="card" id="lending-form">
   <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
   <button type="submit" class="btn btn-primary">貸し出す</button>
   {{with .Borrower}}{{template "field" .}}{{end}}

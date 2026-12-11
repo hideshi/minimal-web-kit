@@ -52,6 +52,7 @@ const (
 	conflictMessage    = "画面を開いた後に内容が変わりました。今の内容を確かめてから、もう一度操作してください。"
 	unavailableMessage = "貸し出せない備品です。"
 	duplicateMessage   = "同じ備品をほかの行でも選んでいます。"
+	busyMessage        = "ほかの書き込みと重なりました。少し待ってから、もう一度「貸し出す」を押してください。"
 )
 
 // RegisterIsolatedRoutes は経路を登録します。経路は文字列のリテラルで書きます。
@@ -65,6 +66,7 @@ func (f *Feature) RegisterIsolatedRoutes(mux *web.IsolatedMux) {
 	page, submit := f.admin.AccountPage, f.admin.AccountForm
 	mux.HandleFunc("GET /admin/lending", page(f.handleList))
 	mux.HandleFunc("GET /admin/lending/new", page(f.handleNew))
+	mux.HandleFunc("GET /lending/static/lending-solid.js", f.handleSolidScript) // 試作 E3
 	mux.HandleFunc("POST /admin/lending/new", submit(f.handleLend))
 	mux.HandleFunc("GET /admin/lending/{id}", page(f.handleShow))
 	mux.HandleFunc("POST /admin/lending/{id}/return", submit(f.handleReturn))
@@ -89,6 +91,10 @@ func (f *Feature) render(w http.ResponseWriter, status int, name string, data ma
 		f.logger.Error("lending render failed", web.RequestIDAttr(w))
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 		return
+	}
+	if name == "slip_form.html" {
+		// 試作 E3: 貸出の記録の画面の応答だけ、自サイトのJS（lending-solid.js）を許す
+		web.AllowScripts(w)
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
@@ -296,6 +302,24 @@ func (f *Feature) handleLend(w http.ResponseWriter, r *http.Request, s features.
 	id, err := f.store.Lend(r.Context(), a, in, f.usable(r.Context()))
 	var lerr *LendError
 	var recorded *RecordedError
+	if solidClient(r) {
+		// 試作 E3: Solid の画面の送信には JSON で答える。それ以外の失敗（403・409・500）は今の応答のまま
+		switch {
+		case errors.As(err, &recorded):
+			writeLendReply(w, http.StatusOK, lendReply{Recorded: recorded.SlipID})
+			return
+		case errors.As(err, &lerr):
+			writeLendReply(w, http.StatusBadRequest, lendErrorReply(lerr))
+			return
+		case store.Busy(err):
+			w.Header().Set("Retry-After", "1")
+			writeLendReply(w, http.StatusServiceUnavailable, lendReply{Error: busyMessage})
+			return
+		case err == nil:
+			writeLendReply(w, http.StatusOK, lentReply(id))
+			return
+		}
+	}
 	switch {
 	case errors.As(err, &recorded):
 		v.Recorded = recorded.SlipID
@@ -395,8 +419,9 @@ func (f *Feature) renderLend(w http.ResponseWriter, r *http.Request, s features.
 	data["CanAdd"] = len(v.In.Items) < maxLines
 	data["AddAction"] = fmt.Sprintf("%s/new#line-%d-item", root, len(v.In.Items)+1)
 	data["Recorded"] = v.Recorded
+	data["SolidScriptURL"] = solidScriptURL // 試作 E3
 	if e.Field == "busy" {
-		data["Error"] = "ほかの書き込みと重なりました。少し待ってから、もう一度「貸し出す」を押してください。"
+		data["Error"] = busyMessage
 	}
 	due := v.In.DueDate
 	data["Due"] = form.Field{ID: "lending-due", Name: "due_date", Label: "返却の予定日", Type: "date", Required: true, Value: due, Hint: "今日以降の日付。", Error: fieldErrors.For(e.Field, "due")}

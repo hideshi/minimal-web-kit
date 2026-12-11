@@ -30,7 +30,8 @@ func TestJavaScript_OnlyApprovedFile(t *testing.T) {
 		}
 		// 作業用のディレクトリだけを名前で読み飛ばす（.worktrees は別の作業ツリー）。
 		// static/* の埋め込みは _ や . で始まるディレクトリも含むため、それらは読み飛ばさない
-		if d.IsDir() && (d.Name() == ".git" || d.Name() == ".worktrees" || d.Name() == "bin" || d.Name() == "data") {
+		// 試作 E3（experiment/lending-solid のブランチだけ）: npm の取得物（node_modules）は配らないので読み飛ばす
+		if d.IsDir() && (d.Name() == ".git" || d.Name() == ".worktrees" || d.Name() == "bin" || d.Name() == "data" || d.Name() == "node_modules") {
 			return filepath.SkipDir
 		}
 		if !d.IsDir() && (strings.HasSuffix(path, ".js") || strings.HasSuffix(path, ".mjs")) {
@@ -42,7 +43,10 @@ func TestJavaScript_OnlyApprovedFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	slices.Sort(found)
-	approved := []string{"../features/auth/static/webauthn.js", "../features/catalog/static/catalog.js", "../features/catalog/static/htmx.min.js", "../internal/web/static/js/analytics.js", "../internal/web/static/js/combobox.js"}
+	approved := []string{"../features/auth/static/webauthn.js", "../features/catalog/static/catalog.js", "../features/catalog/static/htmx.min.js",
+		// 試作 E3（experiment/lending-solid のブランチだけ。main には入れない）: 組み立てた1本と、組み立ての設定
+		"../features/lending/static/lending-solid.js", "../features/lending/ui/vite.config.js",
+		"../internal/web/static/js/analytics.js", "../internal/web/static/js/combobox.js"}
 	if !slices.Equal(found, approved) {
 		t.Fatalf("only explicitly approved auth/catalog JavaScript is allowed, found %v", found)
 	}
@@ -123,6 +127,12 @@ func TestTemplate_NoInlineStylesOrScripts(t *testing.T) {
 		} else if filepath.ToSlash(file) == "../features/catalog/views/admin_form.html" {
 			// 承認済みの例外: 項目の作成・編集画面だけ、Coreの部品 combobox.js を1つ読み込める（版付きの URL）。
 			tag := `<script src="{{asset "js/combobox.js"}}" defer></script>`
+			if strings.Count(str, "<script") != 1 || strings.Count(str, tag) != 1 {
+				t.Errorf("%s may contain only %s", file, tag)
+			}
+		} else if filepath.ToSlash(file) == "../features/lending/views/slip_form.html" {
+			// 試作 E3（experiment/lending-solid のブランチだけ）: 貸出の記録の画面だけ、lending-solid.js を読み込める
+			tag := `<script src="{{.SolidScriptURL}}" defer></script>`
 			if strings.Count(str, "<script") != 1 || strings.Count(str, tag) != 1 {
 				t.Errorf("%s may contain only %s", file, tag)
 			}
