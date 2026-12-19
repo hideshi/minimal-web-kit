@@ -390,6 +390,7 @@ def cart_page(lines, method_key, pref, *, consent_err=False, submit_errors=(), t
     fee, ng = shipping(method_key, pref, lines) if method_key and (pref or not METHODS[method_key]["address"]) else (None, [])
     ship_ng = bool(ng)
     rows, errs = [], []
+    mixed = any(ITEMS[l["item"]]["mto"] for l in lines if line_ok(l))  # 受注生産を含むと、注文はまとめて1回で発送（いちばん遅い目安）
     for i, l in enumerate(lines):
         it = ITEMS[l["item"]]
         gone = l.get("gone")
@@ -399,8 +400,12 @@ def cart_page(lines, method_key, pref, *, consent_err=False, submit_errors=(), t
         cell += f'<a href="#SCR-1--{"mto" if it["mto"] else "default"}">{h(nm)}</a>' if ok else h(nm)
         if ok:
             cell += f'<br><span class="wf-nowrap">{yen(it["price"])}（税込）</span>'
-            if it["mto"]:
+            if it["mto"]:  # 行ごとの発送の目安（案 C）
                 cell += f'<br><span class="text-meta">受注生産: {h(it["lead"])}</span>'
+            elif mixed:
+                cell += '<br><span class="text-meta">在庫品（受注生産の商品とまとめて発送）</span>'
+            else:
+                cell += f'<br><span class="text-meta">在庫品: {h(STOCK_LEAD)}</span>'
             if l.get("seen") and l["seen"] != it["price"]:
                 cell += f'<br><strong>価格が変わりました（前: {yen(l["seen"])}）</strong>'
         row_err, top_err = "", ""
@@ -468,20 +473,33 @@ def cart_page(lines, method_key, pref, *, consent_err=False, submit_errors=(), t
         errs.append(("決済の画面を開けませんでした。カートの中身はそのままで、請求は起きていません。少し時間をおいて、もう一度「決済へ進む」を押してください。", "cart-total"))
     top = error("決済へ進めませんでした。次を確かめてください。", errs) if submit_errors or consent_err else ""
     fee_line = "上の表のとおり" if fee is not None else "お送りできません（上の表）" if ship_ng else "受け取り方を選ぶと、上の表に出ます"
-    lead = f"在庫品は「{STOCK_LEAD}」受注生産の商品は、商品ごとの目安（上の表）のとおりです。" if any_mto else STOCK_LEAD
+    lead = "上の表の商品ごとの目安のとおり。ご注文の商品は、まとめて1回で発送します（受注生産の商品を含むときは、いちばん遅い目安に合わせます）。"
+    count = sum(l["qty"] for l in lines if line_ok(l))
+    if fee is None:
+        ship_state = "お送りできません（下の表）" if ship_ng else "受け取り方を選ぶと計算します" if method_key is None else "お届け先の都道府県を選ぶと計算します"
+    else:
+        ship_state = yen(fee) + ("（送料無料）" if fee == 0 and METHODS[method_key]["free"] is not None and goods >= METHODS[method_key]["free"] else "")
+    total_line = f"合計 {h(total_txt)}（税込）" if total_txt != "—" else f"商品の合計 {yen(goods)}（税込）"
+    summary = "" if confirming else f"""<div class="card"><p><strong>{total_line}</strong>・{count}点</p><p>送料: {h(ship_state)}</p><p><a href="#@cart-delivery">受け取り方と決済へ</a></p></div>"""  # 案 A。決済ボタンは上に置かない
+    m = METHODS.get(method_key) if method_key else None
+    togo = ""
+    if m and fee and m["free"] is not None and goods < m["free"]:  # 案 B。送れないときは fee が None なので出ない
+        togo = f'<p>あと {yen(m["free"] - goods)} で送料無料になります（{h(m["name"])}）。</p>'
+    elif m and fee == 0 and m["free"] is not None and goods >= m["free"]:
+        togo = "<p>送料無料の対象です。</p>"
     recalc = submit("数量と送料を計算し直す", "secondary", formaction="#", novalidate=True)  # 同意の前でも送れる（指摘 R-1）
     proceed = recalc if confirming else f'{recalc}{submit("決済へ進む")}'
     conf = notice("前の決済の画面で、お支払いが済んでいます。確認できると、このカートは空になります。少し待ってから、この画面を開き直してください。") if confirming else ""
-    once = f'<p><strong>合計 {h(total_txt)}（税込）</strong></p>' if total_txt != "—" and not confirming else ""
+    once = f'<p><strong>合計 {h(total_txt)}（税込・{count}点）</strong></p>' if total_txt != "—" and not confirming else ""  # 案 D
     return f"""<h1>カート</h1>
-{notice(flash)}{conf}{top}
+{notice(flash)}{conf}{top}{summary}
 <form method="post" action="#">
 {table("カートの中身（価格は税込）", ["商品", "数量", "小計"], rows, admin=False)}
 <p><a href="#SCR-2--default">買い物を続ける</a></p>
-<h2>受け取り方と送料</h2>
+<h2 id="cart-delivery" tabindex="-1">受け取り方と送料</h2>
 {choices("cart-method", "受け取り方", m_opts, checked, raw_labels=True, err=merr)}
 {pref_field}
-{totals}
+{totals}{togo}
 <h2>ご注文の条件</h2>
 <ul class="richtext-list">
 <li>商品・数量・価格: 上の表のとおり（税込）</li>
@@ -502,7 +520,7 @@ def scr3():
     add = screen("SCR-3", "カート", "public")
     c = D["cart"]
     L = c["lines"]
-    notes = ["SHOP-INV-10 単価は今の価格。行の価格と違えば前の価格を出す", "SHOP-INV-23 注文の条件をカートに出す", "SHOP-INV-51 JS なし。表・受け取り方・同意・決済へ進むは1つのフォーム", "SHOP-INV-54 在庫品の発送の目安は設定の文", "Q-19 カートの行に代表画像（alt なし）", "SHOP-INV-12 ヘッダーはカートへのリンクだけ（個数を出さない）", "SHOP-INV-38 受付のお知らせを送る注文は同意が必須。方法・送り元・形式を示す", "「計算し直す」は formnovalidate（同意の前でも送れる。指摘 R-1）", "SHOP-INV-56 表示した時の合計・受け取り方・都道府県・数量を hidden で添える"]
+    notes = ["SHOP-INV-10 単価は今の価格。行の価格と違えば前の価格を出す", "SHOP-INV-23 注文の条件をカートに出す", "SHOP-INV-51 JS なし。表・受け取り方・同意・決済へ進むは1つのフォーム", "SHOP-INV-54 在庫品の発送の目安は設定の文", "Q-19 カートの行に代表画像（alt なし）", "SHOP-INV-12 ヘッダーはカートへのリンクだけ（個数を出さない）", "SHOP-INV-38 受付のお知らせを送る注文は同意が必須。方法・送り元・形式を示す", "「計算し直す」は formnovalidate（同意の前でも送れる。指摘 R-1）", "SHOP-INV-56 表示した時の合計・受け取り方・都道府県・数量を hidden で添える", "上の要約の箱（合計・点数・送料の状態・受け取り方へのリンク）。決済ボタンは上に置かない（利用者の依頼の案 A）", "SHOP-INV-15 あと○円で送料無料（案 B。送れないときは出さない）", "行ごとの発送の目安。受注生産を含む注文はまとめて1回で発送（案 C）", "ボタンの直前の合計に点数（案 D）"]
     add("default", "送料を計算した", public_shell(cart_page(L, c["method"], c["pref"]), notes, "カート"))
     add("added", "カートに入れた後", public_shell(cart_page(L, None, None, flash="カートに入れました。"), notes + ["SCR-1 の「カートに入れる」の後"], "カート"))
     add("first", "受け取り方を選ぶ前", public_shell(cart_page(L, None, None), notes, "カート"))

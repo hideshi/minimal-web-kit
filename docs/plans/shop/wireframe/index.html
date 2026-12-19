@@ -1434,21 +1434,25 @@ html:has(.wf:not(#top):target, .wf:not(#top) :target) #top { display: none; }
 <!-- 注記: SHOP-INV-38 受付のお知らせを送る注文は同意が必須。方法・送り元・形式を示す -->
 <!-- 注記: 「計算し直す」は formnovalidate（同意の前でも送れる。指摘 R-1） -->
 <!-- 注記: SHOP-INV-56 表示した時の合計・受け取り方・都道府県・数量を hidden で添える -->
+<!-- 注記: 上の要約の箱（合計・点数・送料の状態・受け取り方へのリンク）。決済ボタンは上に置かない（利用者の依頼の案 A） -->
+<!-- 注記: SHOP-INV-15 あと○円で送料無料（案 B。送れないときは出さない） -->
+<!-- 注記: 行ごとの発送の目安。受注生産を含む注文はまとめて1回で発送（案 C） -->
+<!-- 注記: ボタンの直前の合計に点数（案 D） -->
 <h1>カート</h1>
-
+<div class="card"><p><strong>合計 ¥31,200（税込）</strong>・5点</p><p>送料: ¥3,200</p><p><a href="#SCR-3--default-cart-delivery">受け取り方と決済へ</a></p></div>
 <form method="post" action="#">
-<div class="table-container"><table><caption>カートの中身（価格は税込）</caption><thead><tr><th scope="col">商品</th><th scope="col">数量</th><th scope="col">小計</th></tr></thead><tbody><tr><td><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Crect width='100%' height='100%' fill='%23d9dce0'/%3E%3Ctext x='50%' y='50%' font-size='10' text-anchor='middle' dominant-baseline='middle' fill='%234a5568' font-family='sans-serif'%3Eimg%3C/text%3E%3C/svg%3E" alt="" width="64" height="64" class="wf-thumb"><a href="#SCR-1--mto">ロングポンプ（青）</a><br><span class="wf-nowrap">¥12,800（税込）</span><br><span class="text-meta">受注生産: 入金から3週間以内に発送</span></td><td><div class="form-group"><label for="SCR-3--default-qty-0" class="visually-hidden">ロングポンプ（青）の数量</label><select id="SCR-3--default-qty-0" name="qty-0"><option>0（カートから外す）</option><option>1</option><option selected>2</option><option>3</option></select></div></td><td>¥25,600</td></tr><tr><td><a href="#SCR-1--default">グリップテープ</a><br><span class="wf-nowrap">¥800（税込）</span></td><td><div class="form-group"><label for="SCR-3--default-qty-1" class="visually-hidden">グリップテープの数量</label><select id="SCR-3--default-qty-1" name="qty-1"><option>0（カートから外す）</option><option>1</option><option>2</option><option selected>3</option></select></div></td><td>¥2,400</td></tr></tbody></table></div>
+<div class="table-container"><table><caption>カートの中身（価格は税込）</caption><thead><tr><th scope="col">商品</th><th scope="col">数量</th><th scope="col">小計</th></tr></thead><tbody><tr><td><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Crect width='100%' height='100%' fill='%23d9dce0'/%3E%3Ctext x='50%' y='50%' font-size='10' text-anchor='middle' dominant-baseline='middle' fill='%234a5568' font-family='sans-serif'%3Eimg%3C/text%3E%3C/svg%3E" alt="" width="64" height="64" class="wf-thumb"><a href="#SCR-1--mto">ロングポンプ（青）</a><br><span class="wf-nowrap">¥12,800（税込）</span><br><span class="text-meta">受注生産: 入金から3週間以内に発送</span></td><td><div class="form-group"><label for="SCR-3--default-qty-0" class="visually-hidden">ロングポンプ（青）の数量</label><select id="SCR-3--default-qty-0" name="qty-0"><option>0（カートから外す）</option><option>1</option><option selected>2</option><option>3</option></select></div></td><td>¥25,600</td></tr><tr><td><a href="#SCR-1--default">グリップテープ</a><br><span class="wf-nowrap">¥800（税込）</span><br><span class="text-meta">在庫品（受注生産の商品とまとめて発送）</span></td><td><div class="form-group"><label for="SCR-3--default-qty-1" class="visually-hidden">グリップテープの数量</label><select id="SCR-3--default-qty-1" name="qty-1"><option>0（カートから外す）</option><option>1</option><option>2</option><option selected>3</option></select></div></td><td>¥2,400</td></tr></tbody></table></div>
 <p><a href="#SCR-2--default">買い物を続ける</a></p>
-<h2>受け取り方と送料</h2>
+<h2 id="SCR-3--default-cart-delivery" tabindex="-1">受け取り方と送料</h2>
 <fieldset class="form-group choices"><legend>受け取り方</legend><div class="choices-options"><label class="choice"><input type="radio" name="cart-method-1" value="0" checked> <span><strong>宅配便</strong><br><span class="text-meta">送料は地域と商品で決まります。¥30,000以上で送料無料。</span></span></label><label class="choice"><input type="radio" name="cart-method-1" value="1"> <span><strong>手渡し（イベント会場）</strong><br><span class="text-meta">送料 ¥0。会場: 架空市総合体育館。毎月第2土曜 13時〜15時の練習会でお渡しします。</span></span></label></div></fieldset>
 <div class="form-group"><label for="SCR-3--default-cart-pref">お届け先の都道府県</label><p class="field-hint" id="SCR-3--default-cart-pref-hint">住所の要る受け取り方（宅配便など）のときだけ使います。お名前とご住所は、次の決済の画面で入力します。</p><select id="SCR-3--default-cart-pref" name="cart-pref" aria-describedby="SCR-3--default-cart-pref-hint"><option>選んでください</option><option>北海道</option><option>青森県</option><option>岩手県</option><option>宮城県</option><option>秋田県</option><option>山形県</option><option>福島県</option><option>茨城県</option><option>栃木県</option><option>群馬県</option><option>埼玉県</option><option>千葉県</option><option selected>東京都</option><option>神奈川県</option><option>新潟県</option><option>富山県</option><option>石川県</option><option>福井県</option><option>山梨県</option><option>長野県</option><option>岐阜県</option><option>静岡県</option><option>愛知県</option><option>三重県</option><option>滋賀県</option><option>京都府</option><option>大阪府</option><option>兵庫県</option><option>奈良県</option><option>和歌山県</option><option>鳥取県</option><option>島根県</option><option>岡山県</option><option>広島県</option><option>山口県</option><option>徳島県</option><option>香川県</option><option>愛媛県</option><option>高知県</option><option>福岡県</option><option>佐賀県</option><option>長崎県</option><option>熊本県</option><option>大分県</option><option>宮崎県</option><option>鹿児島県</option><option>沖縄県</option></select></div>
-<div class="table-container" id="SCR-3--default-cart-total" tabindex="-1"><table><caption>合計（税込）</caption><tbody><tr><th scope="row">商品の合計</th><td>¥28,000</td></tr><tr><th scope="row">送料</th><td>¥3,200（東京都）</td></tr><tr><th scope="row">合計</th><td><strong>¥31,200</strong></td></tr></tbody></table></div>
+<div class="table-container" id="SCR-3--default-cart-total" tabindex="-1"><table><caption>合計（税込）</caption><tbody><tr><th scope="row">商品の合計</th><td>¥28,000</td></tr><tr><th scope="row">送料</th><td>¥3,200（東京都）</td></tr><tr><th scope="row">合計</th><td><strong>¥31,200</strong></td></tr></tbody></table></div><p>あと ¥2,000 で送料無料になります（宅配便）。</p>
 <h2>ご注文の条件</h2>
 <ul class="richtext-list">
 <li>商品・数量・価格: 上の表のとおり（税込）</li>
 <li>送料: 上の表のとおり</li>
 <li>お支払い: カード。次の決済の画面でお支払いいただいた時</li>
-<li>発送の時期: 在庫品は「ご入金の確認後、5日以内に発送します。」受注生産の商品は、商品ごとの目安（上の表）のとおりです。</li>
+<li>発送の時期: 上の表の商品ごとの目安のとおり。ご注文の商品は、まとめて1回で発送します（受注生産の商品を含むときは、いちばん遅い目安に合わせます）。</li>
 <li>申込みの期間と返品・キャンセル: <a href="#top">特定商取引法に基づく表記</a>のとおり</li>
 </ul>
 <h2>メールでのお知らせ</h2>
@@ -1457,7 +1461,7 @@ html:has(.wf:not(#top):target, .wf:not(#top) :target) #top { display: none; }
 <div class="form-group"><label class="choice"><input type="checkbox" id="SCR-3--default-cart-consent" name="cart-consent" value="1" required> 上のお知らせを電子メールで受け取ることに同意します（必須）</label></div>
 <input type="hidden" name="shown_total" value="¥31,200">
 <input type="hidden" name="shown_method" value="takkyu"><input type="hidden" name="shown_pref" value="東京都">
-<p><strong>合計 ¥31,200（税込）</strong></p><div class="action-bar"><button type="submit" class="btn btn-secondary" formaction="#" formnovalidate>数量と送料を計算し直す</button><button type="submit" class="btn btn-primary">決済へ進む</button></div>
+<p><strong>合計 ¥31,200（税込・5点）</strong></p><div class="action-bar"><button type="submit" class="btn btn-secondary" formaction="#" formnovalidate>数量と送料を計算し直す</button><button type="submit" class="btn btn-primary">決済へ進む</button></div>
 <p class="field-hint">「決済へ進む」を押すと、決済サービス（Stripe）の画面に移ります。</p>
 </form>
 </main>
@@ -1481,13 +1485,17 @@ html:has(.wf:not(#top):target, .wf:not(#top) :target) #top { display: none; }
 <!-- 注記: SHOP-INV-38 受付のお知らせを送る注文は同意が必須。方法・送り元・形式を示す -->
 <!-- 注記: 「計算し直す」は formnovalidate（同意の前でも送れる。指摘 R-1） -->
 <!-- 注記: SHOP-INV-56 表示した時の合計・受け取り方・都道府県・数量を hidden で添える -->
+<!-- 注記: 上の要約の箱（合計・点数・送料の状態・受け取り方へのリンク）。決済ボタンは上に置かない（利用者の依頼の案 A） -->
+<!-- 注記: SHOP-INV-15 あと○円で送料無料（案 B。送れないときは出さない） -->
+<!-- 注記: 行ごとの発送の目安。受注生産を含む注文はまとめて1回で発送（案 C） -->
+<!-- 注記: ボタンの直前の合計に点数（案 D） -->
 <!-- 注記: SCR-1 の「カートに入れる」の後 -->
 <h1>カート</h1>
-<p class="alert alert-info" role="status">カートに入れました。</p>
+<p class="alert alert-info" role="status">カートに入れました。</p><div class="card"><p><strong>商品の合計 ¥28,000（税込）</strong>・5点</p><p>送料: 受け取り方を選ぶと計算します</p><p><a href="#SCR-3--added-cart-delivery">受け取り方と決済へ</a></p></div>
 <form method="post" action="#">
-<div class="table-container"><table><caption>カートの中身（価格は税込）</caption><thead><tr><th scope="col">商品</th><th scope="col">数量</th><th scope="col">小計</th></tr></thead><tbody><tr><td><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Crect width='100%' height='100%' fill='%23d9dce0'/%3E%3Ctext x='50%' y='50%' font-size='10' text-anchor='middle' dominant-baseline='middle' fill='%234a5568' font-family='sans-serif'%3Eimg%3C/text%3E%3C/svg%3E" alt="" width="64" height="64" class="wf-thumb"><a href="#SCR-1--mto">ロングポンプ（青）</a><br><span class="wf-nowrap">¥12,800（税込）</span><br><span class="text-meta">受注生産: 入金から3週間以内に発送</span></td><td><div class="form-group"><label for="SCR-3--added-qty-0" class="visually-hidden">ロングポンプ（青）の数量</label><select id="SCR-3--added-qty-0" name="qty-0"><option>0（カートから外す）</option><option>1</option><option selected>2</option><option>3</option></select></div></td><td>¥25,600</td></tr><tr><td><a href="#SCR-1--default">グリップテープ</a><br><span class="wf-nowrap">¥800（税込）</span></td><td><div class="form-group"><label for="SCR-3--added-qty-1" class="visually-hidden">グリップテープの数量</label><select id="SCR-3--added-qty-1" name="qty-1"><option>0（カートから外す）</option><option>1</option><option>2</option><option selected>3</option></select></div></td><td>¥2,400</td></tr></tbody></table></div>
+<div class="table-container"><table><caption>カートの中身（価格は税込）</caption><thead><tr><th scope="col">商品</th><th scope="col">数量</th><th scope="col">小計</th></tr></thead><tbody><tr><td><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Crect width='100%' height='100%' fill='%23d9dce0'/%3E%3Ctext x='50%' y='50%' font-size='10' text-anchor='middle' dominant-baseline='middle' fill='%234a5568' font-family='sans-serif'%3Eimg%3C/text%3E%3C/svg%3E" alt="" width="64" height="64" class="wf-thumb"><a href="#SCR-1--mto">ロングポンプ（青）</a><br><span class="wf-nowrap">¥12,800（税込）</span><br><span class="text-meta">受注生産: 入金から3週間以内に発送</span></td><td><div class="form-group"><label for="SCR-3--added-qty-0" class="visually-hidden">ロングポンプ（青）の数量</label><select id="SCR-3--added-qty-0" name="qty-0"><option>0（カートから外す）</option><option>1</option><option selected>2</option><option>3</option></select></div></td><td>¥25,600</td></tr><tr><td><a href="#SCR-1--default">グリップテープ</a><br><span class="wf-nowrap">¥800（税込）</span><br><span class="text-meta">在庫品（受注生産の商品とまとめて発送）</span></td><td><div class="form-group"><label for="SCR-3--added-qty-1" class="visually-hidden">グリップテープの数量</label><select id="SCR-3--added-qty-1" name="qty-1"><option>0（カートから外す）</option><option>1</option><option>2</option><option selected>3</option></select></div></td><td>¥2,400</td></tr></tbody></table></div>
 <p><a href="#SCR-2--default">買い物を続ける</a></p>
-<h2>受け取り方と送料</h2>
+<h2 id="SCR-3--added-cart-delivery" tabindex="-1">受け取り方と送料</h2>
 <fieldset class="form-group choices"><legend>受け取り方</legend><div class="choices-options"><label class="choice"><input type="radio" name="cart-method-2" value="0"> <span><strong>宅配便</strong><br><span class="text-meta">送料は地域と商品で決まります。¥30,000以上で送料無料。</span></span></label><label class="choice"><input type="radio" name="cart-method-2" value="1"> <span><strong>手渡し（イベント会場）</strong><br><span class="text-meta">送料 ¥0。会場: 架空市総合体育館。毎月第2土曜 13時〜15時の練習会でお渡しします。</span></span></label></div></fieldset>
 <div class="form-group"><label for="SCR-3--added-cart-pref">お届け先の都道府県</label><p class="field-hint" id="SCR-3--added-cart-pref-hint">住所の要る受け取り方（宅配便など）のときだけ使います。お名前とご住所は、次の決済の画面で入力します。</p><select id="SCR-3--added-cart-pref" name="cart-pref" aria-describedby="SCR-3--added-cart-pref-hint"><option selected>選んでください</option><option>北海道</option><option>青森県</option><option>岩手県</option><option>宮城県</option><option>秋田県</option><option>山形県</option><option>福島県</option><option>茨城県</option><option>栃木県</option><option>群馬県</option><option>埼玉県</option><option>千葉県</option><option>東京都</option><option>神奈川県</option><option>新潟県</option><option>富山県</option><option>石川県</option><option>福井県</option><option>山梨県</option><option>長野県</option><option>岐阜県</option><option>静岡県</option><option>愛知県</option><option>三重県</option><option>滋賀県</option><option>京都府</option><option>大阪府</option><option>兵庫県</option><option>奈良県</option><option>和歌山県</option><option>鳥取県</option><option>島根県</option><option>岡山県</option><option>広島県</option><option>山口県</option><option>徳島県</option><option>香川県</option><option>愛媛県</option><option>高知県</option><option>福岡県</option><option>佐賀県</option><option>長崎県</option><option>熊本県</option><option>大分県</option><option>宮崎県</option><option>鹿児島県</option><option>沖縄県</option></select></div>
 <div class="table-container" id="SCR-3--added-cart-total" tabindex="-1"><table><caption>合計（税込）</caption><tbody><tr><th scope="row">商品の合計</th><td>¥28,000</td></tr><tr><th scope="row">送料</th><td>受け取り方を選ぶと計算します</td></tr><tr><th scope="row">合計</th><td><strong>—</strong></td></tr></tbody></table></div>
@@ -1496,7 +1504,7 @@ html:has(.wf:not(#top):target, .wf:not(#top) :target) #top { display: none; }
 <li>商品・数量・価格: 上の表のとおり（税込）</li>
 <li>送料: 受け取り方を選ぶと、上の表に出ます</li>
 <li>お支払い: カード。次の決済の画面でお支払いいただいた時</li>
-<li>発送の時期: 在庫品は「ご入金の確認後、5日以内に発送します。」受注生産の商品は、商品ごとの目安（上の表）のとおりです。</li>
+<li>発送の時期: 上の表の商品ごとの目安のとおり。ご注文の商品は、まとめて1回で発送します（受注生産の商品を含むときは、いちばん遅い目安に合わせます）。</li>
 <li>申込みの期間と返品・キャンセル: <a href="#top">特定商取引法に基づく表記</a>のとおり</li>
 </ul>
 <h2>メールでのお知らせ</h2>
@@ -1529,12 +1537,16 @@ html:has(.wf:not(#top):target, .wf:not(#top) :target) #top { display: none; }
 <!-- 注記: SHOP-INV-38 受付のお知らせを送る注文は同意が必須。方法・送り元・形式を示す -->
 <!-- 注記: 「計算し直す」は formnovalidate（同意の前でも送れる。指摘 R-1） -->
 <!-- 注記: SHOP-INV-56 表示した時の合計・受け取り方・都道府県・数量を hidden で添える -->
+<!-- 注記: 上の要約の箱（合計・点数・送料の状態・受け取り方へのリンク）。決済ボタンは上に置かない（利用者の依頼の案 A） -->
+<!-- 注記: SHOP-INV-15 あと○円で送料無料（案 B。送れないときは出さない） -->
+<!-- 注記: 行ごとの発送の目安。受注生産を含む注文はまとめて1回で発送（案 C） -->
+<!-- 注記: ボタンの直前の合計に点数（案 D） -->
 <h1>カート</h1>
-
+<div class="card"><p><strong>商品の合計 ¥28,000（税込）</strong>・5点</p><p>送料: 受け取り方を選ぶと計算します</p><p><a href="#SCR-3--first-cart-delivery">受け取り方と決済へ</a></p></div>
 <form method="post" action="#">
-<div class="table-container"><table><caption>カートの中身（価格は税込）</caption><thead><tr><th scope="col">商品</th><th scope="col">数量</th><th scope="col">小計</th></tr></thead><tbody><tr><td><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Crect width='100%' height='100%' fill='%23d9dce0'/%3E%3Ctext x='50%' y='50%' font-size='10' text-anchor='middle' dominant-baseline='middle' fill='%234a5568' font-family='sans-serif'%3Eimg%3C/text%3E%3C/svg%3E" alt="" width="64" height="64" class="wf-thumb"><a href="#SCR-1--mto">ロングポンプ（青）</a><br><span class="wf-nowrap">¥12,800（税込）</span><br><span class="text-meta">受注生産: 入金から3週間以内に発送</span></td><td><div class="form-group"><label for="SCR-3--first-qty-0" class="visually-hidden">ロングポンプ（青）の数量</label><select id="SCR-3--first-qty-0" name="qty-0"><option>0（カートから外す）</option><option>1</option><option selected>2</option><option>3</option></select></div></td><td>¥25,600</td></tr><tr><td><a href="#SCR-1--default">グリップテープ</a><br><span class="wf-nowrap">¥800（税込）</span></td><td><div class="form-group"><label for="SCR-3--first-qty-1" class="visually-hidden">グリップテープの数量</label><select id="SCR-3--first-qty-1" name="qty-1"><option>0（カートから外す）</option><option>1</option><option>2</option><option selected>3</option></select></div></td><td>¥2,400</td></tr></tbody></table></div>
+<div class="table-container"><table><caption>カートの中身（価格は税込）</caption><thead><tr><th scope="col">商品</th><th scope="col">数量</th><th scope="col">小計</th></tr></thead><tbody><tr><td><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Crect width='100%' height='100%' fill='%23d9dce0'/%3E%3Ctext x='50%' y='50%' font-size='10' text-anchor='middle' dominant-baseline='middle' fill='%234a5568' font-family='sans-serif'%3Eimg%3C/text%3E%3C/svg%3E" alt="" width="64" height="64" class="wf-thumb"><a href="#SCR-1--mto">ロングポンプ（青）</a><br><span class="wf-nowrap">¥12,800（税込）</span><br><span class="text-meta">受注生産: 入金から3週間以内に発送</span></td><td><div class="form-group"><label for="SCR-3--first-qty-0" class="visually-hidden">ロングポンプ（青）の数量</label><select id="SCR-3--first-qty-0" name="qty-0"><option>0（カートから外す）</option><option>1</option><option selected>2</option><option>3</option></select></div></td><td>¥25,600</td></tr><tr><td><a href="#SCR-1--default">グリップテープ</a><br><span class="wf-nowrap">¥800（税込）</span><br><span class="text-meta">在庫品（受注生産の商品とまとめて発送）</span></td><td><div class="form-group"><label for="SCR-3--first-qty-1" class="visually-hidden">グリップテープの数量</label><select id="SCR-3--first-qty-1" name="qty-1"><option>0（カートから外す）</option><option>1</option><option>2</option><option selected>3</option></select></div></td><td>¥2,400</td></tr></tbody></table></div>
 <p><a href="#SCR-2--default">買い物を続ける</a></p>
-<h2>受け取り方と送料</h2>
+<h2 id="SCR-3--first-cart-delivery" tabindex="-1">受け取り方と送料</h2>
 <fieldset class="form-group choices"><legend>受け取り方</legend><div class="choices-options"><label class="choice"><input type="radio" name="cart-method-3" value="0"> <span><strong>宅配便</strong><br><span class="text-meta">送料は地域と商品で決まります。¥30,000以上で送料無料。</span></span></label><label class="choice"><input type="radio" name="cart-method-3" value="1"> <span><strong>手渡し（イベント会場）</strong><br><span class="text-meta">送料 ¥0。会場: 架空市総合体育館。毎月第2土曜 13時〜15時の練習会でお渡しします。</span></span></label></div></fieldset>
 <div class="form-group"><label for="SCR-3--first-cart-pref">お届け先の都道府県</label><p class="field-hint" id="SCR-3--first-cart-pref-hint">住所の要る受け取り方（宅配便など）のときだけ使います。お名前とご住所は、次の決済の画面で入力します。</p><select id="SCR-3--first-cart-pref" name="cart-pref" aria-describedby="SCR-3--first-cart-pref-hint"><option selected>選んでください</option><option>北海道</option><option>青森県</option><option>岩手県</option><option>宮城県</option><option>秋田県</option><option>山形県</option><option>福島県</option><option>茨城県</option><option>栃木県</option><option>群馬県</option><option>埼玉県</option><option>千葉県</option><option>東京都</option><option>神奈川県</option><option>新潟県</option><option>富山県</option><option>石川県</option><option>福井県</option><option>山梨県</option><option>長野県</option><option>岐阜県</option><option>静岡県</option><option>愛知県</option><option>三重県</option><option>滋賀県</option><option>京都府</option><option>大阪府</option><option>兵庫県</option><option>奈良県</option><option>和歌山県</option><option>鳥取県</option><option>島根県</option><option>岡山県</option><option>広島県</option><option>山口県</option><option>徳島県</option><option>香川県</option><option>愛媛県</option><option>高知県</option><option>福岡県</option><option>佐賀県</option><option>長崎県</option><option>熊本県</option><option>大分県</option><option>宮崎県</option><option>鹿児島県</option><option>沖縄県</option></select></div>
 <div class="table-container" id="SCR-3--first-cart-total" tabindex="-1"><table><caption>合計（税込）</caption><tbody><tr><th scope="row">商品の合計</th><td>¥28,000</td></tr><tr><th scope="row">送料</th><td>受け取り方を選ぶと計算します</td></tr><tr><th scope="row">合計</th><td><strong>—</strong></td></tr></tbody></table></div>
@@ -1543,7 +1555,7 @@ html:has(.wf:not(#top):target, .wf:not(#top) :target) #top { display: none; }
 <li>商品・数量・価格: 上の表のとおり（税込）</li>
 <li>送料: 受け取り方を選ぶと、上の表に出ます</li>
 <li>お支払い: カード。次の決済の画面でお支払いいただいた時</li>
-<li>発送の時期: 在庫品は「ご入金の確認後、5日以内に発送します。」受注生産の商品は、商品ごとの目安（上の表）のとおりです。</li>
+<li>発送の時期: 上の表の商品ごとの目安のとおり。ご注文の商品は、まとめて1回で発送します（受注生産の商品を含むときは、いちばん遅い目安に合わせます）。</li>
 <li>申込みの期間と返品・キャンセル: <a href="#top">特定商取引法に基づく表記</a>のとおり</li>
 </ul>
 <h2>メールでのお知らせ</h2>
@@ -1576,15 +1588,19 @@ html:has(.wf:not(#top):target, .wf:not(#top) :target) #top { display: none; }
 <!-- 注記: SHOP-INV-38 受付のお知らせを送る注文は同意が必須。方法・送り元・形式を示す -->
 <!-- 注記: 「計算し直す」は formnovalidate（同意の前でも送れる。指摘 R-1） -->
 <!-- 注記: SHOP-INV-56 表示した時の合計・受け取り方・都道府県・数量を hidden で添える -->
+<!-- 注記: 上の要約の箱（合計・点数・送料の状態・受け取り方へのリンク）。決済ボタンは上に置かない（利用者の依頼の案 A） -->
+<!-- 注記: SHOP-INV-15 あと○円で送料無料（案 B。送れないときは出さない） -->
+<!-- 注記: 行ごとの発送の目安。受注生産を含む注文はまとめて1回で発送（案 C） -->
+<!-- 注記: ボタンの直前の合計に点数（案 D） -->
 <!-- 注記: CALC-3 定額。都道府県は使わない（SHOP-INV-16） -->
 <!-- 注記: SHOP-INV-58 受け取り方の説明 -->
 <!-- 注記: 同意は受付のお知らせだけ（手渡しに発送のお知らせは無い） -->
 <h1>カート</h1>
-
+<div class="card"><p><strong>合計 ¥28,000（税込）</strong>・5点</p><p>送料: ¥0</p><p><a href="#SCR-3--hand-cart-delivery">受け取り方と決済へ</a></p></div>
 <form method="post" action="#">
-<div class="table-container"><table><caption>カートの中身（価格は税込）</caption><thead><tr><th scope="col">商品</th><th scope="col">数量</th><th scope="col">小計</th></tr></thead><tbody><tr><td><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Crect width='100%' height='100%' fill='%23d9dce0'/%3E%3Ctext x='50%' y='50%' font-size='10' text-anchor='middle' dominant-baseline='middle' fill='%234a5568' font-family='sans-serif'%3Eimg%3C/text%3E%3C/svg%3E" alt="" width="64" height="64" class="wf-thumb"><a href="#SCR-1--mto">ロングポンプ（青）</a><br><span class="wf-nowrap">¥12,800（税込）</span><br><span class="text-meta">受注生産: 入金から3週間以内に発送</span></td><td><div class="form-group"><label for="SCR-3--hand-qty-0" class="visually-hidden">ロングポンプ（青）の数量</label><select id="SCR-3--hand-qty-0" name="qty-0"><option>0（カートから外す）</option><option>1</option><option selected>2</option><option>3</option></select></div></td><td>¥25,600</td></tr><tr><td><a href="#SCR-1--default">グリップテープ</a><br><span class="wf-nowrap">¥800（税込）</span></td><td><div class="form-group"><label for="SCR-3--hand-qty-1" class="visually-hidden">グリップテープの数量</label><select id="SCR-3--hand-qty-1" name="qty-1"><option>0（カートから外す）</option><option>1</option><option>2</option><option selected>3</option></select></div></td><td>¥2,400</td></tr></tbody></table></div>
+<div class="table-container"><table><caption>カートの中身（価格は税込）</caption><thead><tr><th scope="col">商品</th><th scope="col">数量</th><th scope="col">小計</th></tr></thead><tbody><tr><td><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Crect width='100%' height='100%' fill='%23d9dce0'/%3E%3Ctext x='50%' y='50%' font-size='10' text-anchor='middle' dominant-baseline='middle' fill='%234a5568' font-family='sans-serif'%3Eimg%3C/text%3E%3C/svg%3E" alt="" width="64" height="64" class="wf-thumb"><a href="#SCR-1--mto">ロングポンプ（青）</a><br><span class="wf-nowrap">¥12,800（税込）</span><br><span class="text-meta">受注生産: 入金から3週間以内に発送</span></td><td><div class="form-group"><label for="SCR-3--hand-qty-0" class="visually-hidden">ロングポンプ（青）の数量</label><select id="SCR-3--hand-qty-0" name="qty-0"><option>0（カートから外す）</option><option>1</option><option selected>2</option><option>3</option></select></div></td><td>¥25,600</td></tr><tr><td><a href="#SCR-1--default">グリップテープ</a><br><span class="wf-nowrap">¥800（税込）</span><br><span class="text-meta">在庫品（受注生産の商品とまとめて発送）</span></td><td><div class="form-group"><label for="SCR-3--hand-qty-1" class="visually-hidden">グリップテープの数量</label><select id="SCR-3--hand-qty-1" name="qty-1"><option>0（カートから外す）</option><option>1</option><option>2</option><option selected>3</option></select></div></td><td>¥2,400</td></tr></tbody></table></div>
 <p><a href="#SCR-2--default">買い物を続ける</a></p>
-<h2>受け取り方と送料</h2>
+<h2 id="SCR-3--hand-cart-delivery" tabindex="-1">受け取り方と送料</h2>
 <fieldset class="form-group choices"><legend>受け取り方</legend><div class="choices-options"><label class="choice"><input type="radio" name="cart-method-4" value="0"> <span><strong>宅配便</strong><br><span class="text-meta">送料は地域と商品で決まります。¥30,000以上で送料無料。</span></span></label><label class="choice"><input type="radio" name="cart-method-4" value="1" checked> <span><strong>手渡し（イベント会場）</strong><br><span class="text-meta">送料 ¥0。会場: 架空市総合体育館。毎月第2土曜 13時〜15時の練習会でお渡しします。</span></span></label></div></fieldset>
 <div class="form-group"><label for="SCR-3--hand-cart-pref">お届け先の都道府県</label><p class="field-hint" id="SCR-3--hand-cart-pref-hint">住所の要る受け取り方（宅配便など）のときだけ使います。お名前とご住所は、次の決済の画面で入力します。</p><select id="SCR-3--hand-cart-pref" name="cart-pref" aria-describedby="SCR-3--hand-cart-pref-hint"><option selected>選んでください</option><option>北海道</option><option>青森県</option><option>岩手県</option><option>宮城県</option><option>秋田県</option><option>山形県</option><option>福島県</option><option>茨城県</option><option>栃木県</option><option>群馬県</option><option>埼玉県</option><option>千葉県</option><option>東京都</option><option>神奈川県</option><option>新潟県</option><option>富山県</option><option>石川県</option><option>福井県</option><option>山梨県</option><option>長野県</option><option>岐阜県</option><option>静岡県</option><option>愛知県</option><option>三重県</option><option>滋賀県</option><option>京都府</option><option>大阪府</option><option>兵庫県</option><option>奈良県</option><option>和歌山県</option><option>鳥取県</option><option>島根県</option><option>岡山県</option><option>広島県</option><option>山口県</option><option>徳島県</option><option>香川県</option><option>愛媛県</option><option>高知県</option><option>福岡県</option><option>佐賀県</option><option>長崎県</option><option>熊本県</option><option>大分県</option><option>宮崎県</option><option>鹿児島県</option><option>沖縄県</option></select></div>
 <div class="table-container" id="SCR-3--hand-cart-total" tabindex="-1"><table><caption>合計（税込）</caption><tbody><tr><th scope="row">商品の合計</th><td>¥28,000</td></tr><tr><th scope="row">送料</th><td>¥0</td></tr><tr><th scope="row">合計</th><td><strong>¥28,000</strong></td></tr></tbody></table></div>
@@ -1593,7 +1609,7 @@ html:has(.wf:not(#top):target, .wf:not(#top) :target) #top { display: none; }
 <li>商品・数量・価格: 上の表のとおり（税込）</li>
 <li>送料: 上の表のとおり</li>
 <li>お支払い: カード。次の決済の画面でお支払いいただいた時</li>
-<li>発送の時期: 在庫品は「ご入金の確認後、5日以内に発送します。」受注生産の商品は、商品ごとの目安（上の表）のとおりです。</li>
+<li>発送の時期: 上の表の商品ごとの目安のとおり。ご注文の商品は、まとめて1回で発送します（受注生産の商品を含むときは、いちばん遅い目安に合わせます）。</li>
 <li>申込みの期間と返品・キャンセル: <a href="#top">特定商取引法に基づく表記</a>のとおり</li>
 </ul>
 <h2>メールでのお知らせ</h2>
@@ -1602,7 +1618,7 @@ html:has(.wf:not(#top):target, .wf:not(#top) :target) #top { display: none; }
 <div class="form-group"><label class="choice"><input type="checkbox" id="SCR-3--hand-cart-consent" name="cart-consent" value="1" required> 上のお知らせを電子メールで受け取ることに同意します（必須）</label></div>
 <input type="hidden" name="shown_total" value="¥28,000">
 <input type="hidden" name="shown_method" value="hand"><input type="hidden" name="shown_pref" value="">
-<p><strong>合計 ¥28,000（税込）</strong></p><div class="action-bar"><button type="submit" class="btn btn-secondary" formaction="#" formnovalidate>数量と送料を計算し直す</button><button type="submit" class="btn btn-primary">決済へ進む</button></div>
+<p><strong>合計 ¥28,000（税込・5点）</strong></p><div class="action-bar"><button type="submit" class="btn btn-secondary" formaction="#" formnovalidate>数量と送料を計算し直す</button><button type="submit" class="btn btn-primary">決済へ進む</button></div>
 <p class="field-hint">「決済へ進む」を押すと、決済サービス（Stripe）の画面に移ります。</p>
 </form>
 </main>
@@ -1626,22 +1642,26 @@ html:has(.wf:not(#top):target, .wf:not(#top) :target) #top { display: none; }
 <!-- 注記: SHOP-INV-38 受付のお知らせを送る注文は同意が必須。方法・送り元・形式を示す -->
 <!-- 注記: 「計算し直す」は formnovalidate（同意の前でも送れる。指摘 R-1） -->
 <!-- 注記: SHOP-INV-56 表示した時の合計・受け取り方・都道府県・数量を hidden で添える -->
+<!-- 注記: 上の要約の箱（合計・点数・送料の状態・受け取り方へのリンク）。決済ボタンは上に置かない（利用者の依頼の案 A） -->
+<!-- 注記: SHOP-INV-15 あと○円で送料無料（案 B。送れないときは出さない） -->
+<!-- 注記: 行ごとの発送の目安。受注生産を含む注文はまとめて1回で発送（案 C） -->
+<!-- 注記: ボタンの直前の合計に点数（案 D） -->
 <!-- 注記: SHOP-INV-43 受付のお知らせの対象でない注文で、発送のお知らせを送る設定なら同意は任意（AC-54） -->
 <h1>カート</h1>
-
+<div class="card"><p><strong>合計 ¥16,300（税込）</strong>・3点</p><p>送料: ¥2,400</p><p><a href="#SCR-3--nomto-cart-delivery">受け取り方と決済へ</a></p></div>
 <form method="post" action="#">
-<div class="table-container"><table><caption>カートの中身（価格は税込）</caption><thead><tr><th scope="col">商品</th><th scope="col">数量</th><th scope="col">小計</th></tr></thead><tbody><tr><td><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Crect width='100%' height='100%' fill='%23d9dce0'/%3E%3Ctext x='50%' y='50%' font-size='10' text-anchor='middle' dominant-baseline='middle' fill='%234a5568' font-family='sans-serif'%3Eimg%3C/text%3E%3C/svg%3E" alt="" width="64" height="64" class="wf-thumb"><a href="#SCR-1--default">シールド（丸型）</a><br><span class="wf-nowrap">¥7,500（税込）</span></td><td><div class="form-group"><label for="SCR-3--nomto-qty-0" class="visually-hidden">シールド（丸型）の数量</label><select id="SCR-3--nomto-qty-0" name="qty-0"><option>0（カートから外す）</option><option selected>1</option><option>2</option><option>3</option></select></div></td><td>¥7,500</td></tr><tr><td><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Crect width='100%' height='100%' fill='%23d9dce0'/%3E%3Ctext x='50%' y='50%' font-size='10' text-anchor='middle' dominant-baseline='middle' fill='%234a5568' font-family='sans-serif'%3Eimg%3C/text%3E%3C/svg%3E" alt="" width="64" height="64" class="wf-thumb"><a href="#SCR-1--default">ジャグ（ボール）</a><br><span class="wf-nowrap">¥3,200（税込）</span></td><td><div class="form-group"><label for="SCR-3--nomto-qty-1" class="visually-hidden">ジャグ（ボール）の数量</label><select id="SCR-3--nomto-qty-1" name="qty-1"><option>0（カートから外す）</option><option>1</option><option selected>2</option><option>3</option></select></div></td><td>¥6,400</td></tr></tbody></table></div>
+<div class="table-container"><table><caption>カートの中身（価格は税込）</caption><thead><tr><th scope="col">商品</th><th scope="col">数量</th><th scope="col">小計</th></tr></thead><tbody><tr><td><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Crect width='100%' height='100%' fill='%23d9dce0'/%3E%3Ctext x='50%' y='50%' font-size='10' text-anchor='middle' dominant-baseline='middle' fill='%234a5568' font-family='sans-serif'%3Eimg%3C/text%3E%3C/svg%3E" alt="" width="64" height="64" class="wf-thumb"><a href="#SCR-1--default">シールド（丸型）</a><br><span class="wf-nowrap">¥7,500（税込）</span><br><span class="text-meta">在庫品: ご入金の確認後、5日以内に発送します。</span></td><td><div class="form-group"><label for="SCR-3--nomto-qty-0" class="visually-hidden">シールド（丸型）の数量</label><select id="SCR-3--nomto-qty-0" name="qty-0"><option>0（カートから外す）</option><option selected>1</option><option>2</option><option>3</option></select></div></td><td>¥7,500</td></tr><tr><td><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Crect width='100%' height='100%' fill='%23d9dce0'/%3E%3Ctext x='50%' y='50%' font-size='10' text-anchor='middle' dominant-baseline='middle' fill='%234a5568' font-family='sans-serif'%3Eimg%3C/text%3E%3C/svg%3E" alt="" width="64" height="64" class="wf-thumb"><a href="#SCR-1--default">ジャグ（ボール）</a><br><span class="wf-nowrap">¥3,200（税込）</span><br><span class="text-meta">在庫品: ご入金の確認後、5日以内に発送します。</span></td><td><div class="form-group"><label for="SCR-3--nomto-qty-1" class="visually-hidden">ジャグ（ボール）の数量</label><select id="SCR-3--nomto-qty-1" name="qty-1"><option>0（カートから外す）</option><option>1</option><option selected>2</option><option>3</option></select></div></td><td>¥6,400</td></tr></tbody></table></div>
 <p><a href="#SCR-2--default">買い物を続ける</a></p>
-<h2>受け取り方と送料</h2>
+<h2 id="SCR-3--nomto-cart-delivery" tabindex="-1">受け取り方と送料</h2>
 <fieldset class="form-group choices"><legend>受け取り方</legend><div class="choices-options"><label class="choice"><input type="radio" name="cart-method-5" value="0" checked> <span><strong>宅配便</strong><br><span class="text-meta">送料は地域と商品で決まります。¥30,000以上で送料無料。</span></span></label><label class="choice"><input type="radio" name="cart-method-5" value="1"> <span><strong>手渡し（イベント会場）</strong><br><span class="text-meta">送料 ¥0。会場: 架空市総合体育館。毎月第2土曜 13時〜15時の練習会でお渡しします。</span></span></label></div></fieldset>
 <div class="form-group"><label for="SCR-3--nomto-cart-pref">お届け先の都道府県</label><p class="field-hint" id="SCR-3--nomto-cart-pref-hint">住所の要る受け取り方（宅配便など）のときだけ使います。お名前とご住所は、次の決済の画面で入力します。</p><select id="SCR-3--nomto-cart-pref" name="cart-pref" aria-describedby="SCR-3--nomto-cart-pref-hint"><option>選んでください</option><option>北海道</option><option>青森県</option><option>岩手県</option><option selected>宮城県</option><option>秋田県</option><option>山形県</option><option>福島県</option><option>茨城県</option><option>栃木県</option><option>群馬県</option><option>埼玉県</option><option>千葉県</option><option>東京都</option><option>神奈川県</option><option>新潟県</option><option>富山県</option><option>石川県</option><option>福井県</option><option>山梨県</option><option>長野県</option><option>岐阜県</option><option>静岡県</option><option>愛知県</option><option>三重県</option><option>滋賀県</option><option>京都府</option><option>大阪府</option><option>兵庫県</option><option>奈良県</option><option>和歌山県</option><option>鳥取県</option><option>島根県</option><option>岡山県</option><option>広島県</option><option>山口県</option><option>徳島県</option><option>香川県</option><option>愛媛県</option><option>高知県</option><option>福岡県</option><option>佐賀県</option><option>長崎県</option><option>熊本県</option><option>大分県</option><option>宮崎県</option><option>鹿児島県</option><option>沖縄県</option></select></div>
-<div class="table-container" id="SCR-3--nomto-cart-total" tabindex="-1"><table><caption>合計（税込）</caption><tbody><tr><th scope="row">商品の合計</th><td>¥13,900</td></tr><tr><th scope="row">送料</th><td>¥2,400（宮城県）</td></tr><tr><th scope="row">合計</th><td><strong>¥16,300</strong></td></tr></tbody></table></div>
+<div class="table-container" id="SCR-3--nomto-cart-total" tabindex="-1"><table><caption>合計（税込）</caption><tbody><tr><th scope="row">商品の合計</th><td>¥13,900</td></tr><tr><th scope="row">送料</th><td>¥2,400（宮城県）</td></tr><tr><th scope="row">合計</th><td><strong>¥16,300</strong></td></tr></tbody></table></div><p>あと ¥16,100 で送料無料になります（宅配便）。</p>
 <h2>ご注文の条件</h2>
 <ul class="richtext-list">
 <li>商品・数量・価格: 上の表のとおり（税込）</li>
 <li>送料: 上の表のとおり</li>
 <li>お支払い: カード。次の決済の画面でお支払いいただいた時</li>
-<li>発送の時期: ご入金の確認後、5日以内に発送します。</li>
+<li>発送の時期: 上の表の商品ごとの目安のとおり。ご注文の商品は、まとめて1回で発送します（受注生産の商品を含むときは、いちばん遅い目安に合わせます）。</li>
 <li>申込みの期間と返品・キャンセル: <a href="#top">特定商取引法に基づく表記</a>のとおり</li>
 </ul>
 <h2>メールでのお知らせ</h2>
@@ -1650,7 +1670,7 @@ html:has(.wf:not(#top):target, .wf:not(#top) :target) #top { display: none; }
 <div class="form-group"><label class="choice"><input type="checkbox" id="SCR-3--nomto-cart-consent" name="cart-consent" value="1"> 上のお知らせを電子メールで受け取ることに同意します（任意）</label></div>
 <input type="hidden" name="shown_total" value="¥16,300">
 <input type="hidden" name="shown_method" value="takkyu"><input type="hidden" name="shown_pref" value="宮城県">
-<p><strong>合計 ¥16,300（税込）</strong></p><div class="action-bar"><button type="submit" class="btn btn-secondary" formaction="#" formnovalidate>数量と送料を計算し直す</button><button type="submit" class="btn btn-primary">決済へ進む</button></div>
+<p><strong>合計 ¥16,300（税込・3点）</strong></p><div class="action-bar"><button type="submit" class="btn btn-secondary" formaction="#" formnovalidate>数量と送料を計算し直す</button><button type="submit" class="btn btn-primary">決済へ進む</button></div>
 <p class="field-hint">「決済へ進む」を押すと、決済サービス（Stripe）の画面に移ります。</p>
 </form>
 </main>
@@ -1674,13 +1694,17 @@ html:has(.wf:not(#top):target, .wf:not(#top) :target) #top { display: none; }
 <!-- 注記: SHOP-INV-38 受付のお知らせを送る注文は同意が必須。方法・送り元・形式を示す -->
 <!-- 注記: 「計算し直す」は formnovalidate（同意の前でも送れる。指摘 R-1） -->
 <!-- 注記: SHOP-INV-56 表示した時の合計・受け取り方・都道府県・数量を hidden で添える -->
+<!-- 注記: 上の要約の箱（合計・点数・送料の状態・受け取り方へのリンク）。決済ボタンは上に置かない（利用者の依頼の案 A） -->
+<!-- 注記: SHOP-INV-15 あと○円で送料無料（案 B。送れないときは出さない） -->
+<!-- 注記: 行ごとの発送の目安。受注生産を含む注文はまとめて1回で発送（案 C） -->
+<!-- 注記: ボタンの直前の合計に点数（案 D） -->
 <!-- 注記: SHOP-INV-43 どちらのお知らせも当たらないときは同意の欄を出さない -->
 <h1>カート</h1>
-
+<div class="card"><p><strong>合計 ¥13,900（税込）</strong>・3点</p><p>送料: ¥0</p><p><a href="#SCR-3--nomto-hand-cart-delivery">受け取り方と決済へ</a></p></div>
 <form method="post" action="#">
-<div class="table-container"><table><caption>カートの中身（価格は税込）</caption><thead><tr><th scope="col">商品</th><th scope="col">数量</th><th scope="col">小計</th></tr></thead><tbody><tr><td><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Crect width='100%' height='100%' fill='%23d9dce0'/%3E%3Ctext x='50%' y='50%' font-size='10' text-anchor='middle' dominant-baseline='middle' fill='%234a5568' font-family='sans-serif'%3Eimg%3C/text%3E%3C/svg%3E" alt="" width="64" height="64" class="wf-thumb"><a href="#SCR-1--default">シールド（丸型）</a><br><span class="wf-nowrap">¥7,500（税込）</span></td><td><div class="form-group"><label for="SCR-3--nomto-hand-qty-0" class="visually-hidden">シールド（丸型）の数量</label><select id="SCR-3--nomto-hand-qty-0" name="qty-0"><option>0（カートから外す）</option><option selected>1</option><option>2</option><option>3</option></select></div></td><td>¥7,500</td></tr><tr><td><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Crect width='100%' height='100%' fill='%23d9dce0'/%3E%3Ctext x='50%' y='50%' font-size='10' text-anchor='middle' dominant-baseline='middle' fill='%234a5568' font-family='sans-serif'%3Eimg%3C/text%3E%3C/svg%3E" alt="" width="64" height="64" class="wf-thumb"><a href="#SCR-1--default">ジャグ（ボール）</a><br><span class="wf-nowrap">¥3,200（税込）</span></td><td><div class="form-group"><label for="SCR-3--nomto-hand-qty-1" class="visually-hidden">ジャグ（ボール）の数量</label><select id="SCR-3--nomto-hand-qty-1" name="qty-1"><option>0（カートから外す）</option><option>1</option><option selected>2</option><option>3</option></select></div></td><td>¥6,400</td></tr></tbody></table></div>
+<div class="table-container"><table><caption>カートの中身（価格は税込）</caption><thead><tr><th scope="col">商品</th><th scope="col">数量</th><th scope="col">小計</th></tr></thead><tbody><tr><td><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Crect width='100%' height='100%' fill='%23d9dce0'/%3E%3Ctext x='50%' y='50%' font-size='10' text-anchor='middle' dominant-baseline='middle' fill='%234a5568' font-family='sans-serif'%3Eimg%3C/text%3E%3C/svg%3E" alt="" width="64" height="64" class="wf-thumb"><a href="#SCR-1--default">シールド（丸型）</a><br><span class="wf-nowrap">¥7,500（税込）</span><br><span class="text-meta">在庫品: ご入金の確認後、5日以内に発送します。</span></td><td><div class="form-group"><label for="SCR-3--nomto-hand-qty-0" class="visually-hidden">シールド（丸型）の数量</label><select id="SCR-3--nomto-hand-qty-0" name="qty-0"><option>0（カートから外す）</option><option selected>1</option><option>2</option><option>3</option></select></div></td><td>¥7,500</td></tr><tr><td><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Crect width='100%' height='100%' fill='%23d9dce0'/%3E%3Ctext x='50%' y='50%' font-size='10' text-anchor='middle' dominant-baseline='middle' fill='%234a5568' font-family='sans-serif'%3Eimg%3C/text%3E%3C/svg%3E" alt="" width="64" height="64" class="wf-thumb"><a href="#SCR-1--default">ジャグ（ボール）</a><br><span class="wf-nowrap">¥3,200（税込）</span><br><span class="text-meta">在庫品: ご入金の確認後、5日以内に発送します。</span></td><td><div class="form-group"><label for="SCR-3--nomto-hand-qty-1" class="visually-hidden">ジャグ（ボール）の数量</label><select id="SCR-3--nomto-hand-qty-1" name="qty-1"><option>0（カートから外す）</option><option>1</option><option selected>2</option><option>3</option></select></div></td><td>¥6,400</td></tr></tbody></table></div>
 <p><a href="#SCR-2--default">買い物を続ける</a></p>
-<h2>受け取り方と送料</h2>
+<h2 id="SCR-3--nomto-hand-cart-delivery" tabindex="-1">受け取り方と送料</h2>
 <fieldset class="form-group choices"><legend>受け取り方</legend><div class="choices-options"><label class="choice"><input type="radio" name="cart-method-6" value="0"> <span><strong>宅配便</strong><br><span class="text-meta">送料は地域と商品で決まります。¥30,000以上で送料無料。</span></span></label><label class="choice"><input type="radio" name="cart-method-6" value="1" checked> <span><strong>手渡し（イベント会場）</strong><br><span class="text-meta">送料 ¥0。会場: 架空市総合体育館。毎月第2土曜 13時〜15時の練習会でお渡しします。</span></span></label></div></fieldset>
 <div class="form-group"><label for="SCR-3--nomto-hand-cart-pref">お届け先の都道府県</label><p class="field-hint" id="SCR-3--nomto-hand-cart-pref-hint">住所の要る受け取り方（宅配便など）のときだけ使います。お名前とご住所は、次の決済の画面で入力します。</p><select id="SCR-3--nomto-hand-cart-pref" name="cart-pref" aria-describedby="SCR-3--nomto-hand-cart-pref-hint"><option selected>選んでください</option><option>北海道</option><option>青森県</option><option>岩手県</option><option>宮城県</option><option>秋田県</option><option>山形県</option><option>福島県</option><option>茨城県</option><option>栃木県</option><option>群馬県</option><option>埼玉県</option><option>千葉県</option><option>東京都</option><option>神奈川県</option><option>新潟県</option><option>富山県</option><option>石川県</option><option>福井県</option><option>山梨県</option><option>長野県</option><option>岐阜県</option><option>静岡県</option><option>愛知県</option><option>三重県</option><option>滋賀県</option><option>京都府</option><option>大阪府</option><option>兵庫県</option><option>奈良県</option><option>和歌山県</option><option>鳥取県</option><option>島根県</option><option>岡山県</option><option>広島県</option><option>山口県</option><option>徳島県</option><option>香川県</option><option>愛媛県</option><option>高知県</option><option>福岡県</option><option>佐賀県</option><option>長崎県</option><option>熊本県</option><option>大分県</option><option>宮崎県</option><option>鹿児島県</option><option>沖縄県</option></select></div>
 <div class="table-container" id="SCR-3--nomto-hand-cart-total" tabindex="-1"><table><caption>合計（税込）</caption><tbody><tr><th scope="row">商品の合計</th><td>¥13,900</td></tr><tr><th scope="row">送料</th><td>¥0</td></tr><tr><th scope="row">合計</th><td><strong>¥13,900</strong></td></tr></tbody></table></div>
@@ -1689,13 +1713,13 @@ html:has(.wf:not(#top):target, .wf:not(#top) :target) #top { display: none; }
 <li>商品・数量・価格: 上の表のとおり（税込）</li>
 <li>送料: 上の表のとおり</li>
 <li>お支払い: カード。次の決済の画面でお支払いいただいた時</li>
-<li>発送の時期: ご入金の確認後、5日以内に発送します。</li>
+<li>発送の時期: 上の表の商品ごとの目安のとおり。ご注文の商品は、まとめて1回で発送します（受注生産の商品を含むときは、いちばん遅い目安に合わせます）。</li>
 <li>申込みの期間と返品・キャンセル: <a href="#top">特定商取引法に基づく表記</a>のとおり</li>
 </ul>
 
 <input type="hidden" name="shown_total" value="¥13,900">
 <input type="hidden" name="shown_method" value="hand"><input type="hidden" name="shown_pref" value="">
-<p><strong>合計 ¥13,900（税込）</strong></p><div class="action-bar"><button type="submit" class="btn btn-secondary" formaction="#" formnovalidate>数量と送料を計算し直す</button><button type="submit" class="btn btn-primary">決済へ進む</button></div>
+<p><strong>合計 ¥13,900（税込・3点）</strong></p><div class="action-bar"><button type="submit" class="btn btn-secondary" formaction="#" formnovalidate>数量と送料を計算し直す</button><button type="submit" class="btn btn-primary">決済へ進む</button></div>
 <p class="field-hint">「決済へ進む」を押すと、決済サービス（Stripe）の画面に移ります。</p>
 </form>
 </main>
@@ -1719,22 +1743,26 @@ html:has(.wf:not(#top):target, .wf:not(#top) :target) #top { display: none; }
 <!-- 注記: SHOP-INV-38 受付のお知らせを送る注文は同意が必須。方法・送り元・形式を示す -->
 <!-- 注記: 「計算し直す」は formnovalidate（同意の前でも送れる。指摘 R-1） -->
 <!-- 注記: SHOP-INV-56 表示した時の合計・受け取り方・都道府県・数量を hidden で添える -->
+<!-- 注記: 上の要約の箱（合計・点数・送料の状態・受け取り方へのリンク）。決済ボタンは上に置かない（利用者の依頼の案 A） -->
+<!-- 注記: SHOP-INV-15 あと○円で送料無料（案 B。送れないときは出さない） -->
+<!-- 注記: 行ごとの発送の目安。受注生産を含む注文はまとめて1回で発送（案 C） -->
+<!-- 注記: ボタンの直前の合計に点数（案 D） -->
 <!-- 注記: SHOP-INV-15 無料のライン以上は送料0円 -->
 <h1>カート</h1>
-
+<div class="card"><p><strong>合計 ¥35,400（税込）</strong>・3点</p><p>送料: ¥0（送料無料）</p><p><a href="#SCR-3--free-cart-delivery">受け取り方と決済へ</a></p></div>
 <form method="post" action="#">
 <div class="table-container"><table><caption>カートの中身（価格は税込）</caption><thead><tr><th scope="col">商品</th><th scope="col">数量</th><th scope="col">小計</th></tr></thead><tbody><tr><td><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Crect width='100%' height='100%' fill='%23d9dce0'/%3E%3Ctext x='50%' y='50%' font-size='10' text-anchor='middle' dominant-baseline='middle' fill='%234a5568' font-family='sans-serif'%3Eimg%3C/text%3E%3C/svg%3E" alt="" width="64" height="64" class="wf-thumb"><a href="#SCR-1--mto">ロングポンプ（青）</a><br><span class="wf-nowrap">¥12,800（税込）</span><br><span class="text-meta">受注生産: 入金から3週間以内に発送</span></td><td><div class="form-group"><label for="SCR-3--free-qty-0" class="visually-hidden">ロングポンプ（青）の数量</label><select id="SCR-3--free-qty-0" name="qty-0"><option>0（カートから外す）</option><option>1</option><option selected>2</option><option>3</option></select></div></td><td>¥25,600</td></tr><tr><td><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Crect width='100%' height='100%' fill='%23d9dce0'/%3E%3Ctext x='50%' y='50%' font-size='10' text-anchor='middle' dominant-baseline='middle' fill='%234a5568' font-family='sans-serif'%3Eimg%3C/text%3E%3C/svg%3E" alt="" width="64" height="64" class="wf-thumb"><a href="#SCR-1--mto">Qティップ</a><br><span class="wf-nowrap">¥9,800（税込）</span><br><span class="text-meta">受注生産: 入金から3週間以内に発送</span></td><td><div class="form-group"><label for="SCR-3--free-qty-1" class="visually-hidden">Qティップの数量</label><select id="SCR-3--free-qty-1" name="qty-1"><option>0（カートから外す）</option><option selected>1</option><option>2</option><option>3</option></select></div></td><td>¥9,800</td></tr></tbody></table></div>
 <p><a href="#SCR-2--default">買い物を続ける</a></p>
-<h2>受け取り方と送料</h2>
+<h2 id="SCR-3--free-cart-delivery" tabindex="-1">受け取り方と送料</h2>
 <fieldset class="form-group choices"><legend>受け取り方</legend><div class="choices-options"><label class="choice"><input type="radio" name="cart-method-7" value="0" checked> <span><strong>宅配便</strong><br><span class="text-meta">送料は地域と商品で決まります。¥30,000以上で送料無料。</span></span></label><label class="choice"><input type="radio" name="cart-method-7" value="1"> <span><strong>手渡し（イベント会場）</strong><br><span class="text-meta">送料 ¥0。会場: 架空市総合体育館。毎月第2土曜 13時〜15時の練習会でお渡しします。</span></span></label></div></fieldset>
 <div class="form-group"><label for="SCR-3--free-cart-pref">お届け先の都道府県</label><p class="field-hint" id="SCR-3--free-cart-pref-hint">住所の要る受け取り方（宅配便など）のときだけ使います。お名前とご住所は、次の決済の画面で入力します。</p><select id="SCR-3--free-cart-pref" name="cart-pref" aria-describedby="SCR-3--free-cart-pref-hint"><option>選んでください</option><option>北海道</option><option>青森県</option><option>岩手県</option><option>宮城県</option><option>秋田県</option><option>山形県</option><option>福島県</option><option>茨城県</option><option>栃木県</option><option>群馬県</option><option>埼玉県</option><option>千葉県</option><option selected>東京都</option><option>神奈川県</option><option>新潟県</option><option>富山県</option><option>石川県</option><option>福井県</option><option>山梨県</option><option>長野県</option><option>岐阜県</option><option>静岡県</option><option>愛知県</option><option>三重県</option><option>滋賀県</option><option>京都府</option><option>大阪府</option><option>兵庫県</option><option>奈良県</option><option>和歌山県</option><option>鳥取県</option><option>島根県</option><option>岡山県</option><option>広島県</option><option>山口県</option><option>徳島県</option><option>香川県</option><option>愛媛県</option><option>高知県</option><option>福岡県</option><option>佐賀県</option><option>長崎県</option><option>熊本県</option><option>大分県</option><option>宮崎県</option><option>鹿児島県</option><option>沖縄県</option></select></div>
-<div class="table-container" id="SCR-3--free-cart-total" tabindex="-1"><table><caption>合計（税込）</caption><tbody><tr><th scope="row">商品の合計</th><td>¥35,400</td></tr><tr><th scope="row">送料</th><td>¥0（送料無料）（東京都）</td></tr><tr><th scope="row">合計</th><td><strong>¥35,400</strong></td></tr></tbody></table></div>
+<div class="table-container" id="SCR-3--free-cart-total" tabindex="-1"><table><caption>合計（税込）</caption><tbody><tr><th scope="row">商品の合計</th><td>¥35,400</td></tr><tr><th scope="row">送料</th><td>¥0（送料無料）（東京都）</td></tr><tr><th scope="row">合計</th><td><strong>¥35,400</strong></td></tr></tbody></table></div><p>送料無料の対象です。</p>
 <h2>ご注文の条件</h2>
 <ul class="richtext-list">
 <li>商品・数量・価格: 上の表のとおり（税込）</li>
 <li>送料: 上の表のとおり</li>
 <li>お支払い: カード。次の決済の画面でお支払いいただいた時</li>
-<li>発送の時期: 在庫品は「ご入金の確認後、5日以内に発送します。」受注生産の商品は、商品ごとの目安（上の表）のとおりです。</li>
+<li>発送の時期: 上の表の商品ごとの目安のとおり。ご注文の商品は、まとめて1回で発送します（受注生産の商品を含むときは、いちばん遅い目安に合わせます）。</li>
 <li>申込みの期間と返品・キャンセル: <a href="#top">特定商取引法に基づく表記</a>のとおり</li>
 </ul>
 <h2>メールでのお知らせ</h2>
@@ -1743,7 +1771,7 @@ html:has(.wf:not(#top):target, .wf:not(#top) :target) #top { display: none; }
 <div class="form-group"><label class="choice"><input type="checkbox" id="SCR-3--free-cart-consent" name="cart-consent" value="1" required> 上のお知らせを電子メールで受け取ることに同意します（必須）</label></div>
 <input type="hidden" name="shown_total" value="¥35,400">
 <input type="hidden" name="shown_method" value="takkyu"><input type="hidden" name="shown_pref" value="東京都">
-<p><strong>合計 ¥35,400（税込）</strong></p><div class="action-bar"><button type="submit" class="btn btn-secondary" formaction="#" formnovalidate>数量と送料を計算し直す</button><button type="submit" class="btn btn-primary">決済へ進む</button></div>
+<p><strong>合計 ¥35,400（税込・3点）</strong></p><div class="action-bar"><button type="submit" class="btn btn-secondary" formaction="#" formnovalidate>数量と送料を計算し直す</button><button type="submit" class="btn btn-primary">決済へ進む</button></div>
 <p class="field-hint">「決済へ進む」を押すと、決済サービス（Stripe）の画面に移ります。</p>
 </form>
 </main>
@@ -1767,13 +1795,17 @@ html:has(.wf:not(#top):target, .wf:not(#top) :target) #top { display: none; }
 <!-- 注記: SHOP-INV-38 受付のお知らせを送る注文は同意が必須。方法・送り元・形式を示す -->
 <!-- 注記: 「計算し直す」は formnovalidate（同意の前でも送れる。指摘 R-1） -->
 <!-- 注記: SHOP-INV-56 表示した時の合計・受け取り方・都道府県・数量を hidden で添える -->
+<!-- 注記: 上の要約の箱（合計・点数・送料の状態・受け取り方へのリンク）。決済ボタンは上に置かない（利用者の依頼の案 A） -->
+<!-- 注記: SHOP-INV-15 あと○円で送料無料（案 B。送れないときは出さない） -->
+<!-- 注記: 行ごとの発送の目安。受注生産を含む注文はまとめて1回で発送（案 C） -->
+<!-- 注記: ボタンの直前の合計に点数（案 D） -->
 <!-- 注記: Q-20 の Q-R1 送れないが無料のラインより先（AC-60） -->
 <h1>カート</h1>
-<div class="alert alert-warning" role="alert"><p>決済へ進めませんでした。次を確かめてください。</p><ul class="richtext-list"><li><a href="#SCR-3--free-ng-qty-0">ロングポンプ（青）は、この受け取り方では沖縄県へお送りできません。</a></li><li><a href="#SCR-3--free-ng-qty-1">Qティップは、この受け取り方では沖縄県へお送りできません。</a></li></ul></div>
+<div class="alert alert-warning" role="alert"><p>決済へ進めませんでした。次を確かめてください。</p><ul class="richtext-list"><li><a href="#SCR-3--free-ng-qty-0">ロングポンプ（青）は、この受け取り方では沖縄県へお送りできません。</a></li><li><a href="#SCR-3--free-ng-qty-1">Qティップは、この受け取り方では沖縄県へお送りできません。</a></li></ul></div><div class="card"><p><strong>商品の合計 ¥35,400（税込）</strong>・3点</p><p>送料: お送りできません（下の表）</p><p><a href="#SCR-3--free-ng-cart-delivery">受け取り方と決済へ</a></p></div>
 <form method="post" action="#">
 <div class="table-container"><table><caption>カートの中身（価格は税込）</caption><thead><tr><th scope="col">商品</th><th scope="col">数量</th><th scope="col">小計</th></tr></thead><tbody><tr><td><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Crect width='100%' height='100%' fill='%23d9dce0'/%3E%3Ctext x='50%' y='50%' font-size='10' text-anchor='middle' dominant-baseline='middle' fill='%234a5568' font-family='sans-serif'%3Eimg%3C/text%3E%3C/svg%3E" alt="" width="64" height="64" class="wf-thumb"><a href="#SCR-1--mto">ロングポンプ（青）</a><br><span class="wf-nowrap">¥12,800（税込）</span><br><span class="text-meta">受注生産: 入金から3週間以内に発送</span><p class="field-error" id="SCR-3--free-ng-row-0-error">この受け取り方では沖縄県へお送りできません。</p></td><td><div class="form-group"><label for="SCR-3--free-ng-qty-0" class="visually-hidden">ロングポンプ（青）の数量</label><select id="SCR-3--free-ng-qty-0" name="qty-0" aria-describedby="SCR-3--free-ng-row-0-error"><option>0（カートから外す）</option><option>1</option><option selected>2</option><option>3</option></select></div></td><td>¥25,600</td></tr><tr><td><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Crect width='100%' height='100%' fill='%23d9dce0'/%3E%3Ctext x='50%' y='50%' font-size='10' text-anchor='middle' dominant-baseline='middle' fill='%234a5568' font-family='sans-serif'%3Eimg%3C/text%3E%3C/svg%3E" alt="" width="64" height="64" class="wf-thumb"><a href="#SCR-1--mto">Qティップ</a><br><span class="wf-nowrap">¥9,800（税込）</span><br><span class="text-meta">受注生産: 入金から3週間以内に発送</span><p class="field-error" id="SCR-3--free-ng-row-1-error">この受け取り方では沖縄県へお送りできません。</p></td><td><div class="form-group"><label for="SCR-3--free-ng-qty-1" class="visually-hidden">Qティップの数量</label><select id="SCR-3--free-ng-qty-1" name="qty-1" aria-describedby="SCR-3--free-ng-row-1-error"><option>0（カートから外す）</option><option selected>1</option><option>2</option><option>3</option></select></div></td><td>¥9,800</td></tr></tbody></table></div>
 <p><a href="#SCR-2--default">買い物を続ける</a></p>
-<h2>受け取り方と送料</h2>
+<h2 id="SCR-3--free-ng-cart-delivery" tabindex="-1">受け取り方と送料</h2>
 <fieldset class="form-group choices"><legend>受け取り方</legend><div class="choices-options"><label class="choice"><input type="radio" name="cart-method-8" value="0" checked> <span><strong>宅配便</strong><br><span class="text-meta">送料は地域と商品で決まります。¥30,000以上で送料無料。</span></span></label><label class="choice"><input type="radio" name="cart-method-8" value="1"> <span><strong>手渡し（イベント会場）</strong><br><span class="text-meta">送料 ¥0。会場: 架空市総合体育館。毎月第2土曜 13時〜15時の練習会でお渡しします。</span></span></label></div></fieldset>
 <div class="form-group"><label for="SCR-3--free-ng-cart-pref">お届け先の都道府県</label><p class="field-hint" id="SCR-3--free-ng-cart-pref-hint">住所の要る受け取り方（宅配便など）のときだけ使います。お名前とご住所は、次の決済の画面で入力します。</p><select id="SCR-3--free-ng-cart-pref" name="cart-pref" aria-describedby="SCR-3--free-ng-cart-pref-hint"><option>選んでください</option><option>北海道</option><option>青森県</option><option>岩手県</option><option>宮城県</option><option>秋田県</option><option>山形県</option><option>福島県</option><option>茨城県</option><option>栃木県</option><option>群馬県</option><option>埼玉県</option><option>千葉県</option><option>東京都</option><option>神奈川県</option><option>新潟県</option><option>富山県</option><option>石川県</option><option>福井県</option><option>山梨県</option><option>長野県</option><option>岐阜県</option><option>静岡県</option><option>愛知県</option><option>三重県</option><option>滋賀県</option><option>京都府</option><option>大阪府</option><option>兵庫県</option><option>奈良県</option><option>和歌山県</option><option>鳥取県</option><option>島根県</option><option>岡山県</option><option>広島県</option><option>山口県</option><option>徳島県</option><option>香川県</option><option>愛媛県</option><option>高知県</option><option>福岡県</option><option>佐賀県</option><option>長崎県</option><option>熊本県</option><option>大分県</option><option>宮崎県</option><option>鹿児島県</option><option selected>沖縄県</option></select></div>
 <div class="table-container" id="SCR-3--free-ng-cart-total" tabindex="-1"><table><caption>合計（税込）</caption><tbody><tr><th scope="row">商品の合計</th><td>¥35,400</td></tr><tr><th scope="row">送料</th><td>お送りできません</td></tr><tr><th scope="row">合計</th><td><strong>—</strong></td></tr></tbody></table></div>
@@ -1782,7 +1814,7 @@ html:has(.wf:not(#top):target, .wf:not(#top) :target) #top { display: none; }
 <li>商品・数量・価格: 上の表のとおり（税込）</li>
 <li>送料: お送りできません（上の表）</li>
 <li>お支払い: カード。次の決済の画面でお支払いいただいた時</li>
-<li>発送の時期: 在庫品は「ご入金の確認後、5日以内に発送します。」受注生産の商品は、商品ごとの目安（上の表）のとおりです。</li>
+<li>発送の時期: 上の表の商品ごとの目安のとおり。ご注文の商品は、まとめて1回で発送します（受注生産の商品を含むときは、いちばん遅い目安に合わせます）。</li>
 <li>申込みの期間と返品・キャンセル: <a href="#top">特定商取引法に基づく表記</a>のとおり</li>
 </ul>
 <h2>メールでのお知らせ</h2>
@@ -1815,22 +1847,26 @@ html:has(.wf:not(#top):target, .wf:not(#top) :target) #top { display: none; }
 <!-- 注記: SHOP-INV-38 受付のお知らせを送る注文は同意が必須。方法・送り元・形式を示す -->
 <!-- 注記: 「計算し直す」は formnovalidate（同意の前でも送れる。指摘 R-1） -->
 <!-- 注記: SHOP-INV-56 表示した時の合計・受け取り方・都道府県・数量を hidden で添える -->
+<!-- 注記: 上の要約の箱（合計・点数・送料の状態・受け取り方へのリンク）。決済ボタンは上に置かない（利用者の依頼の案 A） -->
+<!-- 注記: SHOP-INV-15 あと○円で送料無料（案 B。送れないときは出さない） -->
+<!-- 注記: 行ごとの発送の目安。受注生産を含む注文はまとめて1回で発送（案 C） -->
+<!-- 注記: ボタンの直前の合計に点数（案 D） -->
 <!-- 注記: SHOP-INV-10 行の価格（入れた時の価格）と今の価格が違う。この画面（新しい価格を見せた画面）から送ると揃い、消える -->
 <h1>カート</h1>
-
+<div class="card"><p><strong>合計 ¥31,200（税込）</strong>・5点</p><p>送料: ¥3,200</p><p><a href="#SCR-3--price-cart-delivery">受け取り方と決済へ</a></p></div>
 <form method="post" action="#">
-<div class="table-container"><table><caption>カートの中身（価格は税込）</caption><thead><tr><th scope="col">商品</th><th scope="col">数量</th><th scope="col">小計</th></tr></thead><tbody><tr><td><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Crect width='100%' height='100%' fill='%23d9dce0'/%3E%3Ctext x='50%' y='50%' font-size='10' text-anchor='middle' dominant-baseline='middle' fill='%234a5568' font-family='sans-serif'%3Eimg%3C/text%3E%3C/svg%3E" alt="" width="64" height="64" class="wf-thumb"><a href="#SCR-1--mto">ロングポンプ（青）</a><br><span class="wf-nowrap">¥12,800（税込）</span><br><span class="text-meta">受注生産: 入金から3週間以内に発送</span></td><td><div class="form-group"><label for="SCR-3--price-qty-0" class="visually-hidden">ロングポンプ（青）の数量</label><select id="SCR-3--price-qty-0" name="qty-0"><option>0（カートから外す）</option><option>1</option><option selected>2</option><option>3</option></select></div></td><td>¥25,600</td></tr><tr><td><a href="#SCR-1--default">グリップテープ</a><br><span class="wf-nowrap">¥800（税込）</span><br><strong>価格が変わりました（前: ¥700）</strong></td><td><div class="form-group"><label for="SCR-3--price-qty-1" class="visually-hidden">グリップテープの数量</label><select id="SCR-3--price-qty-1" name="qty-1"><option>0（カートから外す）</option><option>1</option><option>2</option><option selected>3</option></select></div></td><td>¥2,400</td></tr></tbody></table></div>
+<div class="table-container"><table><caption>カートの中身（価格は税込）</caption><thead><tr><th scope="col">商品</th><th scope="col">数量</th><th scope="col">小計</th></tr></thead><tbody><tr><td><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Crect width='100%' height='100%' fill='%23d9dce0'/%3E%3Ctext x='50%' y='50%' font-size='10' text-anchor='middle' dominant-baseline='middle' fill='%234a5568' font-family='sans-serif'%3Eimg%3C/text%3E%3C/svg%3E" alt="" width="64" height="64" class="wf-thumb"><a href="#SCR-1--mto">ロングポンプ（青）</a><br><span class="wf-nowrap">¥12,800（税込）</span><br><span class="text-meta">受注生産: 入金から3週間以内に発送</span></td><td><div class="form-group"><label for="SCR-3--price-qty-0" class="visually-hidden">ロングポンプ（青）の数量</label><select id="SCR-3--price-qty-0" name="qty-0"><option>0（カートから外す）</option><option>1</option><option selected>2</option><option>3</option></select></div></td><td>¥25,600</td></tr><tr><td><a href="#SCR-1--default">グリップテープ</a><br><span class="wf-nowrap">¥800（税込）</span><br><span class="text-meta">在庫品（受注生産の商品とまとめて発送）</span><br><strong>価格が変わりました（前: ¥700）</strong></td><td><div class="form-group"><label for="SCR-3--price-qty-1" class="visually-hidden">グリップテープの数量</label><select id="SCR-3--price-qty-1" name="qty-1"><option>0（カートから外す）</option><option>1</option><option>2</option><option selected>3</option></select></div></td><td>¥2,400</td></tr></tbody></table></div>
 <p><a href="#SCR-2--default">買い物を続ける</a></p>
-<h2>受け取り方と送料</h2>
+<h2 id="SCR-3--price-cart-delivery" tabindex="-1">受け取り方と送料</h2>
 <fieldset class="form-group choices"><legend>受け取り方</legend><div class="choices-options"><label class="choice"><input type="radio" name="cart-method-9" value="0" checked> <span><strong>宅配便</strong><br><span class="text-meta">送料は地域と商品で決まります。¥30,000以上で送料無料。</span></span></label><label class="choice"><input type="radio" name="cart-method-9" value="1"> <span><strong>手渡し（イベント会場）</strong><br><span class="text-meta">送料 ¥0。会場: 架空市総合体育館。毎月第2土曜 13時〜15時の練習会でお渡しします。</span></span></label></div></fieldset>
 <div class="form-group"><label for="SCR-3--price-cart-pref">お届け先の都道府県</label><p class="field-hint" id="SCR-3--price-cart-pref-hint">住所の要る受け取り方（宅配便など）のときだけ使います。お名前とご住所は、次の決済の画面で入力します。</p><select id="SCR-3--price-cart-pref" name="cart-pref" aria-describedby="SCR-3--price-cart-pref-hint"><option>選んでください</option><option>北海道</option><option>青森県</option><option>岩手県</option><option>宮城県</option><option>秋田県</option><option>山形県</option><option>福島県</option><option>茨城県</option><option>栃木県</option><option>群馬県</option><option>埼玉県</option><option>千葉県</option><option selected>東京都</option><option>神奈川県</option><option>新潟県</option><option>富山県</option><option>石川県</option><option>福井県</option><option>山梨県</option><option>長野県</option><option>岐阜県</option><option>静岡県</option><option>愛知県</option><option>三重県</option><option>滋賀県</option><option>京都府</option><option>大阪府</option><option>兵庫県</option><option>奈良県</option><option>和歌山県</option><option>鳥取県</option><option>島根県</option><option>岡山県</option><option>広島県</option><option>山口県</option><option>徳島県</option><option>香川県</option><option>愛媛県</option><option>高知県</option><option>福岡県</option><option>佐賀県</option><option>長崎県</option><option>熊本県</option><option>大分県</option><option>宮崎県</option><option>鹿児島県</option><option>沖縄県</option></select></div>
-<div class="table-container" id="SCR-3--price-cart-total" tabindex="-1"><table><caption>合計（税込）</caption><tbody><tr><th scope="row">商品の合計</th><td>¥28,000</td></tr><tr><th scope="row">送料</th><td>¥3,200（東京都）</td></tr><tr><th scope="row">合計</th><td><strong>¥31,200</strong></td></tr></tbody></table></div>
+<div class="table-container" id="SCR-3--price-cart-total" tabindex="-1"><table><caption>合計（税込）</caption><tbody><tr><th scope="row">商品の合計</th><td>¥28,000</td></tr><tr><th scope="row">送料</th><td>¥3,200（東京都）</td></tr><tr><th scope="row">合計</th><td><strong>¥31,200</strong></td></tr></tbody></table></div><p>あと ¥2,000 で送料無料になります（宅配便）。</p>
 <h2>ご注文の条件</h2>
 <ul class="richtext-list">
 <li>商品・数量・価格: 上の表のとおり（税込）</li>
 <li>送料: 上の表のとおり</li>
 <li>お支払い: カード。次の決済の画面でお支払いいただいた時</li>
-<li>発送の時期: 在庫品は「ご入金の確認後、5日以内に発送します。」受注生産の商品は、商品ごとの目安（上の表）のとおりです。</li>
+<li>発送の時期: 上の表の商品ごとの目安のとおり。ご注文の商品は、まとめて1回で発送します（受注生産の商品を含むときは、いちばん遅い目安に合わせます）。</li>
 <li>申込みの期間と返品・キャンセル: <a href="#top">特定商取引法に基づく表記</a>のとおり</li>
 </ul>
 <h2>メールでのお知らせ</h2>
@@ -1839,7 +1875,7 @@ html:has(.wf:not(#top):target, .wf:not(#top) :target) #top { display: none; }
 <div class="form-group"><label class="choice"><input type="checkbox" id="SCR-3--price-cart-consent" name="cart-consent" value="1" required> 上のお知らせを電子メールで受け取ることに同意します（必須）</label></div>
 <input type="hidden" name="shown_total" value="¥31,200">
 <input type="hidden" name="shown_method" value="takkyu"><input type="hidden" name="shown_pref" value="東京都">
-<p><strong>合計 ¥31,200（税込）</strong></p><div class="action-bar"><button type="submit" class="btn btn-secondary" formaction="#" formnovalidate>数量と送料を計算し直す</button><button type="submit" class="btn btn-primary">決済へ進む</button></div>
+<p><strong>合計 ¥31,200（税込・5点）</strong></p><div class="action-bar"><button type="submit" class="btn btn-secondary" formaction="#" formnovalidate>数量と送料を計算し直す</button><button type="submit" class="btn btn-primary">決済へ進む</button></div>
 <p class="field-hint">「決済へ進む」を押すと、決済サービス（Stripe）の画面に移ります。</p>
 </form>
 </main>
@@ -1863,15 +1899,19 @@ html:has(.wf:not(#top):target, .wf:not(#top) :target) #top { display: none; }
 <!-- 注記: SHOP-INV-38 受付のお知らせを送る注文は同意が必須。方法・送り元・形式を示す -->
 <!-- 注記: 「計算し直す」は formnovalidate（同意の前でも送れる。指摘 R-1） -->
 <!-- 注記: SHOP-INV-56 表示した時の合計・受け取り方・都道府県・数量を hidden で添える -->
+<!-- 注記: 上の要約の箱（合計・点数・送料の状態・受け取り方へのリンク）。決済ボタンは上に置かない（利用者の依頼の案 A） -->
+<!-- 注記: SHOP-INV-15 あと○円で送料無料（案 B。送れないときは出さない） -->
+<!-- 注記: 行ごとの発送の目安。受注生産を含む注文はまとめて1回で発送（案 C） -->
+<!-- 注記: ボタンの直前の合計に点数（案 D） -->
 <!-- 注記: SHOP-INV-11 決済へ進めない。ボタンは隠さない -->
 <!-- 注記: SHOP-INV-14 額の無い組み合わせは送れない -->
 <!-- 注記: 原因を全部、場所へのリンクつきで上に並べる -->
 <h1>カート</h1>
-<div class="alert alert-warning" role="alert"><p>決済へ進めませんでした。次を確かめてください。</p><ul class="richtext-list"><li><a href="#SCR-3--cannot-qty-0">ロングポンプ（青）は、この受け取り方では沖縄県へお送りできません。</a></li><li><a href="#SCR-3--cannot-cart-consent">お知らせをメールで受け取ることへの同意が必要です。</a></li></ul></div>
+<div class="alert alert-warning" role="alert"><p>決済へ進めませんでした。次を確かめてください。</p><ul class="richtext-list"><li><a href="#SCR-3--cannot-qty-0">ロングポンプ（青）は、この受け取り方では沖縄県へお送りできません。</a></li><li><a href="#SCR-3--cannot-cart-consent">お知らせをメールで受け取ることへの同意が必要です。</a></li></ul></div><div class="card"><p><strong>商品の合計 ¥28,000（税込）</strong>・5点</p><p>送料: お送りできません（下の表）</p><p><a href="#SCR-3--cannot-cart-delivery">受け取り方と決済へ</a></p></div>
 <form method="post" action="#">
-<div class="table-container"><table><caption>カートの中身（価格は税込）</caption><thead><tr><th scope="col">商品</th><th scope="col">数量</th><th scope="col">小計</th></tr></thead><tbody><tr><td><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Crect width='100%' height='100%' fill='%23d9dce0'/%3E%3Ctext x='50%' y='50%' font-size='10' text-anchor='middle' dominant-baseline='middle' fill='%234a5568' font-family='sans-serif'%3Eimg%3C/text%3E%3C/svg%3E" alt="" width="64" height="64" class="wf-thumb"><a href="#SCR-1--mto">ロングポンプ（青）</a><br><span class="wf-nowrap">¥12,800（税込）</span><br><span class="text-meta">受注生産: 入金から3週間以内に発送</span><p class="field-error" id="SCR-3--cannot-row-0-error">この受け取り方では沖縄県へお送りできません。</p></td><td><div class="form-group"><label for="SCR-3--cannot-qty-0" class="visually-hidden">ロングポンプ（青）の数量</label><select id="SCR-3--cannot-qty-0" name="qty-0" aria-describedby="SCR-3--cannot-row-0-error"><option>0（カートから外す）</option><option>1</option><option selected>2</option><option>3</option></select></div></td><td>¥25,600</td></tr><tr><td><a href="#SCR-1--default">グリップテープ</a><br><span class="wf-nowrap">¥800（税込）</span></td><td><div class="form-group"><label for="SCR-3--cannot-qty-1" class="visually-hidden">グリップテープの数量</label><select id="SCR-3--cannot-qty-1" name="qty-1"><option>0（カートから外す）</option><option>1</option><option>2</option><option selected>3</option></select></div></td><td>¥2,400</td></tr></tbody></table></div>
+<div class="table-container"><table><caption>カートの中身（価格は税込）</caption><thead><tr><th scope="col">商品</th><th scope="col">数量</th><th scope="col">小計</th></tr></thead><tbody><tr><td><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Crect width='100%' height='100%' fill='%23d9dce0'/%3E%3Ctext x='50%' y='50%' font-size='10' text-anchor='middle' dominant-baseline='middle' fill='%234a5568' font-family='sans-serif'%3Eimg%3C/text%3E%3C/svg%3E" alt="" width="64" height="64" class="wf-thumb"><a href="#SCR-1--mto">ロングポンプ（青）</a><br><span class="wf-nowrap">¥12,800（税込）</span><br><span class="text-meta">受注生産: 入金から3週間以内に発送</span><p class="field-error" id="SCR-3--cannot-row-0-error">この受け取り方では沖縄県へお送りできません。</p></td><td><div class="form-group"><label for="SCR-3--cannot-qty-0" class="visually-hidden">ロングポンプ（青）の数量</label><select id="SCR-3--cannot-qty-0" name="qty-0" aria-describedby="SCR-3--cannot-row-0-error"><option>0（カートから外す）</option><option>1</option><option selected>2</option><option>3</option></select></div></td><td>¥25,600</td></tr><tr><td><a href="#SCR-1--default">グリップテープ</a><br><span class="wf-nowrap">¥800（税込）</span><br><span class="text-meta">在庫品（受注生産の商品とまとめて発送）</span></td><td><div class="form-group"><label for="SCR-3--cannot-qty-1" class="visually-hidden">グリップテープの数量</label><select id="SCR-3--cannot-qty-1" name="qty-1"><option>0（カートから外す）</option><option>1</option><option>2</option><option selected>3</option></select></div></td><td>¥2,400</td></tr></tbody></table></div>
 <p><a href="#SCR-2--default">買い物を続ける</a></p>
-<h2>受け取り方と送料</h2>
+<h2 id="SCR-3--cannot-cart-delivery" tabindex="-1">受け取り方と送料</h2>
 <fieldset class="form-group choices"><legend>受け取り方</legend><div class="choices-options"><label class="choice"><input type="radio" name="cart-method-10" value="0" checked> <span><strong>宅配便</strong><br><span class="text-meta">送料は地域と商品で決まります。¥30,000以上で送料無料。</span></span></label><label class="choice"><input type="radio" name="cart-method-10" value="1"> <span><strong>手渡し（イベント会場）</strong><br><span class="text-meta">送料 ¥0。会場: 架空市総合体育館。毎月第2土曜 13時〜15時の練習会でお渡しします。</span></span></label></div></fieldset>
 <div class="form-group"><label for="SCR-3--cannot-cart-pref">お届け先の都道府県</label><p class="field-hint" id="SCR-3--cannot-cart-pref-hint">住所の要る受け取り方（宅配便など）のときだけ使います。お名前とご住所は、次の決済の画面で入力します。</p><select id="SCR-3--cannot-cart-pref" name="cart-pref" aria-describedby="SCR-3--cannot-cart-pref-hint"><option>選んでください</option><option>北海道</option><option>青森県</option><option>岩手県</option><option>宮城県</option><option>秋田県</option><option>山形県</option><option>福島県</option><option>茨城県</option><option>栃木県</option><option>群馬県</option><option>埼玉県</option><option>千葉県</option><option>東京都</option><option>神奈川県</option><option>新潟県</option><option>富山県</option><option>石川県</option><option>福井県</option><option>山梨県</option><option>長野県</option><option>岐阜県</option><option>静岡県</option><option>愛知県</option><option>三重県</option><option>滋賀県</option><option>京都府</option><option>大阪府</option><option>兵庫県</option><option>奈良県</option><option>和歌山県</option><option>鳥取県</option><option>島根県</option><option>岡山県</option><option>広島県</option><option>山口県</option><option>徳島県</option><option>香川県</option><option>愛媛県</option><option>高知県</option><option>福岡県</option><option>佐賀県</option><option>長崎県</option><option>熊本県</option><option>大分県</option><option>宮崎県</option><option>鹿児島県</option><option selected>沖縄県</option></select></div>
 <div class="table-container" id="SCR-3--cannot-cart-total" tabindex="-1"><table><caption>合計（税込）</caption><tbody><tr><th scope="row">商品の合計</th><td>¥28,000</td></tr><tr><th scope="row">送料</th><td>お送りできません</td></tr><tr><th scope="row">合計</th><td><strong>—</strong></td></tr></tbody></table></div>
@@ -1880,7 +1920,7 @@ html:has(.wf:not(#top):target, .wf:not(#top) :target) #top { display: none; }
 <li>商品・数量・価格: 上の表のとおり（税込）</li>
 <li>送料: お送りできません（上の表）</li>
 <li>お支払い: カード。次の決済の画面でお支払いいただいた時</li>
-<li>発送の時期: 在庫品は「ご入金の確認後、5日以内に発送します。」受注生産の商品は、商品ごとの目安（上の表）のとおりです。</li>
+<li>発送の時期: 上の表の商品ごとの目安のとおり。ご注文の商品は、まとめて1回で発送します（受注生産の商品を含むときは、いちばん遅い目安に合わせます）。</li>
 <li>申込みの期間と返品・キャンセル: <a href="#top">特定商取引法に基づく表記</a>のとおり</li>
 </ul>
 <h2>メールでのお知らせ</h2>
@@ -1913,13 +1953,17 @@ html:has(.wf:not(#top):target, .wf:not(#top) :target) #top { display: none; }
 <!-- 注記: SHOP-INV-38 受付のお知らせを送る注文は同意が必須。方法・送り元・形式を示す -->
 <!-- 注記: 「計算し直す」は formnovalidate（同意の前でも送れる。指摘 R-1） -->
 <!-- 注記: SHOP-INV-56 表示した時の合計・受け取り方・都道府県・数量を hidden で添える -->
+<!-- 注記: 上の要約の箱（合計・点数・送料の状態・受け取り方へのリンク）。決済ボタンは上に置かない（利用者の依頼の案 A） -->
+<!-- 注記: SHOP-INV-15 あと○円で送料無料（案 B。送れないときは出さない） -->
+<!-- 注記: 行ごとの発送の目安。受注生産を含む注文はまとめて1回で発送（案 C） -->
+<!-- 注記: ボタンの直前の合計に点数（案 D） -->
 <!-- 注記: SHOP-INV-11 受け取り方が無いと決済へ進めない -->
 <h1>カート</h1>
-<div class="alert alert-warning" role="alert"><p>決済へ進めませんでした。次を確かめてください。</p><ul class="richtext-list"><li><a href="#SCR-3--nochoice-cart-method-0">受け取り方を選んでください。</a></li></ul></div>
+<div class="alert alert-warning" role="alert"><p>決済へ進めませんでした。次を確かめてください。</p><ul class="richtext-list"><li><a href="#SCR-3--nochoice-cart-method-0">受け取り方を選んでください。</a></li></ul></div><div class="card"><p><strong>商品の合計 ¥28,000（税込）</strong>・5点</p><p>送料: 受け取り方を選ぶと計算します</p><p><a href="#SCR-3--nochoice-cart-delivery">受け取り方と決済へ</a></p></div>
 <form method="post" action="#">
-<div class="table-container"><table><caption>カートの中身（価格は税込）</caption><thead><tr><th scope="col">商品</th><th scope="col">数量</th><th scope="col">小計</th></tr></thead><tbody><tr><td><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Crect width='100%' height='100%' fill='%23d9dce0'/%3E%3Ctext x='50%' y='50%' font-size='10' text-anchor='middle' dominant-baseline='middle' fill='%234a5568' font-family='sans-serif'%3Eimg%3C/text%3E%3C/svg%3E" alt="" width="64" height="64" class="wf-thumb"><a href="#SCR-1--mto">ロングポンプ（青）</a><br><span class="wf-nowrap">¥12,800（税込）</span><br><span class="text-meta">受注生産: 入金から3週間以内に発送</span></td><td><div class="form-group"><label for="SCR-3--nochoice-qty-0" class="visually-hidden">ロングポンプ（青）の数量</label><select id="SCR-3--nochoice-qty-0" name="qty-0"><option>0（カートから外す）</option><option>1</option><option selected>2</option><option>3</option></select></div></td><td>¥25,600</td></tr><tr><td><a href="#SCR-1--default">グリップテープ</a><br><span class="wf-nowrap">¥800（税込）</span></td><td><div class="form-group"><label for="SCR-3--nochoice-qty-1" class="visually-hidden">グリップテープの数量</label><select id="SCR-3--nochoice-qty-1" name="qty-1"><option>0（カートから外す）</option><option>1</option><option>2</option><option selected>3</option></select></div></td><td>¥2,400</td></tr></tbody></table></div>
+<div class="table-container"><table><caption>カートの中身（価格は税込）</caption><thead><tr><th scope="col">商品</th><th scope="col">数量</th><th scope="col">小計</th></tr></thead><tbody><tr><td><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Crect width='100%' height='100%' fill='%23d9dce0'/%3E%3Ctext x='50%' y='50%' font-size='10' text-anchor='middle' dominant-baseline='middle' fill='%234a5568' font-family='sans-serif'%3Eimg%3C/text%3E%3C/svg%3E" alt="" width="64" height="64" class="wf-thumb"><a href="#SCR-1--mto">ロングポンプ（青）</a><br><span class="wf-nowrap">¥12,800（税込）</span><br><span class="text-meta">受注生産: 入金から3週間以内に発送</span></td><td><div class="form-group"><label for="SCR-3--nochoice-qty-0" class="visually-hidden">ロングポンプ（青）の数量</label><select id="SCR-3--nochoice-qty-0" name="qty-0"><option>0（カートから外す）</option><option>1</option><option selected>2</option><option>3</option></select></div></td><td>¥25,600</td></tr><tr><td><a href="#SCR-1--default">グリップテープ</a><br><span class="wf-nowrap">¥800（税込）</span><br><span class="text-meta">在庫品（受注生産の商品とまとめて発送）</span></td><td><div class="form-group"><label for="SCR-3--nochoice-qty-1" class="visually-hidden">グリップテープの数量</label><select id="SCR-3--nochoice-qty-1" name="qty-1"><option>0（カートから外す）</option><option>1</option><option>2</option><option selected>3</option></select></div></td><td>¥2,400</td></tr></tbody></table></div>
 <p><a href="#SCR-2--default">買い物を続ける</a></p>
-<h2>受け取り方と送料</h2>
+<h2 id="SCR-3--nochoice-cart-delivery" tabindex="-1">受け取り方と送料</h2>
 <fieldset class="form-group choices" aria-describedby="SCR-3--nochoice-cart-method-error"><legend>受け取り方</legend><p class="field-error" id="SCR-3--nochoice-cart-method-error">受け取り方を選んでください。</p><div class="choices-options"><label class="choice"><input type="radio" name="cart-method-11" value="0" id="SCR-3--nochoice-cart-method-0"> <span><strong>宅配便</strong><br><span class="text-meta">送料は地域と商品で決まります。¥30,000以上で送料無料。</span></span></label><label class="choice"><input type="radio" name="cart-method-11" value="1"> <span><strong>手渡し（イベント会場）</strong><br><span class="text-meta">送料 ¥0。会場: 架空市総合体育館。毎月第2土曜 13時〜15時の練習会でお渡しします。</span></span></label></div></fieldset>
 <div class="form-group"><label for="SCR-3--nochoice-cart-pref">お届け先の都道府県</label><p class="field-hint" id="SCR-3--nochoice-cart-pref-hint">住所の要る受け取り方（宅配便など）のときだけ使います。お名前とご住所は、次の決済の画面で入力します。</p><select id="SCR-3--nochoice-cart-pref" name="cart-pref" aria-describedby="SCR-3--nochoice-cart-pref-hint"><option selected>選んでください</option><option>北海道</option><option>青森県</option><option>岩手県</option><option>宮城県</option><option>秋田県</option><option>山形県</option><option>福島県</option><option>茨城県</option><option>栃木県</option><option>群馬県</option><option>埼玉県</option><option>千葉県</option><option>東京都</option><option>神奈川県</option><option>新潟県</option><option>富山県</option><option>石川県</option><option>福井県</option><option>山梨県</option><option>長野県</option><option>岐阜県</option><option>静岡県</option><option>愛知県</option><option>三重県</option><option>滋賀県</option><option>京都府</option><option>大阪府</option><option>兵庫県</option><option>奈良県</option><option>和歌山県</option><option>鳥取県</option><option>島根県</option><option>岡山県</option><option>広島県</option><option>山口県</option><option>徳島県</option><option>香川県</option><option>愛媛県</option><option>高知県</option><option>福岡県</option><option>佐賀県</option><option>長崎県</option><option>熊本県</option><option>大分県</option><option>宮崎県</option><option>鹿児島県</option><option>沖縄県</option></select></div>
 <div class="table-container" id="SCR-3--nochoice-cart-total" tabindex="-1"><table><caption>合計（税込）</caption><tbody><tr><th scope="row">商品の合計</th><td>¥28,000</td></tr><tr><th scope="row">送料</th><td>受け取り方を選ぶと計算します</td></tr><tr><th scope="row">合計</th><td><strong>—</strong></td></tr></tbody></table></div>
@@ -1928,7 +1972,7 @@ html:has(.wf:not(#top):target, .wf:not(#top) :target) #top { display: none; }
 <li>商品・数量・価格: 上の表のとおり（税込）</li>
 <li>送料: 受け取り方を選ぶと、上の表に出ます</li>
 <li>お支払い: カード。次の決済の画面でお支払いいただいた時</li>
-<li>発送の時期: 在庫品は「ご入金の確認後、5日以内に発送します。」受注生産の商品は、商品ごとの目安（上の表）のとおりです。</li>
+<li>発送の時期: 上の表の商品ごとの目安のとおり。ご注文の商品は、まとめて1回で発送します（受注生産の商品を含むときは、いちばん遅い目安に合わせます）。</li>
 <li>申込みの期間と返品・キャンセル: <a href="#top">特定商取引法に基づく表記</a>のとおり</li>
 </ul>
 <h2>メールでのお知らせ</h2>
@@ -1961,23 +2005,27 @@ html:has(.wf:not(#top):target, .wf:not(#top) :target) #top { display: none; }
 <!-- 注記: SHOP-INV-38 受付のお知らせを送る注文は同意が必須。方法・送り元・形式を示す -->
 <!-- 注記: 「計算し直す」は formnovalidate（同意の前でも送れる。指摘 R-1） -->
 <!-- 注記: SHOP-INV-56 表示した時の合計・受け取り方・都道府県・数量を hidden で添える -->
+<!-- 注記: 上の要約の箱（合計・点数・送料の状態・受け取り方へのリンク）。決済ボタンは上に置かない（利用者の依頼の案 A） -->
+<!-- 注記: SHOP-INV-15 あと○円で送料無料（案 B。送れないときは出さない） -->
+<!-- 注記: 行ごとの発送の目安。受注生産を含む注文はまとめて1回で発送（案 C） -->
+<!-- 注記: ボタンの直前の合計に点数（案 D） -->
 <!-- 注記: SHOP-INV-11 非公開・価格が空・削除の行は小計を「—」にして合計から外す（AC-11、CALC-1） -->
 <!-- 注記: 削除された項目は名前を引けないので「取り扱いを終えた商品」 -->
 <h1>カート</h1>
-<div class="alert alert-warning" role="alert"><p>決済へ進めませんでした。次を確かめてください。</p><ul class="richtext-list"><li><a href="#SCR-3--unavailable-qty-1">ジャグ（ボール）は、今はお求めいただけません。数量を0にして外してください。</a></li><li><a href="#SCR-3--unavailable-qty-2">取り扱いを終えた商品は、今はお求めいただけません。数量を0にして外してください。</a></li></ul></div>
+<div class="alert alert-warning" role="alert"><p>決済へ進めませんでした。次を確かめてください。</p><ul class="richtext-list"><li><a href="#SCR-3--unavailable-qty-1">ジャグ（ボール）は、今はお求めいただけません。数量を0にして外してください。</a></li><li><a href="#SCR-3--unavailable-qty-2">取り扱いを終えた商品は、今はお求めいただけません。数量を0にして外してください。</a></li></ul></div><div class="card"><p><strong>合計 ¥15,200（税込）</strong>・1点</p><p>送料: ¥2,400</p><p><a href="#SCR-3--unavailable-cart-delivery">受け取り方と決済へ</a></p></div>
 <form method="post" action="#">
 <div class="table-container"><table><caption>カートの中身（価格は税込）</caption><thead><tr><th scope="col">商品</th><th scope="col">数量</th><th scope="col">小計</th></tr></thead><tbody><tr><td><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Crect width='100%' height='100%' fill='%23d9dce0'/%3E%3Ctext x='50%' y='50%' font-size='10' text-anchor='middle' dominant-baseline='middle' fill='%234a5568' font-family='sans-serif'%3Eimg%3C/text%3E%3C/svg%3E" alt="" width="64" height="64" class="wf-thumb"><a href="#SCR-1--mto">ロングポンプ（青）</a><br><span class="wf-nowrap">¥12,800（税込）</span><br><span class="text-meta">受注生産: 入金から3週間以内に発送</span></td><td><div class="form-group"><label for="SCR-3--unavailable-qty-0" class="visually-hidden">ロングポンプ（青）の数量</label><select id="SCR-3--unavailable-qty-0" name="qty-0"><option>0（カートから外す）</option><option selected>1</option><option>2</option><option>3</option></select></div></td><td>¥12,800</td></tr><tr><td><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Crect width='100%' height='100%' fill='%23d9dce0'/%3E%3Ctext x='50%' y='50%' font-size='10' text-anchor='middle' dominant-baseline='middle' fill='%234a5568' font-family='sans-serif'%3Eimg%3C/text%3E%3C/svg%3E" alt="" width="64" height="64" class="wf-thumb">ジャグ（ボール）<p class="field-error" id="SCR-3--unavailable-row-1-error">今はお求めいただけません。数量を0にして外してください。</p></td><td><div class="form-group"><label for="SCR-3--unavailable-qty-1" class="visually-hidden">ジャグ（ボール）の数量</label><select id="SCR-3--unavailable-qty-1" name="qty-1" aria-describedby="SCR-3--unavailable-row-1-error"><option selected>1</option><option>0（カートから外す）</option></select></div></td><td>—</td></tr><tr><td>取り扱いを終えた商品<p class="field-error" id="SCR-3--unavailable-row-2-error">今はお求めいただけません。数量を0にして外してください。</p></td><td><div class="form-group"><label for="SCR-3--unavailable-qty-2" class="visually-hidden">取り扱いを終えた商品の数量</label><select id="SCR-3--unavailable-qty-2" name="qty-2" aria-describedby="SCR-3--unavailable-row-2-error"><option selected>1</option><option>0（カートから外す）</option></select></div></td><td>—</td></tr></tbody></table></div>
 <p><a href="#SCR-2--default">買い物を続ける</a></p>
-<h2>受け取り方と送料</h2>
+<h2 id="SCR-3--unavailable-cart-delivery" tabindex="-1">受け取り方と送料</h2>
 <fieldset class="form-group choices"><legend>受け取り方</legend><div class="choices-options"><label class="choice"><input type="radio" name="cart-method-12" value="0" checked> <span><strong>宅配便</strong><br><span class="text-meta">送料は地域と商品で決まります。¥30,000以上で送料無料。</span></span></label><label class="choice"><input type="radio" name="cart-method-12" value="1"> <span><strong>手渡し（イベント会場）</strong><br><span class="text-meta">送料 ¥0。会場: 架空市総合体育館。毎月第2土曜 13時〜15時の練習会でお渡しします。</span></span></label></div></fieldset>
 <div class="form-group"><label for="SCR-3--unavailable-cart-pref">お届け先の都道府県</label><p class="field-hint" id="SCR-3--unavailable-cart-pref-hint">住所の要る受け取り方（宅配便など）のときだけ使います。お名前とご住所は、次の決済の画面で入力します。</p><select id="SCR-3--unavailable-cart-pref" name="cart-pref" aria-describedby="SCR-3--unavailable-cart-pref-hint"><option>選んでください</option><option>北海道</option><option>青森県</option><option>岩手県</option><option>宮城県</option><option>秋田県</option><option>山形県</option><option>福島県</option><option>茨城県</option><option>栃木県</option><option>群馬県</option><option>埼玉県</option><option>千葉県</option><option selected>東京都</option><option>神奈川県</option><option>新潟県</option><option>富山県</option><option>石川県</option><option>福井県</option><option>山梨県</option><option>長野県</option><option>岐阜県</option><option>静岡県</option><option>愛知県</option><option>三重県</option><option>滋賀県</option><option>京都府</option><option>大阪府</option><option>兵庫県</option><option>奈良県</option><option>和歌山県</option><option>鳥取県</option><option>島根県</option><option>岡山県</option><option>広島県</option><option>山口県</option><option>徳島県</option><option>香川県</option><option>愛媛県</option><option>高知県</option><option>福岡県</option><option>佐賀県</option><option>長崎県</option><option>熊本県</option><option>大分県</option><option>宮崎県</option><option>鹿児島県</option><option>沖縄県</option></select></div>
-<div class="table-container" id="SCR-3--unavailable-cart-total" tabindex="-1"><table><caption>合計（税込）</caption><tbody><tr><th scope="row">商品の合計</th><td>¥12,800</td></tr><tr><th scope="row">送料</th><td>¥2,400（東京都）</td></tr><tr><th scope="row">合計</th><td><strong>¥15,200</strong></td></tr></tbody></table></div>
+<div class="table-container" id="SCR-3--unavailable-cart-total" tabindex="-1"><table><caption>合計（税込）</caption><tbody><tr><th scope="row">商品の合計</th><td>¥12,800</td></tr><tr><th scope="row">送料</th><td>¥2,400（東京都）</td></tr><tr><th scope="row">合計</th><td><strong>¥15,200</strong></td></tr></tbody></table></div><p>あと ¥17,200 で送料無料になります（宅配便）。</p>
 <h2>ご注文の条件</h2>
 <ul class="richtext-list">
 <li>商品・数量・価格: 上の表のとおり（税込）</li>
 <li>送料: 上の表のとおり</li>
 <li>お支払い: カード。次の決済の画面でお支払いいただいた時</li>
-<li>発送の時期: 在庫品は「ご入金の確認後、5日以内に発送します。」受注生産の商品は、商品ごとの目安（上の表）のとおりです。</li>
+<li>発送の時期: 上の表の商品ごとの目安のとおり。ご注文の商品は、まとめて1回で発送します（受注生産の商品を含むときは、いちばん遅い目安に合わせます）。</li>
 <li>申込みの期間と返品・キャンセル: <a href="#top">特定商取引法に基づく表記</a>のとおり</li>
 </ul>
 <h2>メールでのお知らせ</h2>
@@ -1986,7 +2034,7 @@ html:has(.wf:not(#top):target, .wf:not(#top) :target) #top { display: none; }
 <div class="form-group"><label class="choice"><input type="checkbox" id="SCR-3--unavailable-cart-consent" name="cart-consent" value="1" required> 上のお知らせを電子メールで受け取ることに同意します（必須）</label></div>
 <input type="hidden" name="shown_total" value="¥15,200">
 <input type="hidden" name="shown_method" value="takkyu"><input type="hidden" name="shown_pref" value="東京都">
-<p><strong>合計 ¥15,200（税込）</strong></p><div class="action-bar"><button type="submit" class="btn btn-secondary" formaction="#" formnovalidate>数量と送料を計算し直す</button><button type="submit" class="btn btn-primary">決済へ進む</button></div>
+<p><strong>合計 ¥15,200（税込・1点）</strong></p><div class="action-bar"><button type="submit" class="btn btn-secondary" formaction="#" formnovalidate>数量と送料を計算し直す</button><button type="submit" class="btn btn-primary">決済へ進む</button></div>
 <p class="field-hint">「決済へ進む」を押すと、決済サービス（Stripe）の画面に移ります。</p>
 </form>
 </main>
@@ -2010,22 +2058,26 @@ html:has(.wf:not(#top):target, .wf:not(#top) :target) #top { display: none; }
 <!-- 注記: SHOP-INV-38 受付のお知らせを送る注文は同意が必須。方法・送り元・形式を示す -->
 <!-- 注記: 「計算し直す」は formnovalidate（同意の前でも送れる。指摘 R-1） -->
 <!-- 注記: SHOP-INV-56 表示した時の合計・受け取り方・都道府県・数量を hidden で添える -->
+<!-- 注記: 上の要約の箱（合計・点数・送料の状態・受け取り方へのリンク）。決済ボタンは上に置かない（利用者の依頼の案 A） -->
+<!-- 注記: SHOP-INV-15 あと○円で送料無料（案 B。送れないときは出さない） -->
+<!-- 注記: 行ごとの発送の目安。受注生産を含む注文はまとめて1回で発送（案 C） -->
+<!-- 注記: ボタンの直前の合計に点数（案 D） -->
 <!-- 注記: SHOP-INV-56 都道府県を選び直して計算せずに押した。合計が同じでも選び直しなら戻す（AC-62） -->
 <h1>カート</h1>
-<div class="alert alert-warning" role="alert"><p>決済へ進めませんでした。次を確かめてください。</p><ul class="richtext-list"><li><a href="#SCR-3--mismatch-cart-total">数量・受け取り方・都道府県か価格が、表示した時と変わったため、計算し直しました。送料と合計とご注文の条件を確かめて、もう一度「決済へ進む」を押してください。</a></li></ul></div>
+<div class="alert alert-warning" role="alert"><p>決済へ進めませんでした。次を確かめてください。</p><ul class="richtext-list"><li><a href="#SCR-3--mismatch-cart-total">数量・受け取り方・都道府県か価格が、表示した時と変わったため、計算し直しました。送料と合計とご注文の条件を確かめて、もう一度「決済へ進む」を押してください。</a></li></ul></div><div class="card"><p><strong>合計 ¥33,000（税込）</strong>・5点</p><p>送料: ¥5,000</p><p><a href="#SCR-3--mismatch-cart-delivery">受け取り方と決済へ</a></p></div>
 <form method="post" action="#">
-<div class="table-container"><table><caption>カートの中身（価格は税込）</caption><thead><tr><th scope="col">商品</th><th scope="col">数量</th><th scope="col">小計</th></tr></thead><tbody><tr><td><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Crect width='100%' height='100%' fill='%23d9dce0'/%3E%3Ctext x='50%' y='50%' font-size='10' text-anchor='middle' dominant-baseline='middle' fill='%234a5568' font-family='sans-serif'%3Eimg%3C/text%3E%3C/svg%3E" alt="" width="64" height="64" class="wf-thumb"><a href="#SCR-1--mto">ロングポンプ（青）</a><br><span class="wf-nowrap">¥12,800（税込）</span><br><span class="text-meta">受注生産: 入金から3週間以内に発送</span></td><td><div class="form-group"><label for="SCR-3--mismatch-qty-0" class="visually-hidden">ロングポンプ（青）の数量</label><select id="SCR-3--mismatch-qty-0" name="qty-0"><option>0（カートから外す）</option><option>1</option><option selected>2</option><option>3</option></select></div></td><td>¥25,600</td></tr><tr><td><a href="#SCR-1--default">グリップテープ</a><br><span class="wf-nowrap">¥800（税込）</span></td><td><div class="form-group"><label for="SCR-3--mismatch-qty-1" class="visually-hidden">グリップテープの数量</label><select id="SCR-3--mismatch-qty-1" name="qty-1"><option>0（カートから外す）</option><option>1</option><option>2</option><option selected>3</option></select></div></td><td>¥2,400</td></tr></tbody></table></div>
+<div class="table-container"><table><caption>カートの中身（価格は税込）</caption><thead><tr><th scope="col">商品</th><th scope="col">数量</th><th scope="col">小計</th></tr></thead><tbody><tr><td><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Crect width='100%' height='100%' fill='%23d9dce0'/%3E%3Ctext x='50%' y='50%' font-size='10' text-anchor='middle' dominant-baseline='middle' fill='%234a5568' font-family='sans-serif'%3Eimg%3C/text%3E%3C/svg%3E" alt="" width="64" height="64" class="wf-thumb"><a href="#SCR-1--mto">ロングポンプ（青）</a><br><span class="wf-nowrap">¥12,800（税込）</span><br><span class="text-meta">受注生産: 入金から3週間以内に発送</span></td><td><div class="form-group"><label for="SCR-3--mismatch-qty-0" class="visually-hidden">ロングポンプ（青）の数量</label><select id="SCR-3--mismatch-qty-0" name="qty-0"><option>0（カートから外す）</option><option>1</option><option selected>2</option><option>3</option></select></div></td><td>¥25,600</td></tr><tr><td><a href="#SCR-1--default">グリップテープ</a><br><span class="wf-nowrap">¥800（税込）</span><br><span class="text-meta">在庫品（受注生産の商品とまとめて発送）</span></td><td><div class="form-group"><label for="SCR-3--mismatch-qty-1" class="visually-hidden">グリップテープの数量</label><select id="SCR-3--mismatch-qty-1" name="qty-1"><option>0（カートから外す）</option><option>1</option><option>2</option><option selected>3</option></select></div></td><td>¥2,400</td></tr></tbody></table></div>
 <p><a href="#SCR-2--default">買い物を続ける</a></p>
-<h2>受け取り方と送料</h2>
+<h2 id="SCR-3--mismatch-cart-delivery" tabindex="-1">受け取り方と送料</h2>
 <fieldset class="form-group choices"><legend>受け取り方</legend><div class="choices-options"><label class="choice"><input type="radio" name="cart-method-13" value="0" checked> <span><strong>宅配便</strong><br><span class="text-meta">送料は地域と商品で決まります。¥30,000以上で送料無料。</span></span></label><label class="choice"><input type="radio" name="cart-method-13" value="1"> <span><strong>手渡し（イベント会場）</strong><br><span class="text-meta">送料 ¥0。会場: 架空市総合体育館。毎月第2土曜 13時〜15時の練習会でお渡しします。</span></span></label></div></fieldset>
 <div class="form-group"><label for="SCR-3--mismatch-cart-pref">お届け先の都道府県</label><p class="field-hint" id="SCR-3--mismatch-cart-pref-hint">住所の要る受け取り方（宅配便など）のときだけ使います。お名前とご住所は、次の決済の画面で入力します。</p><select id="SCR-3--mismatch-cart-pref" name="cart-pref" aria-describedby="SCR-3--mismatch-cart-pref-hint"><option>選んでください</option><option selected>北海道</option><option>青森県</option><option>岩手県</option><option>宮城県</option><option>秋田県</option><option>山形県</option><option>福島県</option><option>茨城県</option><option>栃木県</option><option>群馬県</option><option>埼玉県</option><option>千葉県</option><option>東京都</option><option>神奈川県</option><option>新潟県</option><option>富山県</option><option>石川県</option><option>福井県</option><option>山梨県</option><option>長野県</option><option>岐阜県</option><option>静岡県</option><option>愛知県</option><option>三重県</option><option>滋賀県</option><option>京都府</option><option>大阪府</option><option>兵庫県</option><option>奈良県</option><option>和歌山県</option><option>鳥取県</option><option>島根県</option><option>岡山県</option><option>広島県</option><option>山口県</option><option>徳島県</option><option>香川県</option><option>愛媛県</option><option>高知県</option><option>福岡県</option><option>佐賀県</option><option>長崎県</option><option>熊本県</option><option>大分県</option><option>宮崎県</option><option>鹿児島県</option><option>沖縄県</option></select></div>
-<div class="table-container" id="SCR-3--mismatch-cart-total" tabindex="-1"><table><caption>合計（税込）</caption><tbody><tr><th scope="row">商品の合計</th><td>¥28,000</td></tr><tr><th scope="row">送料</th><td>¥5,000（北海道）</td></tr><tr><th scope="row">合計</th><td><strong>¥33,000</strong></td></tr></tbody></table></div>
+<div class="table-container" id="SCR-3--mismatch-cart-total" tabindex="-1"><table><caption>合計（税込）</caption><tbody><tr><th scope="row">商品の合計</th><td>¥28,000</td></tr><tr><th scope="row">送料</th><td>¥5,000（北海道）</td></tr><tr><th scope="row">合計</th><td><strong>¥33,000</strong></td></tr></tbody></table></div><p>あと ¥2,000 で送料無料になります（宅配便）。</p>
 <h2>ご注文の条件</h2>
 <ul class="richtext-list">
 <li>商品・数量・価格: 上の表のとおり（税込）</li>
 <li>送料: 上の表のとおり</li>
 <li>お支払い: カード。次の決済の画面でお支払いいただいた時</li>
-<li>発送の時期: 在庫品は「ご入金の確認後、5日以内に発送します。」受注生産の商品は、商品ごとの目安（上の表）のとおりです。</li>
+<li>発送の時期: 上の表の商品ごとの目安のとおり。ご注文の商品は、まとめて1回で発送します（受注生産の商品を含むときは、いちばん遅い目安に合わせます）。</li>
 <li>申込みの期間と返品・キャンセル: <a href="#top">特定商取引法に基づく表記</a>のとおり</li>
 </ul>
 <h2>メールでのお知らせ</h2>
@@ -2034,7 +2086,7 @@ html:has(.wf:not(#top):target, .wf:not(#top) :target) #top { display: none; }
 <div class="form-group"><label class="choice"><input type="checkbox" id="SCR-3--mismatch-cart-consent" name="cart-consent" value="1" required> 上のお知らせを電子メールで受け取ることに同意します（必須）</label></div>
 <input type="hidden" name="shown_total" value="¥33,000">
 <input type="hidden" name="shown_method" value="takkyu"><input type="hidden" name="shown_pref" value="北海道">
-<p><strong>合計 ¥33,000（税込）</strong></p><div class="action-bar"><button type="submit" class="btn btn-secondary" formaction="#" formnovalidate>数量と送料を計算し直す</button><button type="submit" class="btn btn-primary">決済へ進む</button></div>
+<p><strong>合計 ¥33,000（税込・5点）</strong></p><div class="action-bar"><button type="submit" class="btn btn-secondary" formaction="#" formnovalidate>数量と送料を計算し直す</button><button type="submit" class="btn btn-primary">決済へ進む</button></div>
 <p class="field-hint">「決済へ進む」を押すと、決済サービス（Stripe）の画面に移ります。</p>
 </form>
 </main>
@@ -2058,23 +2110,27 @@ html:has(.wf:not(#top):target, .wf:not(#top) :target) #top { display: none; }
 <!-- 注記: SHOP-INV-38 受付のお知らせを送る注文は同意が必須。方法・送り元・形式を示す -->
 <!-- 注記: 「計算し直す」は formnovalidate（同意の前でも送れる。指摘 R-1） -->
 <!-- 注記: SHOP-INV-56 表示した時の合計・受け取り方・都道府県・数量を hidden で添える -->
+<!-- 注記: 上の要約の箱（合計・点数・送料の状態・受け取り方へのリンク）。決済ボタンは上に置かない（利用者の依頼の案 A） -->
+<!-- 注記: SHOP-INV-15 あと○円で送料無料（案 B。送れないときは出さない） -->
+<!-- 注記: 行ごとの発送の目安。受注生産を含む注文はまとめて1回で発送（案 C） -->
+<!-- 注記: ボタンの直前の合計に点数（案 D） -->
 <!-- 注記: SHOP-INV-55 押した応答で、前の決済の画面が支払い済みと分かった。覚えておかない（AC-61） -->
 <!-- 注記: 「計算し直す」は残す -->
 <h1>カート</h1>
 <p class="alert alert-info" role="status">前の決済の画面で、お支払いが済んでいます。確認できると、このカートは空になります。少し待ってから、この画面を開き直してください。</p>
 <form method="post" action="#">
-<div class="table-container"><table><caption>カートの中身（価格は税込）</caption><thead><tr><th scope="col">商品</th><th scope="col">数量</th><th scope="col">小計</th></tr></thead><tbody><tr><td><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Crect width='100%' height='100%' fill='%23d9dce0'/%3E%3Ctext x='50%' y='50%' font-size='10' text-anchor='middle' dominant-baseline='middle' fill='%234a5568' font-family='sans-serif'%3Eimg%3C/text%3E%3C/svg%3E" alt="" width="64" height="64" class="wf-thumb"><a href="#SCR-1--mto">ロングポンプ（青）</a><br><span class="wf-nowrap">¥12,800（税込）</span><br><span class="text-meta">受注生産: 入金から3週間以内に発送</span></td><td><div class="form-group"><label for="SCR-3--confirming-qty-0" class="visually-hidden">ロングポンプ（青）の数量</label><select id="SCR-3--confirming-qty-0" name="qty-0"><option>0（カートから外す）</option><option>1</option><option selected>2</option><option>3</option></select></div></td><td>¥25,600</td></tr><tr><td><a href="#SCR-1--default">グリップテープ</a><br><span class="wf-nowrap">¥800（税込）</span></td><td><div class="form-group"><label for="SCR-3--confirming-qty-1" class="visually-hidden">グリップテープの数量</label><select id="SCR-3--confirming-qty-1" name="qty-1"><option>0（カートから外す）</option><option>1</option><option>2</option><option selected>3</option></select></div></td><td>¥2,400</td></tr></tbody></table></div>
+<div class="table-container"><table><caption>カートの中身（価格は税込）</caption><thead><tr><th scope="col">商品</th><th scope="col">数量</th><th scope="col">小計</th></tr></thead><tbody><tr><td><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Crect width='100%' height='100%' fill='%23d9dce0'/%3E%3Ctext x='50%' y='50%' font-size='10' text-anchor='middle' dominant-baseline='middle' fill='%234a5568' font-family='sans-serif'%3Eimg%3C/text%3E%3C/svg%3E" alt="" width="64" height="64" class="wf-thumb"><a href="#SCR-1--mto">ロングポンプ（青）</a><br><span class="wf-nowrap">¥12,800（税込）</span><br><span class="text-meta">受注生産: 入金から3週間以内に発送</span></td><td><div class="form-group"><label for="SCR-3--confirming-qty-0" class="visually-hidden">ロングポンプ（青）の数量</label><select id="SCR-3--confirming-qty-0" name="qty-0"><option>0（カートから外す）</option><option>1</option><option selected>2</option><option>3</option></select></div></td><td>¥25,600</td></tr><tr><td><a href="#SCR-1--default">グリップテープ</a><br><span class="wf-nowrap">¥800（税込）</span><br><span class="text-meta">在庫品（受注生産の商品とまとめて発送）</span></td><td><div class="form-group"><label for="SCR-3--confirming-qty-1" class="visually-hidden">グリップテープの数量</label><select id="SCR-3--confirming-qty-1" name="qty-1"><option>0（カートから外す）</option><option>1</option><option>2</option><option selected>3</option></select></div></td><td>¥2,400</td></tr></tbody></table></div>
 <p><a href="#SCR-2--default">買い物を続ける</a></p>
-<h2>受け取り方と送料</h2>
+<h2 id="SCR-3--confirming-cart-delivery" tabindex="-1">受け取り方と送料</h2>
 <fieldset class="form-group choices"><legend>受け取り方</legend><div class="choices-options"><label class="choice"><input type="radio" name="cart-method-14" value="0" checked> <span><strong>宅配便</strong><br><span class="text-meta">送料は地域と商品で決まります。¥30,000以上で送料無料。</span></span></label><label class="choice"><input type="radio" name="cart-method-14" value="1"> <span><strong>手渡し（イベント会場）</strong><br><span class="text-meta">送料 ¥0。会場: 架空市総合体育館。毎月第2土曜 13時〜15時の練習会でお渡しします。</span></span></label></div></fieldset>
 <div class="form-group"><label for="SCR-3--confirming-cart-pref">お届け先の都道府県</label><p class="field-hint" id="SCR-3--confirming-cart-pref-hint">住所の要る受け取り方（宅配便など）のときだけ使います。お名前とご住所は、次の決済の画面で入力します。</p><select id="SCR-3--confirming-cart-pref" name="cart-pref" aria-describedby="SCR-3--confirming-cart-pref-hint"><option>選んでください</option><option>北海道</option><option>青森県</option><option>岩手県</option><option>宮城県</option><option>秋田県</option><option>山形県</option><option>福島県</option><option>茨城県</option><option>栃木県</option><option>群馬県</option><option>埼玉県</option><option>千葉県</option><option selected>東京都</option><option>神奈川県</option><option>新潟県</option><option>富山県</option><option>石川県</option><option>福井県</option><option>山梨県</option><option>長野県</option><option>岐阜県</option><option>静岡県</option><option>愛知県</option><option>三重県</option><option>滋賀県</option><option>京都府</option><option>大阪府</option><option>兵庫県</option><option>奈良県</option><option>和歌山県</option><option>鳥取県</option><option>島根県</option><option>岡山県</option><option>広島県</option><option>山口県</option><option>徳島県</option><option>香川県</option><option>愛媛県</option><option>高知県</option><option>福岡県</option><option>佐賀県</option><option>長崎県</option><option>熊本県</option><option>大分県</option><option>宮崎県</option><option>鹿児島県</option><option>沖縄県</option></select></div>
-<div class="table-container" id="SCR-3--confirming-cart-total" tabindex="-1"><table><caption>合計（税込）</caption><tbody><tr><th scope="row">商品の合計</th><td>¥28,000</td></tr><tr><th scope="row">送料</th><td>¥3,200（東京都）</td></tr><tr><th scope="row">合計</th><td><strong>¥31,200</strong></td></tr></tbody></table></div>
+<div class="table-container" id="SCR-3--confirming-cart-total" tabindex="-1"><table><caption>合計（税込）</caption><tbody><tr><th scope="row">商品の合計</th><td>¥28,000</td></tr><tr><th scope="row">送料</th><td>¥3,200（東京都）</td></tr><tr><th scope="row">合計</th><td><strong>¥31,200</strong></td></tr></tbody></table></div><p>あと ¥2,000 で送料無料になります（宅配便）。</p>
 <h2>ご注文の条件</h2>
 <ul class="richtext-list">
 <li>商品・数量・価格: 上の表のとおり（税込）</li>
 <li>送料: 上の表のとおり</li>
 <li>お支払い: カード。次の決済の画面でお支払いいただいた時</li>
-<li>発送の時期: 在庫品は「ご入金の確認後、5日以内に発送します。」受注生産の商品は、商品ごとの目安（上の表）のとおりです。</li>
+<li>発送の時期: 上の表の商品ごとの目安のとおり。ご注文の商品は、まとめて1回で発送します（受注生産の商品を含むときは、いちばん遅い目安に合わせます）。</li>
 <li>申込みの期間と返品・キャンセル: <a href="#top">特定商取引法に基づく表記</a>のとおり</li>
 </ul>
 <h2>メールでのお知らせ</h2>
@@ -2107,23 +2163,27 @@ html:has(.wf:not(#top):target, .wf:not(#top) :target) #top { display: none; }
 <!-- 注記: SHOP-INV-38 受付のお知らせを送る注文は同意が必須。方法・送り元・形式を示す -->
 <!-- 注記: 「計算し直す」は formnovalidate（同意の前でも送れる。指摘 R-1） -->
 <!-- 注記: SHOP-INV-56 表示した時の合計・受け取り方・都道府県・数量を hidden で添える -->
+<!-- 注記: 上の要約の箱（合計・点数・送料の状態・受け取り方へのリンク）。決済ボタンは上に置かない（利用者の依頼の案 A） -->
+<!-- 注記: SHOP-INV-15 あと○円で送料無料（案 B。送れないときは出さない） -->
+<!-- 注記: 行ごとの発送の目安。受注生産を含む注文はまとめて1回で発送（案 C） -->
+<!-- 注記: ボタンの直前の合計に点数（案 D） -->
 <!-- 注記: SHOP-INV-22 AC-29 -->
 <!-- 注記: SHOP-INV-55 前の決済の画面を Stripe に確かめられないときも同じ文。ボタンは残す -->
 <h1>カート</h1>
-<div class="alert alert-warning" role="alert"><p>決済へ進めませんでした。次を確かめてください。</p><ul class="richtext-list"><li><a href="#SCR-3--stripe-fail-cart-total">決済の画面を開けませんでした。カートの中身はそのままで、請求は起きていません。少し時間をおいて、もう一度「決済へ進む」を押してください。</a></li></ul></div>
+<div class="alert alert-warning" role="alert"><p>決済へ進めませんでした。次を確かめてください。</p><ul class="richtext-list"><li><a href="#SCR-3--stripe-fail-cart-total">決済の画面を開けませんでした。カートの中身はそのままで、請求は起きていません。少し時間をおいて、もう一度「決済へ進む」を押してください。</a></li></ul></div><div class="card"><p><strong>合計 ¥31,200（税込）</strong>・5点</p><p>送料: ¥3,200</p><p><a href="#SCR-3--stripe-fail-cart-delivery">受け取り方と決済へ</a></p></div>
 <form method="post" action="#">
-<div class="table-container"><table><caption>カートの中身（価格は税込）</caption><thead><tr><th scope="col">商品</th><th scope="col">数量</th><th scope="col">小計</th></tr></thead><tbody><tr><td><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Crect width='100%' height='100%' fill='%23d9dce0'/%3E%3Ctext x='50%' y='50%' font-size='10' text-anchor='middle' dominant-baseline='middle' fill='%234a5568' font-family='sans-serif'%3Eimg%3C/text%3E%3C/svg%3E" alt="" width="64" height="64" class="wf-thumb"><a href="#SCR-1--mto">ロングポンプ（青）</a><br><span class="wf-nowrap">¥12,800（税込）</span><br><span class="text-meta">受注生産: 入金から3週間以内に発送</span></td><td><div class="form-group"><label for="SCR-3--stripe-fail-qty-0" class="visually-hidden">ロングポンプ（青）の数量</label><select id="SCR-3--stripe-fail-qty-0" name="qty-0"><option>0（カートから外す）</option><option>1</option><option selected>2</option><option>3</option></select></div></td><td>¥25,600</td></tr><tr><td><a href="#SCR-1--default">グリップテープ</a><br><span class="wf-nowrap">¥800（税込）</span></td><td><div class="form-group"><label for="SCR-3--stripe-fail-qty-1" class="visually-hidden">グリップテープの数量</label><select id="SCR-3--stripe-fail-qty-1" name="qty-1"><option>0（カートから外す）</option><option>1</option><option>2</option><option selected>3</option></select></div></td><td>¥2,400</td></tr></tbody></table></div>
+<div class="table-container"><table><caption>カートの中身（価格は税込）</caption><thead><tr><th scope="col">商品</th><th scope="col">数量</th><th scope="col">小計</th></tr></thead><tbody><tr><td><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Crect width='100%' height='100%' fill='%23d9dce0'/%3E%3Ctext x='50%' y='50%' font-size='10' text-anchor='middle' dominant-baseline='middle' fill='%234a5568' font-family='sans-serif'%3Eimg%3C/text%3E%3C/svg%3E" alt="" width="64" height="64" class="wf-thumb"><a href="#SCR-1--mto">ロングポンプ（青）</a><br><span class="wf-nowrap">¥12,800（税込）</span><br><span class="text-meta">受注生産: 入金から3週間以内に発送</span></td><td><div class="form-group"><label for="SCR-3--stripe-fail-qty-0" class="visually-hidden">ロングポンプ（青）の数量</label><select id="SCR-3--stripe-fail-qty-0" name="qty-0"><option>0（カートから外す）</option><option>1</option><option selected>2</option><option>3</option></select></div></td><td>¥25,600</td></tr><tr><td><a href="#SCR-1--default">グリップテープ</a><br><span class="wf-nowrap">¥800（税込）</span><br><span class="text-meta">在庫品（受注生産の商品とまとめて発送）</span></td><td><div class="form-group"><label for="SCR-3--stripe-fail-qty-1" class="visually-hidden">グリップテープの数量</label><select id="SCR-3--stripe-fail-qty-1" name="qty-1"><option>0（カートから外す）</option><option>1</option><option>2</option><option selected>3</option></select></div></td><td>¥2,400</td></tr></tbody></table></div>
 <p><a href="#SCR-2--default">買い物を続ける</a></p>
-<h2>受け取り方と送料</h2>
+<h2 id="SCR-3--stripe-fail-cart-delivery" tabindex="-1">受け取り方と送料</h2>
 <fieldset class="form-group choices"><legend>受け取り方</legend><div class="choices-options"><label class="choice"><input type="radio" name="cart-method-15" value="0" checked> <span><strong>宅配便</strong><br><span class="text-meta">送料は地域と商品で決まります。¥30,000以上で送料無料。</span></span></label><label class="choice"><input type="radio" name="cart-method-15" value="1"> <span><strong>手渡し（イベント会場）</strong><br><span class="text-meta">送料 ¥0。会場: 架空市総合体育館。毎月第2土曜 13時〜15時の練習会でお渡しします。</span></span></label></div></fieldset>
 <div class="form-group"><label for="SCR-3--stripe-fail-cart-pref">お届け先の都道府県</label><p class="field-hint" id="SCR-3--stripe-fail-cart-pref-hint">住所の要る受け取り方（宅配便など）のときだけ使います。お名前とご住所は、次の決済の画面で入力します。</p><select id="SCR-3--stripe-fail-cart-pref" name="cart-pref" aria-describedby="SCR-3--stripe-fail-cart-pref-hint"><option>選んでください</option><option>北海道</option><option>青森県</option><option>岩手県</option><option>宮城県</option><option>秋田県</option><option>山形県</option><option>福島県</option><option>茨城県</option><option>栃木県</option><option>群馬県</option><option>埼玉県</option><option>千葉県</option><option selected>東京都</option><option>神奈川県</option><option>新潟県</option><option>富山県</option><option>石川県</option><option>福井県</option><option>山梨県</option><option>長野県</option><option>岐阜県</option><option>静岡県</option><option>愛知県</option><option>三重県</option><option>滋賀県</option><option>京都府</option><option>大阪府</option><option>兵庫県</option><option>奈良県</option><option>和歌山県</option><option>鳥取県</option><option>島根県</option><option>岡山県</option><option>広島県</option><option>山口県</option><option>徳島県</option><option>香川県</option><option>愛媛県</option><option>高知県</option><option>福岡県</option><option>佐賀県</option><option>長崎県</option><option>熊本県</option><option>大分県</option><option>宮崎県</option><option>鹿児島県</option><option>沖縄県</option></select></div>
-<div class="table-container" id="SCR-3--stripe-fail-cart-total" tabindex="-1"><table><caption>合計（税込）</caption><tbody><tr><th scope="row">商品の合計</th><td>¥28,000</td></tr><tr><th scope="row">送料</th><td>¥3,200（東京都）</td></tr><tr><th scope="row">合計</th><td><strong>¥31,200</strong></td></tr></tbody></table></div>
+<div class="table-container" id="SCR-3--stripe-fail-cart-total" tabindex="-1"><table><caption>合計（税込）</caption><tbody><tr><th scope="row">商品の合計</th><td>¥28,000</td></tr><tr><th scope="row">送料</th><td>¥3,200（東京都）</td></tr><tr><th scope="row">合計</th><td><strong>¥31,200</strong></td></tr></tbody></table></div><p>あと ¥2,000 で送料無料になります（宅配便）。</p>
 <h2>ご注文の条件</h2>
 <ul class="richtext-list">
 <li>商品・数量・価格: 上の表のとおり（税込）</li>
 <li>送料: 上の表のとおり</li>
 <li>お支払い: カード。次の決済の画面でお支払いいただいた時</li>
-<li>発送の時期: 在庫品は「ご入金の確認後、5日以内に発送します。」受注生産の商品は、商品ごとの目安（上の表）のとおりです。</li>
+<li>発送の時期: 上の表の商品ごとの目安のとおり。ご注文の商品は、まとめて1回で発送します（受注生産の商品を含むときは、いちばん遅い目安に合わせます）。</li>
 <li>申込みの期間と返品・キャンセル: <a href="#top">特定商取引法に基づく表記</a>のとおり</li>
 </ul>
 <h2>メールでのお知らせ</h2>
@@ -2132,7 +2192,7 @@ html:has(.wf:not(#top):target, .wf:not(#top) :target) #top { display: none; }
 <div class="form-group"><label class="choice"><input type="checkbox" id="SCR-3--stripe-fail-cart-consent" name="cart-consent" value="1" required> 上のお知らせを電子メールで受け取ることに同意します（必須）</label></div>
 <input type="hidden" name="shown_total" value="¥31,200">
 <input type="hidden" name="shown_method" value="takkyu"><input type="hidden" name="shown_pref" value="東京都">
-<p><strong>合計 ¥31,200（税込）</strong></p><div class="action-bar"><button type="submit" class="btn btn-secondary" formaction="#" formnovalidate>数量と送料を計算し直す</button><button type="submit" class="btn btn-primary">決済へ進む</button></div>
+<p><strong>合計 ¥31,200（税込・5点）</strong></p><div class="action-bar"><button type="submit" class="btn btn-secondary" formaction="#" formnovalidate>数量と送料を計算し直す</button><button type="submit" class="btn btn-primary">決済へ進む</button></div>
 <p class="field-hint">「決済へ進む」を押すと、決済サービス（Stripe）の画面に移ります。</p>
 </form>
 </main>
