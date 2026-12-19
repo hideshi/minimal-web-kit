@@ -26,4 +26,6 @@
 | 工程 | 状態 | 成果物 |
 |---|---|---|
 | `sizing` 受付と規模の判定 | 担当の案 | [sizing.md](sizing.md) |
-| `req` 要件を書く | まだ | — |
+| `req` 要件を書く | 担当の案（未回答の確認事項 Q-1〜Q-8、業務規則と一次情報の待ち） | [requirements.md](requirements.md)、[questions.md](questions.md) |
+| `primary-source` 一次情報を調べる | まだ（Stripe の API と利用規約、特定商取引法、個人情報の扱い、価格の表示） | — |
+| `domain-model` 業務のモデルを作る | まだ（`docs/domain/shop.md`） | — |
