@@ -1,64 +1,383 @@
 {
   "_note": "ワイヤーのダミーデータの正本。すべて作り物。店名・人名・住所・電話・メール・運送会社・送り状番号は実在しない。メールは example.com / example.org、電話は 0000 を含む使われない形。",
-  "site": {"name": "風見ギア工房", "order_prefix": "KZM-"},
+  "site": {
+    "name": "風見ギア工房",
+    "order_prefix": "KZM-",
+    "stock_lead": "ご入金の確認後、5日以内に発送します。",
+    "category": "競技用具"
+  },
   "classes": [
-    {"key": "small", "name": "小物", "capacity": 3, "default": true},
-    {"key": "middle", "name": "中型", "capacity": 2, "default": false},
-    {"key": "long", "name": "長物", "capacity": 2, "default": false}
+    {
+      "key": "small",
+      "name": "小物",
+      "capacity": 3,
+      "default": true
+    },
+    {
+      "key": "middle",
+      "name": "中型",
+      "capacity": 2,
+      "default": false
+    },
+    {
+      "key": "long",
+      "name": "長物",
+      "capacity": 2,
+      "default": false
+    }
   ],
   "items": [
-    {"key": "pole", "name": "ロングポンプ（青）", "price": 12800, "class": "long", "mto": true, "lead": "入金から3週間以内に発送", "public": true},
-    {"key": "qtip", "name": "Qティップ", "price": 9800, "class": "long", "mto": true, "lead": "入金から3週間以内に発送", "public": true},
-    {"key": "shield", "name": "シールド（丸型）", "price": 7500, "class": "middle", "mto": false, "lead": "", "public": true},
-    {"key": "jugg", "name": "ジャグ（ボール）", "price": 3200, "class": "small", "mto": false, "lead": "", "public": true},
-    {"key": "grip", "name": "グリップテープ", "price": 800, "prev_price": 700, "class": "small", "mto": false, "lead": "", "public": true},
-    {"key": "chain", "name": "チェーン（試作）", "price": null, "class": "middle", "mto": true, "lead": "", "public": true}
+    {
+      "key": "pole",
+      "name": "ロングポンプ（青）",
+      "price": 12800,
+      "class": "long",
+      "mto": true,
+      "lead": "入金から3週間以内に発送",
+      "public": true
+    },
+    {
+      "key": "qtip",
+      "name": "Qティップ",
+      "price": 9800,
+      "class": "long",
+      "mto": true,
+      "lead": "入金から3週間以内に発送",
+      "public": true
+    },
+    {
+      "key": "shield",
+      "name": "シールド（丸型）",
+      "price": 7500,
+      "class": "middle",
+      "mto": false,
+      "lead": "",
+      "public": true
+    },
+    {
+      "key": "jugg",
+      "name": "ジャグ（ボール）",
+      "price": 3200,
+      "class": "small",
+      "mto": false,
+      "lead": "",
+      "public": true
+    },
+    {
+      "key": "grip",
+      "name": "グリップテープ",
+      "price": 800,
+      "prev_price": 700,
+      "class": "small",
+      "mto": false,
+      "lead": "",
+      "public": true
+    },
+    {
+      "key": "chain",
+      "name": "チェーン（試作）",
+      "price": null,
+      "class": "middle",
+      "mto": true,
+      "lead": "",
+      "public": true
+    }
   ],
   "zones": [
-    {"name": "北海道", "prefs": ["北海道"]},
-    {"name": "東北", "prefs": ["青森県","岩手県","宮城県","秋田県","山形県","福島県"]},
-    {"name": "関東", "prefs": ["茨城県","栃木県","群馬県","埼玉県","千葉県","東京都","神奈川県","山梨県"]},
-    {"name": "信越", "prefs": ["新潟県","長野県"]},
-    {"name": "北陸", "prefs": ["富山県","石川県","福井県"]},
-    {"name": "中部", "prefs": ["岐阜県","静岡県","愛知県","三重県"]},
-    {"name": "関西", "prefs": ["滋賀県","京都府","大阪府","兵庫県","奈良県","和歌山県"]},
-    {"name": "中国", "prefs": ["鳥取県","島根県","岡山県","広島県","山口県"]},
-    {"name": "四国", "prefs": ["徳島県","香川県","愛媛県","高知県"]},
-    {"name": "九州", "prefs": ["福岡県","佐賀県","長崎県","熊本県","大分県","宮崎県","鹿児島県"]},
-    {"name": "沖縄", "prefs": ["沖縄県"]}
+    {
+      "name": "北海道",
+      "prefs": [
+        "北海道"
+      ]
+    },
+    {
+      "name": "東北",
+      "prefs": [
+        "青森県",
+        "岩手県",
+        "宮城県",
+        "秋田県",
+        "山形県",
+        "福島県"
+      ]
+    },
+    {
+      "name": "関東",
+      "prefs": [
+        "茨城県",
+        "栃木県",
+        "群馬県",
+        "埼玉県",
+        "千葉県",
+        "東京都",
+        "神奈川県",
+        "山梨県"
+      ]
+    },
+    {
+      "name": "信越",
+      "prefs": [
+        "新潟県",
+        "長野県"
+      ]
+    },
+    {
+      "name": "北陸",
+      "prefs": [
+        "富山県",
+        "石川県",
+        "福井県"
+      ]
+    },
+    {
+      "name": "中部",
+      "prefs": [
+        "岐阜県",
+        "静岡県",
+        "愛知県",
+        "三重県"
+      ]
+    },
+    {
+      "name": "関西",
+      "prefs": [
+        "滋賀県",
+        "京都府",
+        "大阪府",
+        "兵庫県",
+        "奈良県",
+        "和歌山県"
+      ]
+    },
+    {
+      "name": "中国",
+      "prefs": [
+        "鳥取県",
+        "島根県",
+        "岡山県",
+        "広島県",
+        "山口県"
+      ]
+    },
+    {
+      "name": "四国",
+      "prefs": [
+        "徳島県",
+        "香川県",
+        "愛媛県",
+        "高知県"
+      ]
+    },
+    {
+      "name": "九州",
+      "prefs": [
+        "福岡県",
+        "佐賀県",
+        "長崎県",
+        "熊本県",
+        "大分県",
+        "宮崎県",
+        "鹿児島県"
+      ]
+    },
+    {
+      "name": "沖縄",
+      "prefs": [
+        "沖縄県"
+      ]
+    }
   ],
   "methods": [
-    {"key": "takkyu", "name": "宅配便", "address": true, "count": "per_class", "free": 30000, "flat": null},
-    {"key": "hand", "name": "手渡し（イベント会場）", "address": false, "count": null, "free": null, "flat": 0}
+    {
+      "key": "takkyu",
+      "name": "宅配便",
+      "address": true,
+      "count": "per_class",
+      "free": 30000,
+      "flat": null
+    },
+    {
+      "key": "hand",
+      "name": "手渡し（イベント会場）",
+      "address": false,
+      "count": null,
+      "free": null,
+      "flat": 0
+    }
   ],
   "rates": {
     "takkyu": {
-      "small":  [1200, 900, 800, 800, 800, 800, 900, 1000, 1000, 1200, 1500],
-      "middle": [2000, 1500, 1300, 1300, 1300, 1300, 1500, 1700, 1700, 2000, 2600],
-      "long":   [3800, 2800, 2400, 2400, 2600, 2600, 2800, 3200, 3200, 3800, null]
+      "small": [
+        1200,
+        900,
+        800,
+        800,
+        800,
+        800,
+        900,
+        1000,
+        1000,
+        1200,
+        1500
+      ],
+      "middle": [
+        2000,
+        1500,
+        1300,
+        1300,
+        1300,
+        1300,
+        1500,
+        1700,
+        1700,
+        2000,
+        2600
+      ],
+      "long": [
+        3800,
+        2800,
+        2400,
+        2400,
+        2600,
+        2600,
+        2800,
+        3200,
+        3200,
+        3800,
+        null
+      ]
     }
   },
-  "cart": {"lines": [{"item": "pole", "qty": 2}, {"item": "grip", "qty": 3}], "method": "takkyu", "pref": "東京都"},
+  "cart": {
+    "lines": [
+      {
+        "item": "pole",
+        "qty": 2
+      },
+      {
+        "item": "grip",
+        "qty": 3
+      }
+    ],
+    "method": "takkyu",
+    "pref": "東京都"
+  },
   "orders": [
-    {"no": "7K3Q9P2M", "status": "製作中", "check": false, "method": "takkyu", "pref": "東京都",
-     "lines": [{"item": "pole", "qty": 2}, {"item": "grip", "qty": 3}],
-     "created": "2026-12-18 14:19", "paid": "2026-12-18 14:22", "updated": "2026-12-19 10:03",
-     "consent": "2026-12-18 14:19", "accept_mail": "失敗", "ship_mail": null, "carrier": "", "tracking": "",
-     "to": null},
-    {"no": "H4W8XRTA", "status": "支払い済み", "check": true, "method": "takkyu", "pref": "大阪府", "addr_pref": "兵庫県",
-     "lines": [{"item": "grip", "qty": 2}, {"item": "jugg", "qty": 1}],
-     "created": "2026-12-17 09:02", "paid": "2026-12-17 09:05", "updated": "2026-12-17 09:05",
-     "consent": null, "accept_mail": null, "ship_mail": null, "carrier": "", "tracking": "",
-     "to": {"name": "川辺 みのる", "addr": "〒000-0000 兵庫県架空市しおかぜ町2-8", "tel": "078-000-0000", "mail": "minoru@example.org"}},
-    {"no": "2DNF6Y5C", "status": "支払い済み", "check": false, "method": "hand", "pref": "",
-     "lines": [{"item": "pole", "qty": 1}],
-     "created": "2026-12-15 20:38", "paid": "2026-12-15 20:41", "updated": "2026-12-15 20:41",
-     "consent": "2026-12-15 20:38", "accept_mail": "送信済み", "ship_mail": null, "carrier": "", "tracking": "",
-     "to": {"name": "森下 あおい", "addr": "（住所は受け取っていません）", "tel": "090-0000-0000", "mail": "aoi@example.com"}},
-    {"no": "RB9MUE3S", "status": "発送済み", "check": false, "method": "takkyu", "pref": "北海道",
-     "lines": [{"item": "shield", "qty": 1}, {"item": "jugg", "qty": 1}],
-     "created": "2026-12-10 11:47", "paid": "2026-12-10 11:50", "updated": "2026-12-12 16:30",
-     "consent": "2026-12-10 11:47", "accept_mail": null, "ship_mail": "送信済み", "carrier": "ほくと便", "tracking": "4821-0937-5516",
-     "to": {"name": "北見 そうた", "addr": "〒000-0000 北海道架空市みなと町4-5", "tel": "011-000-0000", "mail": "sota@example.org"}}
+    {
+      "no": "7K3Q9P2M",
+      "status": "製作中",
+      "check": false,
+      "method": "takkyu",
+      "pref": "東京都",
+      "lines": [
+        {
+          "item": "pole",
+          "qty": 2
+        },
+        {
+          "item": "grip",
+          "qty": 3
+        }
+      ],
+      "created": "2026-12-18 14:19",
+      "paid": "2026-12-18 14:22",
+      "updated": "2026-12-19 10:03",
+      "consent": "2026-12-18 14:19",
+      "accept_mail": "失敗",
+      "ship_mail": null,
+      "carrier": "",
+      "tracking": "",
+      "to": null
+    },
+    {
+      "no": "H4W8XRTA",
+      "status": "支払い済み",
+      "check": true,
+      "method": "takkyu",
+      "pref": "大阪府",
+      "addr_pref": "兵庫県",
+      "lines": [
+        {
+          "item": "grip",
+          "qty": 2
+        },
+        {
+          "item": "jugg",
+          "qty": 1
+        }
+      ],
+      "created": "2026-12-17 09:02",
+      "paid": "2026-12-17 09:05",
+      "updated": "2026-12-17 09:05",
+      "consent": null,
+      "accept_mail": null,
+      "ship_mail": null,
+      "carrier": "",
+      "tracking": "",
+      "to": {
+        "name": "川辺 みのる",
+        "addr": "〒000-0000 兵庫県架空市しおかぜ町2-8",
+        "tel": "078-000-0000",
+        "mail": "minoru@example.org"
+      }
+    },
+    {
+      "no": "2DNF6Y5C",
+      "status": "支払い済み",
+      "check": false,
+      "method": "hand",
+      "pref": "",
+      "lines": [
+        {
+          "item": "pole",
+          "qty": 1
+        }
+      ],
+      "created": "2026-12-15 20:38",
+      "paid": "2026-12-15 20:41",
+      "updated": "2026-12-15 20:41",
+      "consent": "2026-12-15 20:38",
+      "accept_mail": "送信済み",
+      "ship_mail": null,
+      "carrier": "",
+      "tracking": "",
+      "to": {
+        "name": "森下 あおい",
+        "addr": "（住所は受け取っていません）",
+        "tel": "090-0000-0000",
+        "mail": "aoi@example.com"
+      }
+    },
+    {
+      "no": "RB9MUE3S",
+      "status": "発送済み",
+      "check": false,
+      "method": "takkyu",
+      "pref": "北海道",
+      "lines": [
+        {
+          "item": "shield",
+          "qty": 1
+        },
+        {
+          "item": "jugg",
+          "qty": 1
+        }
+      ],
+      "created": "2026-12-10 11:47",
+      "paid": "2026-12-10 11:50",
+      "updated": "2026-12-12 16:30",
+      "consent": "2026-12-10 11:47",
+      "accept_mail": null,
+      "ship_mail": "送信済み",
+      "carrier": "ほくと便",
+      "tracking": "4821-0937-5516",
+      "to": {
+        "name": "北見 そうた",
+        "addr": "〒000-0000 北海道架空市みなと町4-5",
+        "tel": "011-000-0000",
+        "mail": "sota@example.org"
+      }
+    }
   ]
 }

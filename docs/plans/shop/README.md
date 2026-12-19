@@ -30,4 +30,4 @@
 | `primary-source` 一次情報を調べる | 済み（37項目。確認事項 Q-12〜Q-14 は回答済み） | [primary-sources.md](primary-sources.md) |
 | `domain-model` 業務のモデルを作る | 済み（業務規則53件、すべて確定。Q-16・Q-17） | [domain-model.md](domain-model.md)（実装の時に `docs/domain/shop.md` へ移す） |
 | `screen` 画面を設計する | 担当の案（21画面。Q-17 は回答済み） | [screens.md](screens.md) |
-| `wireframe` ワイヤーを作る | 済み（21画面・46状態。返す案 W-1〜W-4） | [wireframe.md](wireframe.md)、[wireframe/index.html](wireframe/index.html) |
+| `wireframe` ワイヤーを作る | 済み（21画面・46状態。キットの style.css と部品で描く。W-1〜W-4 は採用（Q-18）、W-5 は設計へ。Q-19 は未回答） | [wireframe.md](wireframe.md)、[wireframe/index.html](wireframe/index.html) |
