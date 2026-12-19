@@ -4,7 +4,15 @@
     "name": "風見ギア工房",
     "order_prefix": "KZM-",
     "stock_lead": "ご入金の確認後、5日以内に発送します。",
-    "category": "競技用具"
+    "category": "競技用具",
+    "seller": "風見ギア工房",
+    "seller_addr": "〒000-0000 架空県架空市かざみ町1-2-3",
+    "seller_tel": "000-0000-0000",
+    "mail_from": "shop@example.com",
+    "contact": true,
+    "retention_days": 365,
+    "scope": "受注生産だけ",
+    "ship_notice": true
   },
   "classes": [
     {
@@ -34,7 +42,8 @@
       "class": "long",
       "mto": true,
       "lead": "入金から3週間以内に発送",
-      "public": true
+      "public": true,
+      "image": true
     },
     {
       "key": "qtip",
@@ -43,7 +52,8 @@
       "class": "long",
       "mto": true,
       "lead": "入金から3週間以内に発送",
-      "public": true
+      "public": true,
+      "image": true
     },
     {
       "key": "shield",
@@ -52,7 +62,8 @@
       "class": "middle",
       "mto": false,
       "lead": "",
-      "public": true
+      "public": true,
+      "image": true
     },
     {
       "key": "jugg",
@@ -61,17 +72,18 @@
       "class": "small",
       "mto": false,
       "lead": "",
-      "public": true
+      "public": true,
+      "image": true
     },
     {
       "key": "grip",
       "name": "グリップテープ",
       "price": 800,
-      "prev_price": 700,
       "class": "small",
       "mto": false,
       "lead": "",
-      "public": true
+      "public": true,
+      "image": false
     },
     {
       "key": "chain",
@@ -79,8 +91,9 @@
       "price": null,
       "class": "middle",
       "mto": true,
-      "lead": "",
-      "public": true
+      "lead": "入金から2か月以内に発送",
+      "public": true,
+      "image": false
     }
   ],
   "zones": [
@@ -194,7 +207,8 @@
       "address": true,
       "count": "per_class",
       "free": 30000,
-      "flat": null
+      "flat": null,
+      "desc": ""
     },
     {
       "key": "hand",
@@ -202,7 +216,8 @@
       "address": false,
       "count": null,
       "free": null,
-      "flat": 0
+      "flat": 0,
+      "desc": "会場: 架空市総合体育館。毎月第2土曜 13時〜15時の練習会でお渡しします。"
     }
   ],
   "rates": {
@@ -252,17 +267,52 @@
     "lines": [
       {
         "item": "pole",
-        "qty": 2
+        "qty": 2,
+        "seen": 12800
       },
       {
         "item": "grip",
-        "qty": 3
+        "qty": 3,
+        "seen": 800
       }
     ],
     "method": "takkyu",
     "pref": "東京都"
   },
   "orders": [
+    {
+      "no": "Q2ZX7HNC",
+      "status": "支払い済み",
+      "check": false,
+      "method": "takkyu",
+      "pref": "宮城県",
+      "lines": [
+        {
+          "item": "qtip",
+          "qty": 1
+        },
+        {
+          "item": "jugg",
+          "qty": 2
+        }
+      ],
+      "created": "2026-12-19 09:40",
+      "paid": "2026-12-19 09:44",
+      "updated": "2026-12-19 09:44",
+      "consent": "2026-12-19 09:40",
+      "accept_mail": "送信済み",
+      "accept_at": "2026-12-19 09:45",
+      "ship_mail": null,
+      "ship_at": null,
+      "carrier": "",
+      "tracking": "",
+      "to": {
+        "name": "田野 ひかり",
+        "addr": "〒000-0000 宮城県架空市あおば町3-1",
+        "tel": "022-000-0000",
+        "mail": "hikari@example.com"
+      }
+    },
     {
       "no": "7K3Q9P2M",
       "status": "製作中",
@@ -287,7 +337,9 @@
       "ship_mail": null,
       "carrier": "",
       "tracking": "",
-      "to": null
+      "to": null,
+      "accept_at": null,
+      "ship_at": null
     },
     {
       "no": "H4W8XRTA",
@@ -319,7 +371,9 @@
         "addr": "〒000-0000 兵庫県架空市しおかぜ町2-8",
         "tel": "078-000-0000",
         "mail": "minoru@example.org"
-      }
+      },
+      "accept_at": null,
+      "ship_at": null
     },
     {
       "no": "2DNF6Y5C",
@@ -343,10 +397,12 @@
       "tracking": "",
       "to": {
         "name": "森下 あおい",
-        "addr": "（住所は受け取っていません）",
+        "addr": null,
         "tel": "090-0000-0000",
         "mail": "aoi@example.com"
-      }
+      },
+      "accept_at": "2026-12-15 20:42",
+      "ship_at": null
     },
     {
       "no": "RB9MUE3S",
@@ -377,7 +433,48 @@
         "addr": "〒000-0000 北海道架空市みなと町4-5",
         "tel": "011-000-0000",
         "mail": "sota@example.org"
-      }
+      },
+      "accept_at": null,
+      "ship_at": "2026-12-12 16:31"
+    },
+    {
+      "no": "W5PJ3KDA",
+      "status": "決済待ち",
+      "check": false,
+      "method": "takkyu",
+      "pref": "東京都",
+      "lines": [
+        {
+          "item": "pole",
+          "qty": 2
+        },
+        {
+          "item": "grip",
+          "qty": 3
+        }
+      ],
+      "created": "2026-12-19 11:02",
+      "paid": null,
+      "updated": "2026-12-19 11:02",
+      "consent": "2026-12-19 11:02",
+      "accept_mail": null,
+      "accept_at": null,
+      "ship_mail": null,
+      "ship_at": null,
+      "carrier": "",
+      "tracking": "",
+      "to": null
     }
-  ]
+  ],
+  "carriers": [
+    "ほくと便",
+    "やまなみ運輸"
+  ],
+  "fill_for_ok": {
+    "method": "takkyu",
+    "class": "long",
+    "zone": "沖縄",
+    "rate": 4200,
+    "_note": "SCR-11 の「不足なし」の状態で使う、額を入れ終えた後の値"
+  }
 }

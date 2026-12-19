@@ -67,6 +67,7 @@
 | PS-35 | SendGrid | Twilio SendGrid Docs「Send email with Twilio SendGrid」（v3 Mail Send）。`https://www.twilio.com/docs/sendgrid/api-reference/mail-send/mail-send` | 「POST /v3/mail/send」「Base url: https://api.sendgrid.com ( for global users and subusers )」「Base url: https://api.eu.sendgrid.com ( for EU regional subusers )」。ヘッダー `Authorization` の既定 「Bearer <<YOUR_API_KEY_HERE>>」。応答の一覧に 202（Accepted）、400、401、403、404、405、413、500 | 確認済み |
 | PS-36 | SendGrid | Twilio SendGrid Docs「Rate Limits」。`https://www.twilio.com/docs/sendgrid/api-reference/how-to-use-the-sendgrid-v3-api/rate-limits` | 「If you exceed that limit, the API returns an HTTP 429 (Too Many Requests) status code.」。応答に `X-RateLimit-Limit`・`X-RateLimit-Remaining`・`X-RateLimit-Reset` が付く。Mail Send の上限の値は、このページに書かれていない | 確認済み |
 | PS-37 | SendGrid の利用条件 | Twilio「Acceptable Use Policy」。`https://www.twilio.com/legal/aup`。版（改定の日）はページから読めなかった | 「（略）including any of the foregoing that require (a) consent be obtained prior to transmitting, recording, collecting, or monitoring data or communications or (b) compliance with opt-out requests for any data or communications.」。SendGrid の料金とプランは読んでいない | 未確認 |
+| PS-38 | Stripe | 同仕様の `POST /v1/checkout/sessions/{session}/expire`（Expire a Checkout Session）。URL・版は PS-20 と同じ。取得日 2026-12-19 | 「A Checkout Session can be expired when it is in one of these statuses: <code>open</code>」「After it expires, a customer can’t complete a Checkout Session and customers loading the Checkout Session see a message saying the Checkout Session is expired.」 | 確認済み |
 
 ## 抽出と縛る判断
 
@@ -109,6 +110,7 @@
 | PS-35 | `POST /v3/mail/send` に API キーを Bearer で送る。成功は 202。EU の地域のサブユーザーは別のベースURL | `internal/mail` の SendGrid の送り方。ベースURLを設定で選べるようにするか（設計で決める） | SendGrid の文書の更新、半年ごと |
 | PS-36 | 上限を超えると 429。残りの回数と戻る時刻がヘッダーで分かる | 429 を一時的な失敗として扱い、`X-RateLimit-Reset` を待ちの目安にする | 同上 |
 | PS-37 | 送る前に同意が要る法令や、配信の停止の求めに従うことを求める | 承諾等の通知はお客さんの同意を取って送る（PS-5・PS-6 と合う）。料金とプランは運営者が確かめる | AUP の改定、SendGrid のプランの変更 |
+| PS-38 | 開いている（`open`）決済の画面は、サイトから終わらせられる。終わった画面ではお客さんは支払えない | 決済へ進むを2回押した・戻って押し直したときに、前の決済の画面を終わらせてから新しく作る（SHOP-INV-55、AC-56）。`open` でない（支払い済みなど）ときは終わらせられない | Stripe API の版の更新、半年ごと |
 
 ## 利用規約との照らし合わせ
 
