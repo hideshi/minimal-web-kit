@@ -2,7 +2,7 @@
 
 型: 完了条件の一覧（hideshi/agent-skills `dev-requirements`、`99e361c` の版）。状態: 担当の案（確定していない）。道は [規模の判定](sizing.md) の最新の判定に従う。
 
-確認事項（[questions.md](questions.md) の Q-1〜Q-15）は、どれも回答を得た（2026-12-19）。業務規則は [domain-model.md](domain-model.md) に立て、受入条件の「確かめる業務規則」に結んだ（仮説の規則は Q-16 で確かめる）。公的な規則と外部の仕様の一次情報も、まだ確かめていない（工程 `primary-source`）。そのため、この一覧は確定していない。
+確認事項（[questions.md](questions.md) の Q-1〜Q-16）は、どれも回答を得た（2026-12-19）。業務規則は [domain-model.md](domain-model.md) に立て、受入条件の「確かめる業務規則」に結んだ（担当の裁量で置いた規則は Q-16 で確定した）。公的な規則と外部の仕様の一次情報も、まだ確かめていない（工程 `primary-source`）。そのため、この一覧は確定していない。
 
 基準: 利用者の要望（2026-12-19 の会話。決まったことは [catalog-purchase-plan.md](../catalog-purchase-plan.md) の「決まったこと」）、最初の利用例のサイトのデザインの画像（ギア一覧の価格と「購入する」、お届けとお支払いの表、受け取り方の書き分け）、キットの規約（`AGENTS.md`）。
 
