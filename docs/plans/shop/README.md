@@ -1,0 +1,29 @@
+# 物販の機能（features/shop）の作業の記録
+
+状態: 着手（2026-12-19）。対象の時点は `2f760f1`。実装の後、今の仕様は `docs/domain/shop.md`・`catalog.md` などの正本に移す。
+
+カート、注文管理、Stripe Checkout、汎用の送料の表を、キットの同梱機能として作る。決まったことと採らなかった案は [catalog-purchase-plan.md](../catalog-purchase-plan.md) にある。
+
+## 進め方
+
+- hideshi/agent-skills の `dev-profile-new-feature` の工程で進める。工程に入るたびに、その版の単位の SKILL.md を読む。この記録の成果物の型と書き方は、同じリポジトリの `dev-shared/references/artifact-types.md` に従う。
+- キットのスキル（`minimal-web-kit-design`・`-implementation`・`-audit`・`-privacy`・`-deploy`）と、`AGENTS.md` の承認境界も守る。承認境界2・3・5の承認は、設計の承認（`design-ok`）でまとめて受ける。
+- 成果物の表には、機械で読む区画の印（区画の契約 v2）を置き、`dev-shared/scripts/check_artifacts.py` で抜け漏れを検査する。
+- レビュー（`review-round`）は、別のセッションで Fable 5.2 が行う。依頼文を書いたセッションでは、そのままレビューしない。
+
+## 成果物の置き場所
+
+| 型 | 寿命 | 置き場所 |
+|---|---|---|
+| 規模の判定 | 今回だけ | [sizing.md](sizing.md)（判定し直すたびに節を足す） |
+| 完了条件の一覧、確認事項の記録、問題台帳、一次情報の記録、画面の設計、設計の判断、テストケース表、作業の一覧、追跡表、検証の記録 | 今回作って反映する・今回だけ | このフォルダ |
+| ドメインモデル、業務規則の一覧 | 続けて使う | `docs/domain/shop.md`（新しく作る）、`docs/domain/catalog.md` |
+| 個人情報の台帳 | 続けて使う | `docs/data-inventory.md` |
+| 本番の手順、シークレットの目録 | 続けて使う | `docs/deploy.md` |
+
+## 工程の進み
+
+| 工程 | 状態 | 成果物 |
+|---|---|---|
+| `sizing` 受付と規模の判定 | 担当の案 | [sizing.md](sizing.md) |
+| `req` 要件を書く | まだ | — |
