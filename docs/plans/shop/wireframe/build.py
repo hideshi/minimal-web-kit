@@ -101,10 +101,10 @@ def choices(fid, legend, options, checked=(), *, multiple=False, inline=False, h
     opts = ""
     for i, o in enumerate(options):
         attrs = (" checked" if o in checked else "") + (" disabled" if o in disabled else "") + (' aria-invalid="true"' if o in invalid else "")
-        opts += f'<label class="choice"><input type="{t}" name="{name}" value="{i}"{attrs}> {"<span>" + o + "</span>" if raw_labels else h(o)}</label>'
+        first = f' id="{fid}-0"' if err and i == 0 else ""  # 上のエラーの一覧から移る先（フォーカスを受ける入力欄。再レビューのアクセシビリティ）
+        opts += f'<label class="choice"><input type="{t}" name="{name}" value="{i}"{first}{attrs}> {"<span>" + o + "</span>" if raw_labels else h(o)}</label>'
     cls = "form-group choices" + (" choices-inline" if inline else "")
-    fidattr = f' id="{fid}"' if err else ""  # 上のエラーの一覧から移る先
-    return f'<fieldset class="{cls}"{fidattr}{d}><legend>{h(legend)}{mark}</legend>{hp}{ep}<div class="choices-options">{opts}</div></fieldset>'
+    return f'<fieldset class="{cls}"{d}><legend>{h(legend)}{mark}</legend>{hp}{ep}<div class="choices-options">{opts}</div></fieldset>'
 
 
 def notice(text):
@@ -133,9 +133,10 @@ def a_btn(text, href, kind="secondary"):
     return f'<a href="{href}" class="btn btn-{kind}">{h(text)}</a>'
 
 
-def submit(text, kind="primary", formaction=""):
+def submit(text, kind="primary", formaction="", novalidate=False):
     fa = f' formaction="{formaction}"' if formaction else ""
-    return f'<button type="submit" class="btn btn-{kind}"{fa}>{h(text)}</button>'
+    nv = " formnovalidate" if novalidate else ""
+    return f'<button type="submit" class="btn btn-{kind}"{fa}{nv}>{h(text)}</button>'
 
 
 def post_button(label, *, primary=False, row_name=""):
@@ -165,6 +166,8 @@ def kv(caption, rows, admin=True, tid="", hidden=False):
     cc = ' class="visually-hidden"' if hidden else ' class="admin-caption"' if admin else ""
     idattr = f' id="{tid}"' if tid else ""
     body = "".join(f'<tr><th scope="row">{h(k)}</th><td>{v}</td></tr>' for k, v in rows)
+    if tid:
+        idattr += ' tabindex="-1"'  # ページ内のリンクで移ったときにフォーカスが付いてくる
     return f'<div class="table-container"{idattr}><table><caption{cc}>{h(caption)}</caption><tbody>{body}</tbody></table></div>'
 
 
@@ -395,20 +398,22 @@ def cart_page(lines, method_key, pref, *, consent_err=False, submit_errors=(), t
         cell = thumb() if it.get("image") and gone != "deleted" else ""
         cell += f'<a href="#SCR-1--{"mto" if it["mto"] else "default"}">{h(nm)}</a>' if ok else h(nm)
         if ok:
-            cell += f'<br>{yen(it["price"])}（税込）'
+            cell += f'<br><span class="wf-nowrap">{yen(it["price"])}（税込）</span>'
             if it["mto"]:
                 cell += f'<br><span class="text-meta">受注生産: {h(it["lead"])}</span>'
             if l.get("seen") and l["seen"] != it["price"]:
                 cell += f'<br><strong>価格が変わりました（前: {yen(l["seen"])}）</strong>'
-        row_err = ""
-        if not ok:
-            row_err = f"{nm}は、今はお求めいただけません。数量を0にして外してください。"
+        row_err, top_err = "", ""
+        if not ok:  # 行の中では名前を繰り返さない（指摘 V-2）
+            row_err, top_err = "今はお求めいただけません。数量を0にして外してください。", f"{nm}は、今はお求めいただけません。数量を0にして外してください。"
         elif ship_ng and it["class"] in ng:
-            row_err = f"{it['name']}は、この受け取り方では{pref}へお送りできません。"
+            row_err = f"この受け取り方では{pref}へお送りできません。"
+            top_err = f"{it['name']}は、この受け取り方では{pref}へお送りできません。"
         if row_err:
             cell += f'<p class="field-error" id="row-{i}-error">{h(row_err)}</p>'
-            errs.append((row_err, f"qty-{i}"))
-        qty = field(f"qty-{i}", f'{nm}の数量', str(l["qty"]), options=["0（カートから外す）", "1", "2", "3"], label_hidden=True,
+            errs.append((top_err, f"qty-{i}"))
+        qopts = [str(l["qty"]), "0（カートから外す）"] if not ok else ["0（カートから外す）", "1", "2", "3"]
+        qty = field(f"qty-{i}", f'{nm}の数量', str(l["qty"]), options=qopts, label_hidden=True,
                     extra_desc=f"row-{i}-error" if row_err else "")
         sub = yen(it["price"] * l["qty"]) if ok else "—"
         rows.append([cell, qty, sub])
@@ -428,7 +433,7 @@ def cart_page(lines, method_key, pref, *, consent_err=False, submit_errors=(), t
     merr = "受け取り方を選んでください。" if "method" in submit_errors else ""
     perr = "お届け先の都道府県を選んでください。" if "pref" in submit_errors else ""
     if merr:
-        errs.insert(0, (merr, "cart-method"))
+        errs.insert(0, (merr, "cart-method-0"))
     if perr:
         errs.insert(1 if merr else 0, (perr, "cart-pref"))
     pref_field = field("cart-pref", "お届け先の都道府県", pref or "選んでください", options=["選んでください"] + PREFS,
@@ -458,14 +463,16 @@ def cart_page(lines, method_key, pref, *, consent_err=False, submit_errors=(), t
 <p>宛先: 決済の画面で入力するメールアドレス。送り元: {h(SITE["mail_from"])}（{h(SITE["seller"])}）。形式: テキストのメール。{h(MAIL_USE)}（<a href="#SCR-5--default">プライバシーポリシー</a>）</p>
 {checkbox("cart-consent", f"上のお知らせを電子メールで受け取ることに同意します（{kind}）", err=cerr, required=kind == "必須")}"""
     if "mismatch" in submit_errors:
-        errs.append(("数量・受け取り方・都道府県か価格が変わったため、合計を計算し直しました。新しい合計を確かめて、もう一度「決済へ進む」を押してください。", "cart-total"))
+        errs.append(("数量・受け取り方・都道府県か価格が、表示した時と変わったため、計算し直しました。送料と合計とご注文の条件を確かめて、もう一度「決済へ進む」を押してください。", "cart-total"))
     if "stripe" in submit_errors:
         errs.append(("決済の画面を開けませんでした。カートの中身はそのままで、請求は起きていません。少し時間をおいて、もう一度「決済へ進む」を押してください。", "cart-total"))
     top = error("決済へ進めませんでした。次を確かめてください。", errs) if submit_errors or consent_err else ""
     fee_line = "上の表のとおり" if fee is not None else "お送りできません（上の表）" if ship_ng else "受け取り方を選ぶと、上の表に出ます"
     lead = f"在庫品は「{STOCK_LEAD}」受注生産の商品は、商品ごとの目安（上の表）のとおりです。" if any_mto else STOCK_LEAD
-    proceed = "" if confirming else f'{submit("数量と送料を計算し直す", "secondary", formaction="#")}{submit("決済へ進む")}'
-    conf = notice("お支払いを確認しています。確認できると、このカートは空になります。少し待ってから、この画面を開き直してください。") if confirming else ""
+    recalc = submit("数量と送料を計算し直す", "secondary", formaction="#", novalidate=True)  # 同意の前でも送れる（指摘 R-1）
+    proceed = recalc if confirming else f'{recalc}{submit("決済へ進む")}'
+    conf = notice("前の決済の画面で、お支払いが済んでいます。確認できると、このカートは空になります。少し待ってから、この画面を開き直してください。") if confirming else ""
+    once = f'<p><strong>合計 {h(total_txt)}（税込）</strong></p>' if total_txt != "—" and not confirming else ""
     return f"""<h1>カート</h1>
 {notice(flash)}{conf}{top}
 <form method="post" action="#">
@@ -485,7 +492,8 @@ def cart_page(lines, method_key, pref, *, consent_err=False, submit_errors=(), t
 </ul>
 {consent}
 <input type="hidden" name="shown_total" value="{h(total_txt)}">
-{action_bar(proceed)}
+<input type="hidden" name="shown_method" value="{h(method_key or "")}"><input type="hidden" name="shown_pref" value="{h(pref or "")}">
+{once}{action_bar(proceed)}
 <p class="field-hint">「決済へ進む」を押すと、決済サービス（Stripe）の画面に移ります。</p>
 </form>"""
 
@@ -494,7 +502,7 @@ def scr3():
     add = screen("SCR-3", "カート", "public")
     c = D["cart"]
     L = c["lines"]
-    notes = ["SHOP-INV-10 単価は今の価格。行の価格と違えば前の価格を出す", "SHOP-INV-23 注文の条件をカートに出す", "SHOP-INV-51 JS なし。表・受け取り方・同意・決済へ進むは1つのフォーム", "SHOP-INV-54 在庫品の発送の目安は設定の文", "Q-19 カートの行に代表画像（alt なし）", "SHOP-INV-12 ヘッダーはカートへのリンクだけ（個数を出さない）", "SHOP-INV-38 受付のお知らせを送る注文は同意が必須。方法・送り元・形式を示す"]
+    notes = ["SHOP-INV-10 単価は今の価格。行の価格と違えば前の価格を出す", "SHOP-INV-23 注文の条件をカートに出す", "SHOP-INV-51 JS なし。表・受け取り方・同意・決済へ進むは1つのフォーム", "SHOP-INV-54 在庫品の発送の目安は設定の文", "Q-19 カートの行に代表画像（alt なし）", "SHOP-INV-12 ヘッダーはカートへのリンクだけ（個数を出さない）", "SHOP-INV-38 受付のお知らせを送る注文は同意が必須。方法・送り元・形式を示す", "「計算し直す」は formnovalidate（同意の前でも送れる。指摘 R-1）", "SHOP-INV-56 表示した時の合計・受け取り方・都道府県・数量を hidden で添える"]
     add("default", "送料を計算した", public_shell(cart_page(L, c["method"], c["pref"]), notes, "カート"))
     add("added", "カートに入れた後", public_shell(cart_page(L, None, None, flash="カートに入れました。"), notes + ["SCR-1 の「カートに入れる」の後"], "カート"))
     add("first", "受け取り方を選ぶ前", public_shell(cart_page(L, None, None), notes, "カート"))
@@ -506,14 +514,14 @@ def scr3():
     add("free", "送料無料になった", public_shell(cart_page(fr, "takkyu", "東京都"), notes + ["SHOP-INV-15 無料のライン以上は送料0円"], "カート"))
     add("free-ng", "送料無料の額でも送れない", public_shell(cart_page(fr, "takkyu", "沖縄県", submit_errors=("ship",)), notes + ["Q-20 の Q-R1 送れないが無料のラインより先（AC-60）"], "カート"))
     pc = [dict(L[0]), dict(L[1], seen=700)]
-    add("price", "価格が変わった", public_shell(cart_page(pc, c["method"], c["pref"]), notes + ["SHOP-INV-10 行の価格（入れた時の価格）と今の価格が違う。計算し直すと消える"], "カート"))
+    add("price", "価格が変わった", public_shell(cart_page(pc, c["method"], c["pref"]), notes + ["SHOP-INV-10 行の価格（入れた時の価格）と今の価格が違う。この画面（新しい価格を見せた画面）から送ると揃い、消える"], "カート"))
     add("cannot", "送れない・同意なしで押した", public_shell(cart_page(L, c["method"], "沖縄県", consent_err=True, submit_errors=("ship",)), notes + ["SHOP-INV-11 決済へ進めない。ボタンは隠さない", "SHOP-INV-14 額の無い組み合わせは送れない", "原因を全部、場所へのリンクつきで上に並べる"], "カート"))
     add("nochoice", "受け取り方を選ばずに押した", public_shell(cart_page(L, None, None, submit_errors=("method",)), notes + ["SHOP-INV-11 受け取り方が無いと決済へ進めない"], "カート"))
     lu = [{"item": "pole", "qty": 1, "seen": 12800}, {"item": "jugg", "qty": 1, "seen": 3200, "gone": "private"}, {"item": "shield", "qty": 1, "seen": 7500, "gone": "deleted"}]
     add("unavailable", "買えなくなった商品がある", public_shell(cart_page(lu, c["method"], c["pref"], submit_errors=("row",)), notes + ["SHOP-INV-11 非公開・価格が空・削除の行は小計を「—」にして合計から外す（AC-11、CALC-1）", "削除された項目は名前を引けないので「取り扱いを終えた商品」"], "カート"))
-    add("mismatch", "合計が変わった", public_shell(cart_page(L, c["method"], "北海道", submit_errors=("mismatch",)), notes + ["SHOP-INV-56 都道府県を選び直して計算せずに押した。新しい額で戻す（AC-62）"], "カート"))
-    add("confirming", "お支払いの確認中", public_shell(cart_page(L, c["method"], c["pref"], confirming=True), notes + ["SHOP-INV-55 前の決済の画面で支払いが済み、通知を待っている（AC-61）"], "カート"))
-    add("stripe-fail", "決済の画面を作れなかった", public_shell(cart_page(L, c["method"], c["pref"], submit_errors=("stripe",)), notes + ["SHOP-INV-22 AC-29"], "カート"))
+    add("mismatch", "合計が変わった", public_shell(cart_page(L, c["method"], "北海道", submit_errors=("mismatch",)), notes + ["SHOP-INV-56 都道府県を選び直して計算せずに押した。合計が同じでも選び直しなら戻す（AC-62）"], "カート"))
+    add("confirming", "お支払いの確認中", public_shell(cart_page(L, c["method"], c["pref"], confirming=True), notes + ["SHOP-INV-55 押した応答で、前の決済の画面が支払い済みと分かった。覚えておかない（AC-61）", "「計算し直す」は残す"], "カート"))
+    add("stripe-fail", "決済の画面を作れなかった", public_shell(cart_page(L, c["method"], c["pref"], submit_errors=("stripe",)), notes + ["SHOP-INV-22 AC-29", "SHOP-INV-55 前の決済の画面を Stripe に確かめられないときも同じ文。ボタンは残す"], "カート"))
     add("empty", "空", public_shell('<h1>カート</h1><p>カートに商品はありません。</p><p><a href="#SCR-2--default">カタログの一覧へ</a></p>', ["受け取り方と決済の節は出さない"], "カート"))
 
 
@@ -537,6 +545,9 @@ def scr4():
             if SITE["ship_notice"] and o["consent"]:
                 flow += "発送したら、運送会社と送り状番号をメールでお知らせします。"
             flow += "</p>"
+            leads = [f'{ITEMS[l["item"]]["name"]}は{ITEMS[l["item"]]["lead"]}' for l in o["lines"] if ITEMS[l["item"]]["mto"]]
+            if leads:  # 注文の行に写した目安（指摘 R-14）
+                flow += '<ul class="richtext-list">' + "".join(f"<li>発送までの目安: {h(x)}</li>" for x in leads) + "</ul>"
         else:
             flow = f'<p>受け取り方: {h(m["name"])}</p><p>{h(m["desc"])}</p><p>受け渡しの日時は、運営者からご連絡します。</p>'
         mail = "<p>ご注文受付のお知らせを、決済の画面で入力したメールアドレスへお送りします。</p>" if (mto or SITE["scope"] == "全注文") and o["consent"] else ""
@@ -553,7 +564,7 @@ def scr4():
 <p>お支払いの手続きは終わっています。確認には少し時間がかかることがあります。少し待ってから、この画面を開き直してください。</p>{contact}{back}""", notes + ["注文が決済待ち（通知の前）"]))
     add("unknown", "番号を出せない", public_shell(f"""<h1>ご注文の完了の案内</h1>
 <p>この画面では、ご注文の内容を表示できません。決済を終えた時と同じブラウザで開いてください。</p>
-<p>ご注文番号は、ご注文受付のお知らせのメール（同意いただいた方）にも書いてあります。</p>{contact}{back}""", notes + ["URL を直接開いた・書き換えた・別のブラウザ（AC-34、AC-63）"]))
+<p>ご注文番号は、ご注文受付のお知らせのメール（同意いただいた方）にも書いてあります。</p>{contact}{back}""", notes + ["URL を直接開いた・書き換えた・別のブラウザ・支払いから1日たった（AC-34、AC-63、SHOP-INV-27）"]))
 
 
 def scr5():
@@ -632,7 +643,7 @@ def marks(o):
     m = []
     if o["check"]:
         m.append("要確認")
-    if o["accept_mail"] == "失敗" or o["ship_mail"] == "失敗":
+    if o["accept_mail"] == "失敗" or o["ship_mail"] == "失敗":  # 「手で知らせた」は印にしない（SHOP-INV-62）
         m.append("送信に失敗")
     return m
 
@@ -657,7 +668,7 @@ def scr7():
     filt = f"""<form method="get" action="#" class="card">{choices("order-status", "状態", st_opts, {"支払い済み", "製作中"}, multiple=True, inline=True)}
 {choices("order-mark", "印", ["要確認か、メールの送信に失敗した注文は、状態を問わず出す"], {"要確認か、メールの送信に失敗した注文は、状態を問わず出す"}, multiple=True)}
 {submit("絞り込む", "secondary")}</form>"""
-    notes = ["SHOP-INV-31 開ける役割（既定はシステム管理者だけ）", "SHOP-INV-28・44 印は色でなく文字で", "決済待ちは出さない", "届け先は一覧に出さない（読みに行かない）", "Q-20 の Q-R4 商品の列に受注生産を含むか"]
+    notes = ["SHOP-INV-31 開ける役割（既定はシステム管理者だけ）", "SHOP-INV-28・44 印は色でなく文字で", "決済待ちは出さない", "届け先は一覧に出さない（読みに行かない）", "Q-20 の Q-R4 商品の列に受注生産を含むか（印だけ。目安は自由な文なので詳細に出す。指摘 R-8）", "SHOP-INV-62 自分で知らせたと記録した注文は印に当たらない"]
     t = table("注文の一覧（支払いの新しい順）", ["注文番号", "支払いの日時", "商品", "状態", "受け取り方", "合計"], rows)
     add("default", "一覧", admin_shell(list_header("注文の管理") + filt + t, notes, "注文の管理", page=True))
     add("empty", "空", admin_shell(list_header("注文の管理") + filt + "<p>条件に合う注文はありません。</p>", notes, "注文の管理", page=True))
@@ -683,9 +694,9 @@ def mail_cell(kind, o):
         v, at = o["ship_mail"], o["ship_at"]
     if v == "失敗":
         return "<strong>失敗</strong>"
-    if v == "送信中":
-        return "送信中"
-    return f"送信済み（{dt(at)}）" if at else h(v or "—")
+    if v == "取り消し":
+        return "取り消し（発送済みから戻したため）"
+    return h(v or "—")  # 送信の日時は持たないので出さない（指摘 R-12）
 
 
 def template_text(o):
@@ -709,22 +720,25 @@ def template_text(o):
 電話番号: {SITE["seller_tel"]}"""
 
 
-def detail_page(o, *, to_fail=False, flash="", sending=False):
+def detail_page(o, *, to_fail=False, flash="", sending=False, manual=False):
     g, f, t = totals(o)
     m = METHODS[o["method"]]
     if sending:
         o = dict(o, ship_mail="送信中", ship_at=None)
+    if manual:
+        o = dict(o, accept_mail="手で知らせた")
     alerts = ""
     if o["check"]:
         zi1, zi2 = zone_index(o["pref"]), zone_index(o["addr_pref"])
-        if zi1 == zi2:
+        if to_fail:
+            effect = "お届け先の都道府県を読めないため、地域を比べられません。"
+        elif zi1 == zi2:
             effect = f"どちらも「{ZONES[zi1]['name']}」なので、送料は変わりません。"
-        else:
-            f2, _ = shipping(o["method"], o["addr_pref"], o["lines"])
-            effect = f"地域が「{ZONES[zi1]['name']}」から「{ZONES[zi2]['name']}」に変わり、送料は {yen(f)} から {yen(f2)} になります。"
+        else:  # 額は出さない（Q-23 の P-3）
+            effect = f"地域が「{ZONES[zi1]['name']}」から「{ZONES[zi2]['name']}」に変わります。送料が変わることがあります。"
         alerts += f'<div class="alert alert-warning"><p><strong>要確認</strong>: 選んだ都道府県（{h(o["pref"])}）と、お届け先の都道府県（{h(o["addr_pref"])}）が違います。{h(effect)}</p><p>お届け先を確かめたら、要確認を外してください。</p>{post_button("要確認を外す")}</div>'
     if o["accept_mail"] == "失敗":
-        alerts += '<div class="alert alert-warning"><p><strong>ご注文受付のお知らせ（承諾等の通知）を送れませんでした。</strong>お客さまへ、ご自分のメールで送ってください。</p><p><a href="#@template-heading">お知らせの文のひな形へ</a></p></div>'
+        alerts += f'<div class="alert alert-warning"><p><strong>ご注文受付のお知らせ（承諾等の通知）を送れませんでした。</strong>お客さまへ、ご自分のメールで送ってください。送ったら「自分で知らせたことを記録する」を押してください。</p><p><a href="#@template-text">お知らせの文のひな形へ</a></p>{post_button("自分で知らせたことを記録する")}</div>'
     edit_label = "状態と送り状番号を編集する" if m["address"] else "状態を編集する"
     top_ops = action_bar(a_btn(edit_label, "#SCR-9--" + EDIT_STATE[o["no"]], "primary"))
     state = kv("状態", [
@@ -777,8 +791,11 @@ def scr8():
     add("default", "発送済み（送り直しできる）", admin_shell(detail_page(order_by("RB9MUE3S"), flash="保存しました。出荷の知らせの送信を受け付けました。"), notes + ["SHOP-INV-40 送り直しは確認の画面を経る", "送信は後（EV-2）なので「受け付けました」"], "注文の管理"))
     add("sending", "出荷の知らせを送信中", admin_shell(detail_page(order_by("RB9MUE3S"), sending=True), notes + ["SHOP-INV-57 送信が待ちの間は送り直しを出さない"], "注文の管理"))
     add("paid", "支払い済み", admin_shell(detail_page(order_by("Q2ZX7HNC")), notes, "注文の管理"))
-    add("check", "要確認", admin_shell(detail_page(order_by("H4W8XRTA")), notes + ["SHOP-INV-28 都道府県の食い違い。送料が変わるかを出す", "受注生産を含まないので承諾等の通知は対象外"], "注文の管理"))
-    add("fail", "届け先を読めない・送信の失敗", admin_shell(detail_page(order_by("7K3Q9P2M"), to_fail=True), notes + ["SHOP-INV-35 Stripe に届かなくてもほかの節は出す（role なしの注意書き）", "SHOP-INV-44 5回まで送り直して失敗", "SHOP-INV-60 ひな形（Q-20 の Q-R8）"], "注文の管理"))
+    add("check", "要確認", admin_shell(detail_page(order_by("H4W8XRTA")), notes + ["SHOP-INV-28 都道府県の食い違い。地域が同じかだけ出し、額は出さない（Q-23 の P-3）", "受注生産を含まないので承諾等の通知は対象外"], "注文の管理"))
+    add("check-zone", "要確認（地域が違う）", admin_shell(detail_page(dict(order_by("H4W8XRTA"), addr_pref="福岡県", to=dict(order_by("H4W8XRTA")["to"], addr=order_by("H4W8XRTA")["to"]["addr"].replace("兵庫県", "福岡県"), tel="092-000-0000"))), notes + ["SHOP-INV-28 地域が違えば、送料が変わることがあるとだけ出す（額は出さない。Q-23 の P-3、AC-73）"], "注文の管理"))
+    add("fail", "届け先を読めない・送信の失敗", admin_shell(detail_page(order_by("7K3Q9P2M"), to_fail=True), notes + ["SHOP-INV-35 Stripe に届かなくてもほかの節は出す（role なしの注意書き）", "SHOP-INV-44 5回まで送り直して失敗", "SHOP-INV-60 ひな形（Q-20 の Q-R8）", "SHOP-INV-62 送ったら「自分で知らせたことを記録する」"], "注文の管理"))
+    add("manual", "自分で知らせたと記録した", admin_shell(detail_page(order_by("7K3Q9P2M"), to_fail=True, manual=True, flash="自分で知らせたことを記録しました。"), notes + ["SHOP-INV-62 記録すると失敗の印と注意書きとひな形が消え、メールの表に「手で知らせた」（AC-70）"], "注文の管理"))
+    add("cancelled", "出荷の知らせを取り消した", admin_shell(detail_page(dict(order_by("RB9MUE3S"), status="製作中", ship_mail="取り消し"), flash="保存しました。まだ送っていなかった出荷の知らせは取り消しました。"), notes + ["SHOP-INV-64 発送済みから戻したとき、待ちの出荷の知らせは送らない（AC-72）"], "注文の管理"))
     add("hand", "手渡しの注文", admin_shell(detail_page(order_by("2DNF6Y5C")), notes + ["手渡しは出荷の知らせを送らない（運営者が手で書く）", "見出しは「ご連絡先」、住所の行は出さない"], "注文の管理"))
 
 
@@ -802,6 +819,8 @@ def edit_page(o, *, target=None, carrier=None, tracking=None, err=False):
         paras += "<p>発送済みにして保存すると、お客さまに出荷の知らせ（運送会社と送り状番号）をメールで送ります。</p>"
     if o["status"] == "発送済み":
         paras += "<p>送り状番号を直しても、出荷の知らせは自動では送り直しません。直した後、注文の詳細から送り直してください。</p>"
+        if m["address"] and o["consent"] and SITE["ship_notice"]:
+            paras += "<p>発送済みから戻すと、まだ送っていない出荷の知らせは取り消します（送りません）。</p>"
     fields = ""
     if m["address"]:
         ce = "運送会社を入れてください。" if err and not carrier else ""
@@ -827,7 +846,7 @@ def scr9():
     add("default", "製作中の注文", admin_shell(edit_page(order_by("7K3Q9P2M")), notes, "注文の管理"))
     add("error", "発送済みで送り状番号が空", admin_shell(edit_page(order_by("7K3Q9P2M"), target="発送済み", carrier="ほくと便", tracking="", err=True), notes + ["空の欄にだけエラー（指摘 F-21）"], "注文の管理"))
     add("paid", "支払い済みの注文", admin_shell(edit_page(order_by("Q2ZX7HNC")), notes, "注文の管理"))
-    add("shipped", "発送済みの注文（訂正）", admin_shell(edit_page(order_by("RB9MUE3S")), notes + ["TR-8 終わった状態から戻すのは誤りの訂正"], "注文の管理"))
+    add("shipped", "発送済みの注文（訂正）", admin_shell(edit_page(order_by("RB9MUE3S")), notes + ["TR-8 終わった状態から戻すのは誤りの訂正", "SHOP-INV-64 戻すと待ちの出荷の知らせは取り消す"], "注文の管理"))
     add("hand", "手渡しの注文", admin_shell(edit_page(order_by("2DNF6Y5C")), notes, "注文の管理"))
 
 
@@ -873,7 +892,7 @@ def settings_sections(rates, *, zones=True):
             ops += f' <a href="#SCR-19--default">送料の表<span class="visually-hidden">（{h(m["name"])}）</span></a>'
         rows.append([h(m["name"]), "要る" if m["address"] else "要らない", h(COUNT_LABEL[m["count"]]) if m["count"] else "—",
                      yen(m["flat"]) if m["flat"] is not None else "—", f'{yen(m["free"])}以上' if m["free"] else "—", ops])
-    t = table("受け取り方の一覧", ["名前", "住所の入力", "数え方", "定額の送料", "送料無料", "操作"], rows)
+    t = table("受け取り方の一覧", ["名前", "住所の入力", "数え方", "定額の送料", "送料無料になる商品の合計", "操作"], rows)
     zhref = "#SCR-16--has" if zones else "#SCR-16--none"
     return f"""<h2>受け取り方（{len(D["methods"])}件）</h2>
 {action_bar(a_btn("受け取り方を作成する", "#SCR-12--new", "primary"))}
@@ -886,12 +905,9 @@ def settings_sections(rates, *, zones=True):
 
 def scr11():
     add = screen("SCR-11", "送料の設定（受け取り方の一覧）", "admin")
-    notes = ["SHOP-INV-19 システム管理者とサイト管理者だけ（ナビの「送料の管理」）", "SHOP-INV-13・14 不足は注意書き（error ではない）。順と、直す画面へのリンク", "定額の送料の列は Q-18 の W-3", "件数は「○件」（キットの5節）"]
+    notes = ["SHOP-INV-19 システム管理者とサイト管理者だけ（ナビの「送料の管理」）", "SHOP-INV-13・14 不足は注意書き（error ではない）。順と、直す画面へのリンク", "定額の送料の列は Q-18 の W-3", "件数は「○件」（キットの5節）", "注意書きは足りない行だけ（番号は設定の順のまま。はじめて開いたときは4行とも）"]
     miss = missing_rates(D["rates"])
-    lack = caution("設定に足りないところがあります。次の順に設定します。", [
-        "1. 地域: 足りています",
-        "2. 送料区分: 足りています",
-        "3. 受け取り方: 足りています",
+    lack = caution("設定に足りないところがあります。", [  # 足りない行だけ出す（指摘 V-6）
         "4. 送料の表: 額の無い組み合わせがあります（その組み合わせへは送れません）: " + "、".join(f'<a href="#SCR-19--default">{h(t)}</a>' for _, t in miss),
     ], raw=True)
     add("default", "額の無い組み合わせがある", admin_shell(list_header("送料の管理") + lack + settings_sections(D["rates"]), notes, "送料の管理", page=True))
@@ -899,12 +915,12 @@ def scr11():
     add("ok", "不足なし", admin_shell(list_header("送料の管理") + settings_sections(rates_filled()), notes + ["data.json の fill_for_ok で長物 × 沖縄を入れた後の値"], "送料の管理", page=True))
     first = caution("はじめに、次の順に設定します。", [
         '1. 地域: どの地域にも入っていない都道府県があります（47都道府県すべて） → <a href="#SCR-16--none">地域の管理</a>',
-        '2. 送料区分: 既定の区分「小物」があります。長い商品などは区分を足します → <a href="#SCR-13--default">送料区分の管理</a>',
+        '2. 送料区分: 既定の区分「小物」があります。長い商品などは区分を足します → <a href="#SCR-13--first">送料区分の管理</a>',
         '3. 受け取り方: まだありません → <a href="#SCR-12--new">受け取り方を作成する</a>',
         "4. 送料の表: 受け取り方を作ると入れられます",
     ], raw=True)
     body = list_header("送料の管理") + first + f"""<h2>受け取り方（0件）</h2>{action_bar(a_btn("受け取り方を作成する", "#SCR-12--new", "primary"))}<p>受け取り方はまだありません。</p>
-<h2>送料区分（1件）</h2><p><a href="#SCR-13--default">送料区分の管理</a></p><h2>地域（0件）</h2><p><a href="#SCR-16--none">地域の管理</a></p>"""
+<h2>送料区分（1件）</h2><p><a href="#SCR-13--first">送料区分の管理</a></p><h2>地域（0件）</h2><p><a href="#SCR-16--none">地域の管理</a></p>"""
     add("first", "はじめて開いた", admin_shell(body, notes, "送料の管理", page=True))
 
 
@@ -954,14 +970,21 @@ CLASS_EDIT = {"small": "default-class", "middle": "middle", "long": "default"}
 
 def scr13():
     add = screen("SCR-13", "送料区分の一覧と追加", "admin")
+    for state, label, classes in (("default", "一覧と追加", D["classes"]), ("first", "はじめ（既定の区分だけ）", [c for c in D["classes"] if c["default"]])):
+        scr13_state(add, state, label, classes)
+
+
+def scr13_state(add, state, label, classes):
     rows = [[h(c["name"]) + ("（既定）" if c["default"] else ""), str(c["capacity"]) if c["capacity"] else "—", f'{len(class_items(c["key"]))}件',
-             f'<a href="#SCR-14--{CLASS_EDIT[c["key"]]}">編集<span class="visually-hidden">（{h(c["name"])}）</span></a>'] for c in D["classes"]]
+             f'<a href="#SCR-14--{CLASS_EDIT[c["key"]]}">編集<span class="visually-hidden">（{h(c["name"])}）</span></a>'] for c in classes]
     body = f"""{list_header("送料区分の管理")}
 {table("送料区分の一覧", ["名前", "1箱に入る数", "使っている項目", "操作"], rows)}
 <h2>送料区分の追加</h2>
 <form method="post" action="#" class="card">{field("class-name", "名前", required=True, hint="1〜50文字、改行なし。同じ名前は使えません。")}{field("class-capacity", "1箱に入る数", optional=True, hint="空なら、数量によらず1箱と数えます。")}{submit("追加する")}</form>
 <p><a href="#SCR-11--default">送料の設定の一覧へ戻る</a></p>"""
-    add("default", "一覧と追加", admin_shell(body, ["SHOP-INV-17 既定の区分は消せない", "使っている項目の列は Q-18 の W-2（カタログの分類の一覧と同じ形）"], "送料の管理"))
+    back = "#SCR-11--first" if state == "first" else "#SCR-11--default"
+    body = body.replace('<a href="#SCR-11--default">送料の設定の一覧へ戻る</a>', f'<a href="{back}">送料の設定の一覧へ戻る</a>')
+    add(state, label, admin_shell(body, ["SHOP-INV-17 既定の区分は消せない", "使っている項目の列は Q-18 の W-2（カタログの分類の一覧と同じ形）"], "送料の管理"))
 
 
 def scr14():
@@ -1019,39 +1042,48 @@ def scr17():
     groups = [("北海道・東北地方", PREFS[0:7]), ("関東地方", PREFS[7:14]), ("中部地方", PREFS[14:23]), ("近畿地方", PREFS[23:30]), ("中国・四国地方", PREFS[30:39]), ("九州・沖縄地方", PREFS[39:47])]
     owner = {p: z["name"] for z in ZONES for p in z["prefs"]}
 
-    def body(name, checked, err_pref=None, edit=True):
+    def body(name, checked, err_pref=None, edit=True, full=False):
+        title = "地域の編集" if edit else "地域の作成"
+        back = '<p><a href="#SCR-16--has">地域の一覧へ戻る</a></p>'
+        if full:  # 作成で選べる県が無い（指摘 R-10）
+            return f"""<h1>{title}</h1>
+<p>どの都道府県も、ほかの地域に入っています。新しい地域を作るには、先にほかの地域から県を外してください。</p>
+{back}"""
         err = f"{err_pref}は「{owner[err_pref]}」に入っています。先に「{owner[err_pref]}」から外してください。" if err_pref else ""
         sets = ""
-        for g, ps in groups:
-            labels, on, off, bad = [], set(), set(), set()
-            for p in ps:
-                other = owner.get(p) and owner[p] != name
-                lab = h(p) + (f'<span class="text-meta">（{h(owner[p])}）</span>' if other else "")
-                labels.append(lab)
-                if p in checked:
-                    on.add(lab)
-                if other and p != err_pref:
-                    off.add(lab)
-                if p == err_pref:
-                    bad.add(lab)
-            sets += choices("zone-prefs", g, labels, on, multiple=True, inline=True, raw_labels=True, disabled=off, invalid=bad)
-        ep = f'<p class="field-error" id="zone-prefs-error">{h(err)}</p>' if err else ""
+        for gi, (g, ps) in enumerate(groups):
+            mine = [p for p in ps if not (owner.get(p) and owner[p] != name) or p == err_pref]
+            others = [p for p in ps if owner.get(p) and owner[p] != name and p != err_pref]
+            fid = f"zone-prefs-{gi}"
+            hint = ("ほかの地域の県: " + "、".join(f"{p}（{owner[p]}）" for p in others)) if others else ""
+            if mine:
+                e = err if err_pref in mine else ""
+                sets += choices(fid, g, mine, set(checked) & set(mine), multiple=True, inline=True, hint=hint, err=e, invalid={err_pref} if e else ())
+            else:  # 選べる県が無い地方は、チェックボックスを置かず文だけ
+                sets += f'<div class="form-group"><p><strong>{h(g)}</strong></p><p class="field-hint">{h(hint)}</p></div>'
         tail = action_bar(a_btn("削除する", "#SCR-21--default", "danger")) if edit else ""
-        return f"""<h1>{"地域の編集" if edit else "地域の作成"}</h1>
+        return f"""<h1>{title}</h1>
 <form method="post" action="#" class="card">
 {field("zone-name", "名前", name, required=True, hint="1〜50文字、改行なし。カートには出ません。")}
-<fieldset class="form-group"{' aria-describedby="zone-prefs-hint zone-prefs-error"' if err else ' aria-describedby="zone-prefs-hint"'}><legend>都道府県</legend><p class="field-hint" id="zone-prefs-hint">（ ）の中は、その県が今入っている地域です。ほかの地域の県は選べません。移すときは、先にその地域から外してください。</p>{ep}
-{sets}</fieldset>
+<h2>都道府県</h2>
+<p class="field-hint">どの地域にも入っていない県と、この地域の県を選べます。ほかの地域の県を移すときは、先にその地域から外してください。</p>
+{sets}
 {submit("変更を保存する" if edit else "地域を作成する")}
 </form>{tail}
-<p><a href="#SCR-16--has">地域の一覧へ戻る</a></p>"""
+{back}"""
 
-    notes = ["SHOP-INV-13 47都道府県はちょうど1つの地域に入る。ほかの地域の県は選べない形（disabled）にし、地域の名前を添える", "まとまりの見出しは JIS の地方（地域の名前と重ならないよう「地方」を付ける）"]
+    notes = ["SHOP-INV-13 47都道府県はちょうど1つの地域に入る。ほかの地域の県はチェックボックスにせず、地方ごとに文で地域の名前を添えて並べる（指摘 U-38）", "地方ごとに1つの fieldset（入れ子にしない。指摘 U-39）。見出しは JIS の地方に「地方」を付ける"]
     for z in ZONES:
         add(ZONE_KEY[z["name"]], f"編集（{z['name']}）", admin_shell(body(z["name"], z["prefs"]), notes, "送料の管理"))
     z = ZONES[1]
     add("error", "ほかの地域の県が送られた", admin_shell(body(z["name"], z["prefs"] + ["茨城県"], "茨城県"), notes + ["選べない形でも要求が来たときのサーバーの拒否。誤りのもとのチェックに aria-invalid"], "送料の管理"))
-    add("new", "作成", admin_shell(body("", [], edit=False), notes, "送料の管理"))
+    add("new", "作成（選べる県が無い）", admin_shell(body("", [], edit=False, full=True), notes + ["今のダミーデータでは、どの県も地域に入っている（指摘 R-10）"], "送料の管理"))
+    free = set(ZONES[-1]["prefs"])
+    owner_save = dict(owner)
+    for p in free:
+        owner.pop(p)
+    add("new-free", "作成（どの地域にも入っていない県がある）", admin_shell(body("", [], edit=False), notes + [f"地域「{ZONES[-1]['name']}」を消した後を仮定し、その県だけを選べる"], "送料の管理"))
+    owner.clear(); owner.update(owner_save)
 
 
 def scr18():
