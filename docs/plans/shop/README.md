@@ -26,7 +26,7 @@
 | 工程 | 状態 | 成果物 |
 |---|---|---|
 | `sizing` 受付と規模の判定 | 担当の案 | [sizing.md](sizing.md) |
-| `req` 要件を書く | 担当の案（確認事項 Q-1〜Q-16 は回答済み。業務規則と一次情報の待ち） | [requirements.md](requirements.md)、[questions.md](questions.md) |
-| `primary-source` 一次情報を調べる | 担当の案（37項目。確認事項 Q-12〜Q-14 を返した） | [primary-sources.md](primary-sources.md) |
+| `req` 要件を書く | 済み（確認事項 Q-1〜Q-16 は回答済み。要件を終えるときの検査に通る） | [requirements.md](requirements.md)、[questions.md](questions.md) |
+| `primary-source` 一次情報を調べる | 済み（37項目。確認事項 Q-12〜Q-14 は回答済み） | [primary-sources.md](primary-sources.md) |
 | `domain-model` 業務のモデルを作る | 済み（業務規則52件、すべて確定。Q-16） | [domain-model.md](domain-model.md)（実装の時に `docs/domain/shop.md` へ移す） |
 | `screen` 画面を設計する | 担当の案（21画面。Q-17 は未回答） | [screens.md](screens.md) |
