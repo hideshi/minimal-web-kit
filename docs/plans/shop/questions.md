@@ -322,3 +322,13 @@
 - 状態: 確定
 - 対象: [domain-model.md](domain-model.md) の SHOP-INV-66。[requirements.md](requirements.md) の AC-75、AC-77、AC-78。[screens.md](screens.md) の SCR-9
 - 回答の戻し先: モデル（SHOP-INV-66）、要件（AC-75、AC-77、AC-78、やらないこと、個人の情報）、画面
+
+## Q-30
+
+- 質問文: Stripe Link の有効・無効の手順と利点・欠点を、`docs/deploy.md` の物販の節（正本）、`docs/data-inventory.md` の物販の節、`skills/minimal-web-kit-privacy/SKILL.md` の数行（手順書の節を指す）の3か所に書く案で進め、今は受入条件 AC-80 だけを完了条件の一覧に足してよいですか。新しいスキルは作らず、文書の本文は実装の時に書きます。
+- 回答: 「いいよ、その3か所で進めてAC-80を足して」（2026-12-20）
+- 備考: Q-28 の回答の「有効無効にする手順とメリデメはドキュメントないしはスキルに書いておきたい、可能か？どこに書いておくとよいか提案がほしい。」への案
+- 論点の名: Stripe Link の手順と利点・欠点の書き場所
+- 状態: 確定
+- 対象: [requirements.md](requirements.md) の AC-80
+- 回答の戻し先: 要件（AC-80）

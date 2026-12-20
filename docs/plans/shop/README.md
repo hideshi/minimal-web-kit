@@ -26,7 +26,7 @@
 | 工程 | 状態 | 成果物 |
 |---|---|---|
 | `sizing` 受付と規模の判定 | 担当の案 | [sizing.md](sizing.md) |
-| `req` 要件を書く | 済み（確認事項 Q-1〜Q-29 は回答済み（Q-21 は欠番）。画面のレビューの後に AC-60〜AC-69、再レビューの後に AC-70〜AC-73、発送のまとめ方の後に AC-74〜AC-76、Stripe Link と同じ送り状番号の確かめ方の後に AC-77〜AC-79 を足した。要件を終えるときの検査に通る） | [requirements.md](requirements.md)、[questions.md](questions.md) |
+| `req` 要件を書く | 済み（確認事項 Q-1〜Q-30 は回答済み（Q-21 は欠番）。画面のレビューの後に AC-60〜AC-69、再レビューの後に AC-70〜AC-73、発送のまとめ方の後に AC-74〜AC-76、Stripe Link と同じ送り状番号の確かめ方の後に AC-77〜AC-79、書き場所の回答の後に AC-80 を足した。要件を終えるときの検査に通る） | [requirements.md](requirements.md)、[questions.md](questions.md) |
 | `primary-source` 一次情報を調べる | 済み（38項目。PS-38 は画面のレビューの後に足した。確認事項 Q-12〜Q-14 は回答済み） | [primary-sources.md](primary-sources.md) |
 | `domain-model` 業務のモデルを作る | 済み（業務規則67件、すべて確定。Q-16〜Q-29。Q-25 で担当に任された SHOP-INV-10 の直しは screen-ok で示す） | [domain-model.md](domain-model.md)（実装の時に `docs/domain/shop.md` へ移す） |
 | `screen` 画面を設計する | 担当の案（21画面。別のセッションのレビュー（[review-brief-1.md](review-brief-1.md)）の指摘をすべて反映。再レビュー（[review-brief-2.md](review-brief-2.md)）の指摘も反映。了承（`screen-ok`）の前） | [screens.md](screens.md) |
