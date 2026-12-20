@@ -432,3 +432,116 @@
 ### 未実施の検証
 
 - 独立したレビュー（同じ形の読み違えを含む）。
+
+## TASK-6 カートの操作（入れる・数量・外す・分離・出どころ）
+
+### テストする境界
+
+- 公開の経路（`POST /cart/items`・`GET /cart`・`POST /cart`）に、ブラウザ1つを表す試験の部品（Cookie を覚える）から要求を送り、応答と DB の行（`shop_cart_lines`・`sessions`）と記録の出来事を確かめる（`test/shop_cart_test.go`）。出どころは `Sec-Fetch-Site` と `Origin` の見出しの組で試す。
+- 画面の形は、`test/browser/` の写しと表の横の動きの実測で確かめる（幅1100〜360px）。
+
+### 実行した検証
+
+<!-- dev-artifact: 検証 v2 -->
+| 対象 | 範囲 | 日時 | 流した版 | コマンドまたは手順 | 結果 |
+|---|---|---|---|---|---|
+| TC-5 | TASK-6 の部分: 詳細から入れると行が1つでき、カートの画面に「カートに入れました。」と項目が出る | 2026-12-20 12:22 | `51d8f76` | `go test ./test/ -run TestShopCart_AddPurchasableItem -count=1 -v` | 通った（実装の前は経路が無く落ちた） |
+| TC-6 | TASK-6 の部分: 価格が空・非公開・無い項目を直接の要求で入れても行ができず、非公開の題名を出さない | 2026-12-20 12:22 | `51d8f76` | `go test ./test/ -run TestShopCart_UnavailableItemCannotBeAdded -count=1 -v` | 通った（実装の前は落ちた） |
+| TC-9 | TASK-6 の部分: 受注生産の行に「受注生産: …」 | 2026-12-20 12:22 | `51d8f76` | `go test ./test/ -run TestShopCart_LeadTimeOnCartLine -count=1 -v` | 通った（実装の前は落ちた。在庫品の目安 S-6 は TASK-7） |
+| TC-12 | 数量1・2・3と単価・小計 | 2026-12-20 12:22 | `51d8f76` | `go test ./test/ -run TestShopCart_QuantityOneToThree -count=1 -v` | 通った（実装の前は落ちた） |
+| TC-13 | 3つ入った後の4つ目（詳細とカートの画面）、詳細からの0と4 | 2026-12-20 12:22 | `51d8f76` | `go test ./test/ -run TestShopCart_LimitIsRejectedWithCount -count=1 -v` | 通った（実装の前は落ちた） |
+| TC-14 | 2つ入った後の2つ（拒む）と1つ（受ける） | 2026-12-20 12:22 | `51d8f76` | `go test ./test/ -run TestShopCart_LimitCountsWhatIsInCart -count=1 -v` | 通った（実装の前は落ちた） |
+| TC-15 | お問い合わせの無いサイトの上限の文 | 2026-12-20 12:22 | `51d8f76` | `go test ./test/ -run TestShopCart_LimitWithoutContact -count=1 -v` | 通った（実装の前は落ちた） |
+| TC-17 | 一覧・詳細・カートの表示で Cookie もセッションの行も作らず、入れると1つ（HttpOnly・SameSite=Lax）、2回目は出し直さない | 2026-12-20 12:22 | `51d8f76` | `go test ./test/ -run TestShopCart_CookieOnlyWhenAdding -count=1 -v` | 通った（実装の前は落ちた） |
+| TC-18 | TASK-6 の部分: カタログとカートの表示で Cookie を出さない（決済の後の画面は TASK-10） | 2026-12-20 12:22 | `51d8f76` | 上と同じ | 通った |
+| TC-19 | 別のブラウザのカートが見えず、同じ項目の数量を送っても変わらない | 2026-12-20 12:22 | `51d8f76` | `go test ./test/ -run TestShopCart_OwnersAreSeparated -count=1 -v` | 通った（実装の前は落ちた） |
+| TC-20 | 同じブラウザで開き直すと自分のカート | 2026-12-20 12:22 | `51d8f76` | `go test ./test/ -run TestShopCart_OwnerReadsOwnCart -count=1 -v` | 通った（実装の前は落ちた） |
+| TC-23 | TASK-6 の部分: 非公開・価格が空・削除の行の注意、小計「—」、合計に入れない、外せる（決済へ進めないことは TASK-8） | 2026-12-20 12:22 | `51d8f76` | `go test ./test/ -run TestShopCart_UnavailableLineIsMarked -count=1 -v` | 通った（実装の前は落ちた） |
+| TC-25 | 価格の変わった行の前の価格と、新しい価格を見せた画面から送った後 | 2026-12-20 12:22 | `51d8f76` | `go test ./test/ -run TestShopCart_PriceChangeIsShownUntilSeen -count=1 -v` | 通った（実装の前は落ちた） |
+| TC-26 | TASK-6 の部分: 前の価格の画面からの送信では行の価格を揃えない。見せた後にもう一度変わったときも揃えない（決済に今の価格を使うことは TASK-8） | 2026-12-20 12:22 | `51d8f76` | `go test ./test/ -run TestShopCart_PriceKeptWhenSentFromOldPage -count=1 -v` | 通った（手順3aの M8 が残ったので、もう一度変わる場合を足した） |
+| TC-27 | 物販のあるサーバーだけヘッダーにカートへのリンクが1つ | 2026-12-20 12:22 | `51d8f76` | `go test ./test/ -run TestShopCart_HeaderHasCartLinkOnly -count=1 -v` | 通った（実装の前は落ちた） |
+| TC-28 | カートの中身の違う2つのブラウザと Cookie の無いブラウザで、カタログの一覧の応答が同じで、ヘッダーに個数が無い | 2026-12-20 12:22 | `51d8f76` | `go test ./test/ -run TestShopCart_PublicPagesDoNotVaryByOwner -count=1 -v` | 通った。実装の前から通った（カタログはセッションを読まないので、変わらないことは作りで守られる）。下の M12 の版（ヘッダーに数を出す）は TC-27 で落ちた |
+| TC-29 | TASK-6 の部分: 4通りの見出し × 2経路で 403 と文、カートは変わらず、記録が8行（`POST /cart/checkout` は TASK-8） | 2026-12-20 12:22 | `51d8f76` | `go test ./test/ -run TestShopCart_CrossOriginIsRejected -count=1 -v` | 通った（実装の前は落ちた） |
+| TC-30 | TASK-6 の部分: 同じオリジン（`Origin` ありと無し）は受ける | 2026-12-20 12:22 | `51d8f76` | `go test ./test/ -run TestShopCart_SameOriginIsAccepted -count=1 -v` | 通った（実装の前は落ちた） |
+| TC-193 | 数量の形の誤り（-1、a、空、全角の１）と項目の番号の誤り（0、-1、x、空）は 400 で、上限の文を出さない | 2026-12-20 12:22 | `51d8f76` | `go test ./test/ -run TestShopCart_QuantityFormIsChecked -count=1 -v` | 通った（実装の前は落ちた） |
+| TC-194 | TASK-6 の部分: `POST /cart` で CSRF の値が無いか違えば 403（`POST /cart/checkout` は TASK-8） | 2026-12-20 12:22 | `51d8f76` | `go test ./test/ -run TestShopCart_CartFormNeedsCSRF -count=1 -v` | 通った（実装の前は落ちた） |
+| 当てはまらない | カートの応答の `Cache-Control: no-store`（DD-10 の G-8） | 2026-12-20 12:22 | `51d8f76` | `go test ./test/ -run TestShopCart_ResponsesAreNotStored -count=1 -v` | 通った（下の「試験の直し」） |
+| 当てはまらない | 画面の写し（空のカート、価格の変わった行・受注生産の行・長い商品名・買えなくなった行のカート）と表の横の動き | 2026-12-20 12:20 | `51d8f76` の前の作業ツリー（CSS は同じ） | `test/browser` で `CHROME_PATH=/opt/pw-browsers/chromium go test . -run TestAdminScreenshots -count=1` | 通った。初めは幅390px・360px で表が横に動いた（下の V-5）。写しは手元で見た |
+| 当てはまらない | `test/browser` の全部 | 2026-12-20 12:20 | `51d8f76` の前の作業ツリー | `CHROME_PATH=/opt/pw-browsers/chromium go test . -count=1` | 落ちた（`TestFederatedLogin_PasskeyRoundTripAndStop` と `TestPasskeySignal_CallsOnlyWhereTheServerAllows` が `ERR_CONNECTION_RESET`。変更を退けた版でも同じく落ちた。この環境の通信の制限による） |
+| 当てはまらない | `test/` と、`features`・`cmd`・`internal` の全部 | 2026-12-20 12:22 | `51d8f76` | `go vet ./... && go test ./... -count=1` | 落ちた（`features/pages/linkpreview` の `TestFetch_RealDialerBlocks` だけ。TASK-1 の記録と同じ、変更の前から落ちるもの） |
+
+- RED の件数: 先に書いた20のテストのうち19が落ちた（経路が無い、文が無い、Cookie が無い）。TC-28 だけ実装の前から通った（上の表）。初めの回では TC-29 の試験が CSRF の値を読めずに止まり、後のテストが流れなかったので、実装の後に全部を流し直した。
+- 試験の直し: `TestShopCart_ResponsesAreNotStored` は初め「カートは `no-store` ちょうど、カタログの一覧は `no-store` でない」としていたが、Core の既定は `no-store, max-age=0` で、カタログの一覧も公開キャッシュを付けていない（変更の前から）。カートの画面と上限で戻した購入の欄が `no-store` で始まることを確かめる形に直した。
+
+### 誤りを入れた版（`dev-test-first` の手順3a）
+
+出どころ、CSRF、所有者の絞り込み（読む・変える・外す）、上限とその境、価格を揃える条件、買える項目の条件、Cookie を作る所、ヘッダーのリンク、合計、外す、前の価格、数量の形、拒んだ記録、お問い合わせのリンク、セッションの発行を対象にした。1つずつ入れて `go test ./test/ -run TestShopCart` を流し、写しから戻した（作れない版は数えない仕組み。`git status` で戻ったことを確かめた）。初めの回で M2 と M8 が残った。M2 は入れ方の誤り（式の優先順位で比べる所が残った）で、入れ直して落ちた。M8 は試験の不足で、TC-26 にもう一度価格が変わる場合を足した。
+
+| 入れた誤り | 落ちたテスト |
+|---|---|
+| M1 出どころを確かめない | TC-29 |
+| M2 カートの画面のフォームの CSRF の値を確かめない | TC-194 |
+| M3 カートを読むときに所有者で絞らない | TC-19 |
+| M4 数量を変えるときに所有者で絞らない | TC-19 |
+| M5 行を外すときに所有者で絞らない | TC-19 |
+| M6 上限を4にする | TC-13、TC-14、TC-15 |
+| M7 足して3ちょうども拒む | TC-12、TC-13、TC-14 |
+| M8 送られた単価に、今の価格と比べずに揃える | TC-26（足した場合） |
+| M9 非公開の項目も入れられる | TC-6 |
+| M10 価格が空の項目も入れられる | TC-6 |
+| M11 カートの表示でセッションを作る | TC-17 |
+| M12 ヘッダーにリンクの数を出す | TC-27 |
+| M13 物販が無くてもヘッダーにカートのリンクを置く | TC-27 |
+| M14 買えない行も商品の合計に入れる | TC-23 |
+| M15 数量0で行を外さない | TC-23、AC-7 のカートの部分（`TestShopCart_ChangeAndRemove`） |
+| M16 前の価格を出さない | TC-25、TC-26 |
+| M17 数量の形を確かめない | TC-193 |
+| M18 拒んだ記録を残さない | TC-29 |
+| M19 お問い合わせが無いサイトでも相談のリンクを出す | TC-15 |
+| M20 「カートに入れる」でセッションを作らない | TC-5、TC-9、TC-12 ほか |
+
+- テストと実装を同じ担当が書いたので、同じ形で仕様を読み違えることは、この手順では拾えない。独立したレビューに委ねる。
+
+### 差分の点検（実装した側が読んで点検した記録。実行した検証ではない）
+
+- 点検した版: `51d8f76`。日時: 2026-12-20。手段: 読んだ。hideshi/agent-skills は点検の前に取り直した（`99e361c` のまま）。
+- 集めた期待: AC-2・AC-5・AC-6・AC-7・AC-8・AC-9・AC-11・AC-12・AC-13・AC-46、TC-5・TC-6・TC-9・TC-12〜TC-15・TC-17〜TC-20・TC-23・TC-25〜TC-30・TC-193・TC-194、DD-3（カートの操作は所有者で絞り、所有者を入力から取らない）、DD-4（経路と応答の形: 形の誤り 400、出どころ 403、そのほかは 200 の画面、成功は 303）、DD-5（`quantity_limit`・`item_unavailable`・`cross_origin`）、DD-9（L-15 `shop request rejected` の `route`）、DD-10（G-1・G-2・G-4・G-8・G-16）、DD-12（`public-header-extra`・`qty-select`・`--table-qty-min`、SCR-3 の部品）、SHOP-INV-3・6・7・8・10・11・12・21・52、screens.md の SCR-1 の上限の状態・SCR-3、tasks.md の TASK-6 の中身。
+
+| 観点 | 照らした期待 | 見た・見なかった |
+|---|---|---|
+| 置き場所 | tasks.md（`cart.go`・`public.go`）、DD-2 | 見た。下の V-1 |
+| 依存の向き | DD-2 | 見た。`calc.go` は変えず、合計は `ItemsTotal`・`LineSubtotal` を使う。Core（`internal/web`・`features/feature.go`）は物販を知らない（`HeaderLinkFeature` の口だけ） |
+| 用語と名前 | domain-model.md の用語 | 見た。`docs/domain/shop.md` に「ヘッダーのリンク」を足した |
+| 責務 | DD-2 | 見た。画面の値は `buildCart`（読んだ行だけを見る）、読み書きは `cart_store.go` |
+| 共通化 | 既存の部品（`field`・`notice`・`error`・`table-container`・`action-bar`・`card`） | 見た。新しい CSS は `public-header-extra`・`qty-select`・`nowrap` と `--table-qty-min` |
+| 残り物 | — | 見た。誤りを入れた版はすべて戻した |
+| 受入条件 | 上の AC | 見た。否定の AC（入れられない、見えない、変えられない、Cookie を出さない、出どころの違いを拒む）は、それぞれ拒む経路を試す。AC-11 の決済へ進めない部分と AC-13 の `POST /cart/checkout` は TASK-8 |
+| 業務規則 | SHOP-INV-3・6・7・8・10・11・12・21・52 | 見た。6 は `AddToCart` の中（`Atomic` で書き込みの権利を先に取る）と表の CHECK の二重。7 は読む・変える・外すのどれも所有者で絞る。10 の揃える条件は SQL の中で今の価格と比べる |
+| 状態遷移・イベント | DD-9 の L-15 | 見た。出どころの違いと CSRF の誤りで1行ずつ。`route` だけを残す |
+| 横断の関心事 | DD-10 の G-1・G-2・G-4・G-8 | 見た。どの POST も先頭で出どころを確かめ、フォームの大きさを 16 KiB に絞る。`POST /cart` はセッションがあれば CSRF も確かめる |
+| 絞り込みのそろい方 | カタログの公開の条件（`status='published' AND (publish_at IS NULL OR publish_at<=?)`） | 見た。入れるとき（`purchasablePrice`）とカートの行（`CartLines`）で同じ条件 |
+| 設計の判断 | DD-4・DD-5・DD-10・DD-12、screens.md | 見た。下の V-2〜V-9 |
+| 既存の動き | Core の公開の画面、Site のレイアウト | 見た。ヘッダーのリンクを申告する機能が無ければ枠を出さない（物販の無いサーバーの公開の画面の出力は変わらない。TC-27 の後半と既存の試験で確かめた） |
+| テスト | 結んだケース | 見た。満たすケースと破るケースがある |
+
+| 指摘 | 重大度 | 箇所 | 期待と実際 | 扱い |
+|---|---|---|---|---|
+| V-1 | 低 | 置き場所 | 期待: tasks.md「`cart.go`・`public.go`」。実際: 経路の登録は `shop.go`（管理画面と同じ `RegisterIsolatedRoutes`）、処理は `cart.go`、読み書きは `cart_store.go` | 残した。`public.go` は経路が増える TASK-8 で分けるか決める |
+| V-2 | 中 | SCR-1 の上限の状態 | 期待: screens.md「SCR-1 に戻り、数量の欄に…」。実際: カタログの詳細はカタログが描き、拡張の口は誤りの状態を受け取れないので、物販が描く短い画面（`h1` は項目の名前、価格、誤りつきの数量の欄、「カートに入れる」、「商品の詳細へ戻る」「カートを見る」）を 200 で返す。写真と本文は出さない | 依頼者に戻した（この形で採るか、カタログの拡張の口に誤りの状態を足して SCR-1 そのものに戻すか） |
+| V-3 | 低 | 上限の文のお問い合わせ | 期待: screens.md「続けて「4つ以上ご希望のときは、お問い合わせください。」（リンクを付ける）」。ワイヤーは誤りの文の中に入れている。実際: 部品 `field` の誤りの文はリンクを持てないので、欄の下に、文全体をリンクにした段落を置いた（欄の `aria-describedby` には結ばない） | 依頼者に戻した（V-2 と一緒に） |
+| V-4 | 低 | `qty-select` | 期待: DD-12「数量の `select` に `qty-select`」。実際: 部品 `field` はクラスを持たないので、表のセルの中で欄を囲む `div` に付けた | 残した |
+| V-5 | 中 | 表の中の数量の幅 | 期待: DD-12「幅の下限を `--table-qty-min`」、レビューの V-13（閉じた `select` の幅は一番長い選択肢で決まり、下限だけでは表が収まらないことがある。未確認）。実際: 下限だけでは幅390px・360px で表が横に動いた（実測）。幅を `--table-qty-min` に決めて収めた。選んだ値は1〜3だけ（0を選んで送ると行が消える）で、開いた一覧は「0（カートから外す）」を全文で出す | 直した（DD-12 の未確認を閉じる。`docs/components.md` に理由を書いた） |
+| V-6 | 低 | 文 | 期待: screens.md・DD-5 の文。実際: 次は実装で決めた。完了の文「カートを更新しました。」、形の誤り「数量は1から3で選んでください。」（詳細から）・「送られた内容を読めませんでした。カートを開き直してください。」（カートの画面から）、上限の誤りのうちカートの画面の今の数「この商品は1回のご注文で3つまでです。カートに3つ入っています。」、入れられない項目の画面（見出し「カートに入れられませんでした」、文「この商品は、今はお求めいただけません。」）、出どころの違いの画面の見出し「購入できません」、リンク「商品の詳細へ戻る」「カートを見る」。範囲の外の数量（4以上）をカートの画面に送る要求は、選択肢に無い値なので、形の誤りでなく上限の誤りにした（DD-5 の `quantity_limit` の条件どおり） | 依頼者に戻した |
+| V-7 | 低 | SCR-3 の残り | 期待: screens.md の SCR-3 の全体。実際: 要約の箱の送料の行と「受け取り方と決済へ」、受け取り方・都道府県・合計の表・ご注文の条件・同意の欄・「決済へ進む」、在庫品の行の目安（S-6）は TASK-7・TASK-8。`id="cart-total"` は今は商品の合計の段落に置いた（「数量と送料を計算し直す」の移り先）。代表画像の小さい絵（Q-19）は出していない | 残した。絵は TASK-7 で画面を仕上げる時に足す（tasks.md の TASK-7 の中身に無いので、TASK-7 に入る時に確かめる） |
+| V-8 | 低 | CSRF の誤り | 期待: DD-5 に CSRF の誤りの鍵は無い。実際: 出どころの違いと同じ 403 と文と記録（`shop request rejected`、`route`）にした | 残した。どちらも「同じオリジンのブラウザでない」要求で、利用者の次の手が同じため |
+| V-9 | 低 | セッションの無い `POST /cart` | 期待: G-1「セッションがあれば CSRF」。実際: 出どころを確かめた後、変えるカートが無いので何もせず `/cart` へ移す | 残した |
+
+### 方針外の課題
+
+- `test/browser` の `TestFederatedLogin_PasskeyRoundTripAndStop` と `TestPasskeySignal_CallsOnlyWhereTheServerAllows` は、この環境では変更の前から `ERR_CONNECTION_RESET` で落ちる。この作業では触っていない。
+- TASK-5 の記録と同じく、`test/lint_suppress_test.go`・`test/template_test.go` と `features/pages` のいくつかの試験は、変更の前から `gofmt -l` に出る。
+
+### 未実施の検証
+
+- 独立したレビュー（同じ形の読み違えを含む）。
+- カートの画面のキーボードだけの操作と読み上げの確かめ（TASK-7 で画面を仕上げた後に、まとめて行う）。
