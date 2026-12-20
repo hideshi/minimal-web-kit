@@ -233,4 +233,4 @@ Fable のレビュー（[review-brief-5.md](review-brief-5.md) の結果。判�
 
 | 作業 | コミットの範囲 | 中身 | 検証 |
 |---|---|---|---|
-| TASK-1 | `d3dbbab` の次のコミット（このコミット） | `features/shop`（`shop.go`・`config.go`・`store.go`・`migration.sql`）、`features/feature.go` の `CatalogExtension`・`CatalogHost`・`CatalogExtensionFeature`、`internal/app/routes.go` の配り、`features/catalog` の `AddCatalogExtension`、`cmd/kit` の `add-shop`・`remove-shop`（物販が有効な間は `remove-catalog` を拒む）、`Makefile`、`test/shop_test.go`、`cmd/kit/main_test.go`、`docs/domain/shop.md`、`docs/data-inventory.md` の16節、`README.md`、トップのカード | [verification.md](verification.md) の TASK-1 |
+| TASK-1 | `3f0bf93` | `features/shop`（`shop.go`・`config.go`・`store.go`・`migration.sql`）、`features/feature.go` の `CatalogExtension`・`CatalogHost`・`CatalogExtensionFeature`、`internal/app/routes.go` の配り、`features/catalog` の `AddCatalogExtension`、`cmd/kit` の `add-shop`・`remove-shop`（物販が有効な間は `remove-catalog` を拒む）、`Makefile`、`test/shop_test.go`、`cmd/kit/main_test.go`、`docs/domain/shop.md`、`docs/data-inventory.md` の16節、`README.md`、トップのカード | [verification.md](verification.md) の TASK-1 |
