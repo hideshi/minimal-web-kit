@@ -8,24 +8,21 @@
 </div>
 <form method="post" action="/cart">
 <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-<div class="table-container">
-<table>
-<caption>カートの中身（価格は税込）</caption>
-<thead><tr><th scope="col">商品</th><th scope="col">数量</th><th scope="col">小計</th></tr></thead>
-<tbody>
-{{range .Rows}}<tr>
-<td>{{if .Href}}<a href="{{.Href}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}
-{{if .Buyable}}<br><span class="nowrap">{{.UnitPrice}}（税込）</span>
-{{with .OldPrice}}<br>価格が変わりました（前: {{.}}）{{end}}
-{{with .LeadTime}}<br>受注生産: {{.}}{{end}}
+<h2>カートの中身（価格は税込）</h2>
+<ul class="cart-lines" role="list">
+{{range .Rows}}<li class="card cart-line">
+<div class="cart-line-info">
+<h3>{{if .Href}}<a href="{{.Href}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</h3>
+{{if .Buyable}}<p class="nowrap">{{.UnitPrice}}（税込）</p>
+{{with .OldPrice}}<p>価格が変わりました（前: {{.}}）</p>{{end}}
+{{with .LeadTime}}<p>受注生産: {{.}}</p>{{end}}
 <input type="hidden" name="price-{{.ItemID}}" value="{{.PriceInput}}">
-{{else}}<br>今はお求めいただけません。数量を0にして外してください。{{end}}</td>
-<td><div class="qty-select">{{template "field" .Quantity}}</div></td>
-<td class="nowrap">{{.Subtotal}}</td>
-</tr>
-{{end}}</tbody>
-</table>
+{{else}}<p>今はお求めいただけません。数量を0にして外してください。</p>{{end}}
 </div>
+<div class="cart-line-qty qty-select"><p class="cart-line-label" aria-hidden="true">数量</p>{{template "field" .Quantity}}</div>
+<p class="cart-line-subtotal">小計 <span class="nowrap">{{.Subtotal}}</span></p>
+</li>
+{{end}}</ul>
 {{with $.Ask}}<p><a href="{{.Href}}"{{if .External}} target="_blank" rel="noopener noreferrer"{{end}}>4つ以上ご希望のときは、お問い合わせください。</a></p>{{end}}
 <p><a href="/catalog">買い物を続ける</a></p>
 <p id="cart-total" tabindex="-1">商品の合計 {{.ItemsTotal}}（税込）・{{.Count}}点</p>

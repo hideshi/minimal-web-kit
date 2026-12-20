@@ -116,7 +116,8 @@ func (f *Feature) handleSave(w http.ResponseWriter, r *http.Request) {
 | 補足の文字 | `text-meta` | 日付・分類など。お知らせの公開日、カタログのカテゴリ等 |
 | カード | `card`、`card-title`、`card-content`、`card-badge` | 囲みの枠。角丸は `--radius-card`（ボタン・入力欄は `--radius`）。`<form class="card">` のようにフォームにも使える。直下の `btn` は、幅40rem未満では全幅、それ以上では文字の幅で左寄せになる |
 | 折り返さない | `nowrap` | 金額と「（税込）」の組を途中で折り返さない（カートの表の単価） |
-| 表の中の数量 | `qty-select` | 表の中の数量の `select` を囲む。幅を `--table-qty-min` に決める（閉じた `select` の幅は一番長い選択肢で決まり、狭い画面で表が横に動くため。選んだ値は1〜3で、開いた一覧は全文を出す） |
+| カートの商品 | `cart-lines`、`cart-line`（`card` と併用）、`cart-line-info`、`cart-line-qty`、`cart-line-label`、`cart-line-subtotal` | 物販のカートの商品ごとのカード（`ul` の `li`）。商品名は `h3`。狭い画面は情報の下に数量と小計、幅40rem以上は横に並べる。小計は「小計 ¥…」と語を付ける |
+| 数量の選択 | `qty-select` | 数量の `select` を囲む（部品 `field` はクラスを持たないため）。幅を `--table-qty-min` に決める（閉じた `select` の幅は一番長い選択肢で決まり、狭い画面ではみ出すため。選んだ値は1〜3で、開いた一覧は全文を出す） |
 | 価格 | `price` | 物販の税込の価格（「¥5,000（税込）」）。太字で、途中で折り返さない。カタログの一覧のカードと詳細ページで使う |
 | タグの並び | `tag-list` | 印の無い横並びの `<ul>`。`role="list"` を付ける |
 | 並べる | `grid-2`、`grid-3` | 狭い画面では1列になる |
@@ -131,7 +132,7 @@ func (f *Feature) handleSave(w http.ResponseWriter, r *http.Request) {
 
 **表の横スクロール**: 表はまず折り返して画面に収め、列の下限の合計が画面より広いときだけ `table-container` の中で横に動かします。CSSだけでは「何px超えたら」と判定できないため、しきい値は列の下限で決めます。
 
-- 列の下限は `--table-col-min`（3.75em）、表の中の入力欄の列は `--table-input-min`（10rem）、表の中の数量の選択は `--table-qty-min`（4.5em）。どれも `style.css` の `:root` にあり、値を変えるのはここだけです。列ごとに幅を指定しません。
+- 列の下限は `--table-col-min`（3.75em）、表の中の入力欄の列は `--table-input-min`（10rem）、数量の選択は `--table-qty-min`（4.5em）。どれも `style.css` の `:root` にあり、値を変えるのはここだけです。列ごとに幅を指定しません。
 - 日時は、日付と時刻の間でだけ折り返します。
 - 幅40rem未満では、セルの左右の余白を詰めます。
 - 目安は、幅600px以上で全部の表、幅360px以上で4列までの表が、横に動かずに収まることです。`make test-ui`（`test/browser/shots_test.go`）が同梱の管理画面の表で確かめます。

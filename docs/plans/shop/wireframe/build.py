@@ -402,18 +402,19 @@ def cart_page(lines, method_key, pref, *, consent_err=False, submit_errors=(), t
         gone = l.get("gone")
         ok = line_ok(l)
         nm = "取り扱いを終えた商品" if gone == "deleted" else it["name"]
+        # 商品ごとのカード（2026-12-20 に依頼者が表から変えた）。情報・数量・小計
         cell = thumb() if it.get("image") and gone != "deleted" else ""
-        cell += f'<a href="#SCR-1--{"mto" if it["mto"] else "default"}">{h(nm)}</a>' if ok else h(nm)
+        cell += f'<h3><a href="#SCR-1--{"mto" if it["mto"] else "default"}">{h(nm)}</a></h3>' if ok else f"<h3>{h(nm)}</h3>"
         if ok:
-            cell += f'<br><span class="wf-nowrap">{yen(it["price"])}（税込）</span>'
+            cell += f'<p class="nowrap">{yen(it["price"])}（税込）</p>'
             if it["mto"]:  # 行ごとの発送の目安（案 C）
-                cell += f'<br><span class="text-meta">受注生産: {h(it["lead"])}</span>'
+                cell += f'<p class="text-meta">受注生産: {h(it["lead"])}</p>'
             elif mixed:
-                cell += '<br><span class="text-meta">在庫品（受注生産の商品とまとめて発送）</span>'
+                cell += '<p class="text-meta">在庫品（受注生産の商品とまとめて発送）</p>'
             else:
-                cell += f'<br><span class="text-meta">在庫品: {h(STOCK_LEAD)}</span>'
+                cell += f'<p class="text-meta">在庫品: {h(STOCK_LEAD)}</p>'
             if l.get("seen") and l["seen"] != it["price"]:
-                cell += f'<br><strong>価格が変わりました（前: {yen(l["seen"])}）</strong>'
+                cell += f'<p><strong>価格が変わりました（前: {yen(l["seen"])}）</strong></p>'
         row_err, top_err = "", ""
         if not ok:  # 行の中では名前を繰り返さない（指摘 V-2）
             row_err, top_err = "今はお求めいただけません。数量を0にして外してください。", f"{nm}は、今はお求めいただけません。数量を0にして外してください。"
@@ -427,7 +428,9 @@ def cart_page(lines, method_key, pref, *, consent_err=False, submit_errors=(), t
         qty = field(f"qty-{i}", f'{nm}の数量', str(l["qty"]), options=qopts, label_hidden=True,
                     extra_desc=f"row-{i}-error" if row_err else "")
         sub = yen(it["price"] * l["qty"]) if ok else "—"
-        rows.append([cell, qty, sub])
+        rows.append(f'<li class="card cart-line"><div class="cart-line-info">{cell}</div>'
+                    f'<div class="cart-line-qty qty-select"><p class="cart-line-label" aria-hidden="true">数量</p>{qty}</div>'
+                    f'<p class="cart-line-subtotal">小計 <span class="nowrap">{sub}</span></p></li>')
     goods = goods_total(lines)
     any_mto = any(ITEMS[l["item"]]["mto"] for l in lines if line_ok(l))
 
@@ -503,7 +506,8 @@ def cart_page(lines, method_key, pref, *, consent_err=False, submit_errors=(), t
     return f"""<h1>カート</h1>
 {notice(flash)}{conf}{top}{summary}
 <form method="post" action="#">
-{table("カートの中身（価格は税込）", ["商品", "数量", "小計"], rows, admin=False)}
+<h2>カートの中身（価格は税込）</h2>
+<ul class="cart-lines" role="list">{"".join(rows)}</ul>
 <p><a href="#SCR-2--default">買い物を続ける</a></p>
 <h2 id="cart-delivery" tabindex="-1">受け取り方と送料</h2>
 {choices("cart-method", "受け取り方", m_opts, checked, raw_labels=True, err=merr)}
@@ -511,7 +515,7 @@ def cart_page(lines, method_key, pref, *, consent_err=False, submit_errors=(), t
 {totals}{togo}
 <h2>ご注文の条件</h2>
 <ul class="richtext-list">
-<li>商品・数量・価格: 上の表のとおり（税込）</li>
+<li>商品・数量・価格: 上の「カートの中身」のとおり（税込）</li>
 <li>送料: {h(fee_line)}</li>
 <li>お支払い: カード。次の決済の画面でお支払いいただいた時</li>
 <li>{lead_label}: {h(lead)}</li>
