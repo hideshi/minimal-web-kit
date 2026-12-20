@@ -552,3 +552,92 @@
 
 - 独立したレビュー（同じ形の読み違えを含む）。
 - カートの画面のキーボードだけの操作と読み上げの確かめ（TASK-7 で画面を仕上げた後に、まとめて行う）。
+
+## TASK-21 1回の注文の上限を商品ごとに決める（Q-44）
+
+TASK-6 を終えた後の依頼者の決定（Q-44。2026-12-20「カタログごとに上限数を設定できるようにしたい。」、具体の案に「いいよ、その案で進めて」）で足した作業。保存データの追加（`shop_item_terms.max_quantity`。承認境界2）は、この決定で採られた。
+
+### テストする境界
+
+- 管理画面の項目の作成・編集（`POST /admin/catalog`・`/admin/catalog/{id}`）、カタログの公開の詳細、カートの公開の経路に要求を送り、応答と DB の行（`shop_item_terms`・`shop_cart_lines`）を確かめる。MCP は `catalog_get`・`catalog_update` の道具を直接呼ぶ。DB の制約は表に直接書いて確かめる。
+- 画面の形は `test/browser/` の写し（上限を下げた行のあるカート、上限 2 の詳細）と、横の動きの実測で確かめる。
+
+### 実行した検証
+
+<!-- dev-artifact: 検証 v2 -->
+| 対象 | 範囲 | 日時 | 流した版 | コマンドまたは手順 | 結果 |
+|---|---|---|---|---|---|
+| TC-12 | 上限を決めていない項目で数量1・2・3 | 2026-12-20 13:24 | `f8f5f6f` | `go test ./test/ -run TestShopCart_QuantityOneToThree -count=1 -v` | 通った（変更の後も通り続ける） |
+| TC-13 | 上限を決めていない項目の4つ目（詳細とカートの画面）、詳細からの0と4 | 2026-12-20 13:24 | `f8f5f6f` | `go test ./test/ -run TestShopCart_LimitIsRejectedWithCount -count=1 -v` | 通った |
+| TC-14 | 2つ入った後の2つ（拒む）と1つ（受ける） | 2026-12-20 13:24 | `f8f5f6f` | `go test ./test/ -run TestShopCart_LimitCountsWhatIsInCart -count=1 -v` | 通った |
+| TC-15 | お問い合わせの無いサイトの上限の文 | 2026-12-20 13:24 | `f8f5f6f` | `go test ./test/ -run TestShopCart_LimitWithoutContact -count=1 -v` | 通った |
+| TC-216 | 上限5の詳細の選択肢1〜5、5つ入る、カートで2から5へ | 2026-12-20 13:24 | `f8f5f6f` | `go test ./test/ -run TestShopLimit_ItemLimitFiveAccepted -count=1 -v` | 通った（実装の前は落ちた） |
+| TC-217 | 上限5で4+2・カートの6・詳細の6を拒み、文が「5つまで」「6つ以上」。上限の違う2行が超えたときの文 | 2026-12-20 13:24 | `f8f5f6f` | `go test ./test/ -run TestShopLimit_ItemLimitFiveRejectedAbove -count=1 -v` | 通った（実装の前は落ちた） |
+| TC-218 | 上限1の詳細に数量の欄が無く（数量1を隠して送る）、1つ入り、2回目は拒む。カートの選択肢は0と1 | 2026-12-20 13:24 | `f8f5f6f` | `go test ./test/ -run TestShopLimit_ItemLimitOneHasNoQuantityField -count=1 -v` | 通った（実装の前は落ちた） |
+| TC-219 | 上限1・10・空を保存し、開き直すと同じ値。空は詳細で1〜3 | 2026-12-20 13:24 | `f8f5f6f` | `go test ./test/ -run TestShopLimit_AdminSavesBoundsAndEmpty -count=1 -v` | 通った（実装の前は落ちた） |
+| TC-220 | 0・11・-1・全角の５・a・2.5 は 400 と欄の文、前の値5と題名のまま | 2026-12-20 13:24 | `f8f5f6f` | `go test ./test/ -run TestShopLimit_AdminRejectsInvalid -count=1 -v` | 通った（実装の前は落ちた） |
+| TC-221 | 上限を3から2に下げても行は3、案内と選択肢0〜3、3のままとほかの行の変更は通る、4は拒む、2にすると案内が消える | 2026-12-20 13:24 | `f8f5f6f` | `go test ./test/ -run TestShopLimit_LoweredLimitKeepsLineAndAsks -count=1 -v` | 通った（実装の前は落ちた） |
+| TC-223 | `catalog_get` が上限5と、決めていない項目の3を返す。`catalog_update` の `max_quantity` を拒み、5のまま | 2026-12-20 13:24 | `f8f5f6f` | `go test ./test/ -run TestShopLimit_MCPReadsButCannotWriteLimit -count=1 -v` | 通った（実装の前は落ちた） |
+| TC-224 | 上限の列と、カート・注文の行の数量で、0と11を拒み10を受ける | 2026-12-20 13:24 | `f8f5f6f` | `go test ./test/ -run TestShopLimit_DatabaseRange -count=1 -v` | 通った（実装の前は落ちた） |
+| TC-189 | TASK-21 の部分: カートの数量の拒む例を4から11に直した | 2026-12-20 13:24 | `f8f5f6f` | `go test ./test/ -run TestShop_DatabaseRejectsInvalidRows -count=1 -v` | 通った |
+| 当てはまらない | 画面の写し（上限を下げた行のあるカート、上限2の詳細）と横の動き | 2026-12-20 13:24 | `f8f5f6f` の前の作業ツリー（同じ内容） | `CHROME_PATH=/opt/pw-browsers/chromium go test ./test/browser/ -run TestAdminScreenshots -count=1` と `-run TestLayout`、写し `99i-shop-cart`・`99j-shop-detail-limit-2` を幅1100px・360px で見た | 通った。案内はカードの商品の情報の下に出て、横に流れない |
+| 当てはまらない | `test/browser` の全部 | 2026-12-20 13:20 | `f8f5f6f` の前の作業ツリー | `CHROME_PATH=/opt/pw-browsers/chromium go test ./test/browser/ -count=1` | 落ちた（`TestFederatedLogin_PasskeyRoundTripAndStop` と `TestPasskeySignal_CallsOnlyWhereTheServerAllows` だけ。TASK-6 の記録と同じ、変更の前からの失敗） |
+| 当てはまらない | `test/` と、`features`・`cmd`・`internal` の全部 | 2026-12-20 13:24 | `f8f5f6f` | `go vet ./... && go test ./... -count=1` | 落ちた（`features/pages/linkpreview` の `TestFetch_RealDialerBlocks` だけ。変更の前からの失敗） |
+
+- RED の件数: 先に書いた8つのテストが全部落ちた（上限の列が無い、選択肢が1〜3のまま、上限1でも欄がある、2つ目を受ける、管理画面が範囲の外を保存する、案内が無い、MCP が上限を返さない、CHECK が1〜3）。あわせて、`TestShop_DatabaseRejectsInvalidRows` のカートの数量の拒む例を 4 から 11 に直した（4 は上限の範囲の中になった）。
+- キットの守りの試験（`TestDataSchema_MatchesDataLedger`・`TestDomain_LocationsExist`・`TestDomain_InvariantsAreTested`）が、新しい列と SHOP-INV-70 と関数の名前の変更を見つけた。`docs/data-inventory.md` と `docs/domain/shop.md` を直して通した。
+
+### 誤りを入れた版（`dev-test-first` の手順3a）
+
+| 入れた誤り | 落ちたテスト |
+|---|---|
+| M1 決めていない上限を4にする | TC-12〜TC-15、TC-219、TC-223 |
+| M2 上限の欄で11を受ける | TC-220 |
+| M3 上限の欄で0を受ける | TC-220 |
+| M4 足して上限+1まで受ける | TC-216〜TC-218 ほか |
+| M5 上限より多い行で、今の数のままの送信も拒む | TC-221 |
+| M6 上限の中でも、今の数より多くする送信を拒む | TC-216 |
+| M7 上限より多い行の選択肢を上限までにする | TC-221 |
+| M8 上限より多い行の案内を出さない | TC-221 |
+| M9 上限1でも数量の欄を出す | TC-218 |
+| M10 MCP に上限を返さない | TC-223 |
+| M11 編集で上限を書き換えない | TC-219、TC-221 |
+| M12 お問い合わせの文の数を上限と同じにする | TC-217、TC-218 |
+| M13 詳細からの入れ方の範囲を3に固定する | TC-216 |
+| M14 入れるときの上限を3に固定する | TC-216〜TC-218 |
+| M15 開き直したときに保存した上限を出さない | TC-219 |
+| M16 上限の列の CHECK を11まで広げる | TC-224 |
+| M17 上限の違う2行が超えたときも数を言う文にする | TC-217 |
+| M18 カートの行の上限に、決めていないときの3を当てない | TC-221 ほか |
+| M19 上限の欄を検査しない | TC-220 |
+
+- 19件とも、どれかのテストが落ちた。テストと実装を同じ担当が書いたので、同じ形の読み違えは、この手順では拾えない。独立したレビューに委ねる。
+
+### 差分の点検（実装した側が読んで点検した記録。実行した検証ではない）
+
+- 点検した版: `f8f5f6f`。日時: 2026-12-20。手段: 読んだ。hideshi/agent-skills は点検の前に取り直した（`99e361c` のまま）。
+- 集めた期待: AC-4・AC-6・AC-89・AC-90、TC-12〜TC-15・TC-216〜TC-221・TC-223・TC-224、SHOP-INV-4・6・70、DD-4・DD-5（`quantity_limit`・`max_quantity_invalid`）・DD-6・DD-11、screens.md の SCR-1・SCR-3・SCR-6、Q-44。
+
+| 観点 | 照らした期待 | 見た・見なかった |
+|---|---|---|
+| 置き場所 | tasks.md の TASK-21 | 見た。検査と既定の値は `catalogext.go`（`parseMaxQuantity`・`limitOf`）、読み書きは `store.go`・`cart_store.go`、文は `cart.go` |
+| 業務規則 | SHOP-INV-6・70 | 見た。入れるときは `Atomic` の中で上限を読み、カートの更新は書く前に全部の行を確かめて、1つでも超えれば何も変えない。上限を下げた行は今の数のまま送れる |
+| 既存の動き | TC-12〜TC-15、TC-193 | 見た。決めていない項目は3で、文も前と同じ。数量の形の誤りは上限の規則と別に 400 |
+| 設計の判断 | DD-6 | 見た。物販はまだ出していないので、`migration.sql` の表の定義を直接直した |
+| 横断の関心事 | 承認境界2 | 見た。足した保存データは `max_quantity` の1列だけ（個人の情報でない）。`docs/data-inventory.md` に足した |
+| テスト | 結んだケース | 見た。満たすケースと破るケースがある |
+
+| 指摘 | 重大度 | 箇所 | 期待と実際 | 扱い |
+|---|---|---|---|---|
+| V-1 | 低 | 文 | 期待: screens.md・DD-5 の文。実際: 次は実装で決めた。詳細からの形の誤り「数量は選択肢から選んでください。」（前の「数量は1から3で選んでください。」は上限が項目ごとになって合わなくなった）、カートの画面で上限の違う2行が両方とも超えたときのお問い合わせの文「上限より多くご希望のときは、お問い合わせください。」 | 依頼者に確かめる |
+| V-2 | 低 | 上限1の上限の画面 | 期待: SCR-1「数量の欄を出さない」。実際: 上限1の商品で上限の画面（2回目を押した後）は、欄が無いので、誤りの文を部品 `error` で出し、数量1を隠して送る | 残した |
+| V-3 | 低 | 上限の決め方の表示 | 期待: 無い。実際: カタログの詳細には上限を文で出さず、選択肢の最大で示す（上限に当たったときだけ文で出す） | 残した。前（3つまで）と同じ |
+
+### 方針外の課題
+
+- TASK-6 の記録と同じ（`test/browser` の2つのパスキーの試験、`TestFetch_RealDialerBlocks`、いくつかの古い試験の `gofmt -l`）。
+
+### 未実施の検証
+
+- 独立したレビュー。
+- 決済の開始で上限より多い行を拒むこと（TC-222）は、決済の受け口を作る TASK-8 で確かめる。
