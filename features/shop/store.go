@@ -41,7 +41,7 @@ func (s *Store) ItemTermsFor(ctx context.Context, itemIDs []int64) (map[int64]st
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT t.item_id, COALESCE(t.price_yen, 0), t.made_to_order, t.lead_time, COALESCE(c.name, d.name, ''), COALESCE(t.class_id, 0)
+	rows, err := s.db.QueryContext(ctx, `SELECT t.item_id, COALESCE(t.price_yen, 0), t.made_to_order, t.lead_time, COALESCE(c.name, d.name, ''), COALESCE(t.class_id, 0), COALESCE(t.max_quantity, 0)
 		FROM shop_item_terms t
 		LEFT JOIN shop_classes c ON c.id = t.class_id
 		LEFT JOIN shop_classes d ON d.is_default = 1
@@ -55,7 +55,7 @@ func (s *Store) ItemTermsFor(ctx context.Context, itemIDs []int64) (map[int64]st
 		var id int64
 		var t storedTerms
 		var mto int
-		if err := rows.Scan(&id, &t.PriceYen, &mto, &t.LeadTime, &t.ClassName, &t.ClassID); err != nil {
+		if err := rows.Scan(&id, &t.PriceYen, &mto, &t.LeadTime, &t.ClassName, &t.ClassID, &t.MaxQuantity); err != nil {
 			return nil, err
 		}
 		t.MadeToOrder = mto == 1
@@ -66,7 +66,7 @@ func (s *Store) ItemTermsFor(ctx context.Context, itemIDs []int64) (map[int64]st
 
 // SaveItemTerms は、カタログの保存のトランザクション（c）の中で販売条件と送料区分を書きます。検査の後に区分が消されていたら、
 // 既定の区分（NULL）にします（区分を消したときと同じ。SHOP-INV-17）。
-// 不変条件: SHOP-INV-1、SHOP-INV-5
+// 不変条件: SHOP-INV-1、SHOP-INV-5、SHOP-INV-6
 func (s *Store) SaveItemTerms(ctx context.Context, c *sql.Conn, itemID int64, t itemTerms) error {
 	var price any
 	if t.PriceYen > 0 {
@@ -76,9 +76,9 @@ func (s *Store) SaveItemTerms(ctx context.Context, c *sql.Conn, itemID int64, t 
 	if t.MadeToOrder {
 		mto = 1
 	}
-	_, err := c.ExecContext(ctx, `INSERT INTO shop_item_terms (item_id, price_yen, made_to_order, lead_time, class_id) VALUES (?, ?, ?, ?, (SELECT id FROM shop_classes WHERE id = ?))
-		ON CONFLICT(item_id) DO UPDATE SET price_yen = excluded.price_yen, made_to_order = excluded.made_to_order, lead_time = excluded.lead_time, class_id = excluded.class_id`,
-		itemID, price, mto, t.LeadTime, t.ClassID)
+	_, err := c.ExecContext(ctx, `INSERT INTO shop_item_terms (item_id, price_yen, made_to_order, lead_time, class_id, max_quantity) VALUES (?, ?, ?, ?, (SELECT id FROM shop_classes WHERE id = ?), ?)
+		ON CONFLICT(item_id) DO UPDATE SET price_yen = excluded.price_yen, made_to_order = excluded.made_to_order, lead_time = excluded.lead_time, class_id = excluded.class_id, max_quantity = excluded.max_quantity`,
+		itemID, price, mto, t.LeadTime, t.ClassID, nullIfZero(t.MaxQuantity))
 	return err
 }
 

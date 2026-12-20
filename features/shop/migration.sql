@@ -17,21 +17,23 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_shop_classes_default ON shop_classes(is_de
 INSERT INTO shop_classes (name, is_default) SELECT '通常', 1 WHERE NOT EXISTS (SELECT 1 FROM shop_classes WHERE is_default = 1);
 
 -- 項目の販売条件。価格が NULL なら売らない。class_id が NULL なら既定の区分。
--- 受注生産の印があれば、発送までの目安は空にできない。
+-- 受注生産の印があれば、発送までの目安は空にできない。max_quantity は1回の注文の上限で、NULL なら3（SHOP-INV-6。Q-44）。
 CREATE TABLE IF NOT EXISTS shop_item_terms (
     item_id INTEGER PRIMARY KEY REFERENCES catalog_items(id) ON DELETE CASCADE,
     price_yen INTEGER CHECK (price_yen IS NULL OR price_yen BETWEEN 1 AND 9999999),
     class_id INTEGER REFERENCES shop_classes(id) ON DELETE SET NULL,
     made_to_order INTEGER NOT NULL DEFAULT 0 CHECK (made_to_order IN (0, 1)),
     lead_time TEXT NOT NULL DEFAULT '' CHECK (length(lead_time) <= 200),
+    max_quantity INTEGER CHECK (max_quantity IS NULL OR max_quantity BETWEEN 1 AND 10),
     CHECK (made_to_order = 0 OR lead_time <> '')
 );
 
 -- カートの1行。匿名の所有者（ブラウザ）ごと。項目が消えても行は残す（item_id に参照の制約を付けない）。
+-- 数量は上限の最大の10までを守る。商品ごとの上限は処理で守る（上限を下げても行は変えない。SHOP-INV-70）。
 CREATE TABLE IF NOT EXISTS shop_cart_lines (
     owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
     item_id INTEGER NOT NULL,
-    quantity INTEGER NOT NULL CHECK (quantity BETWEEN 1 AND 3),
+    quantity INTEGER NOT NULL CHECK (quantity BETWEEN 1 AND 10),
     seen_price_yen INTEGER NOT NULL,
     added_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL,
@@ -114,7 +116,7 @@ CREATE TABLE IF NOT EXISTS shop_order_lines (
     item_id INTEGER,
     name TEXT NOT NULL,
     unit_price_yen INTEGER NOT NULL,
-    quantity INTEGER NOT NULL CHECK (quantity BETWEEN 1 AND 3),
+    quantity INTEGER NOT NULL CHECK (quantity BETWEEN 1 AND 10),
     made_to_order INTEGER NOT NULL,
     lead_time TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (order_id, line_no)

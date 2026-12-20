@@ -162,6 +162,8 @@
 - 物販はカタログに依存する。カタログを有効にしていないサイトで物販を有効にしたら、起動しない（`config_invalid`。`make add-shop` はカタログが無ければカタログも有効にする。レビューの D-16）。
 - 波及: カタログの作成・編集の画面（SCR-6）、公開の一覧と詳細（SCR-1・SCR-2）、カタログの MCP の道具（DD-11）、`docs/domain/catalog.md` の CATALOG-INV-4（項目と一緒に保存する、の範囲に拡張の欄を足す）。触らない既存: カタログの表 `catalog_items` の列、カタログの公開の経路（`GET /catalog`、`GET /catalog/{id}`）、カタログの公開の画面がセッションを発行しないこと（CATALOG-INV-7）。
 
+- 1回の注文の上限（Q-44 で足した）: 販売条件の表 `shop_item_terms` の列 `max_quantity` に置き、価格と同じ拡張の口で、欄・検査・保存・表示の値に足す。カートの読み書きと決済の開始は、行ごとに項目の上限を読み、空なら 3 とする。物販はまだ出していないので、`migration.sql` の表の定義をそのまま直す（出した後なら表を作り直す移行が要る）。
+
 ### 横断の関心事の一覧
 
 | 関心事 | 守る場所 | 迂回できる経路の有無 | 確かめる観点 |
@@ -302,7 +304,7 @@
 
 | 操作 | 場所 | 受入条件 | 冪等性 |
 |---|---|---|---|
-| カートに入れる | `POST /cart/items`（独立経路） | AC-5、AC-6、AC-8、AC-13 | 冪等でない（数量を足す）。上限3で止まる |
+| カートに入れる | `POST /cart/items`（独立経路） | AC-5、AC-6、AC-8、AC-13 | 冪等でない（数量を足す）。その商品の上限で止まる（SHOP-INV-6。Q-44） |
 | カートを見る | `GET /cart`（独立経路） | AC-7、AC-9〜AC-12、AC-14〜AC-16、AC-30、AC-47、AC-54、AC-60、AC-76 | 読むだけ |
 | 数量を変える・外す・計算し直す | `POST /cart`（独立経路。押したボタンの `name` で分ける。数量 0 の行を外す。外すための別の経路とボタンは作らない。screens.md の SCR-3、レビューの D-12） | AC-7、AC-11、AC-14、AC-62 | 冪等（同じ値なら同じ結果） |
 | 決済へ進む | `POST /cart/checkout`（独立経路） | AC-25、AC-26、AC-29、AC-61、AC-62、AC-79 | 同じカートの要求を1つずつ処理し、前の決済の画面を終わらせてから作る（SHOP-INV-55）。Stripe への作成の要求に冪等キー `order-{注文番号}` を付ける |
@@ -367,7 +369,8 @@
 |---|---|---|---|---|---|---|
 | `price_invalid` | 価格が 1〜9,999,999 の半角の整数でない | 業務 | 欄を直す | SCR-6 の価格の欄のエラー | しない | AC-3 |
 | `lead_time_required` | 受注生産の印があり、発送までの目安が空 | 業務 | 欄を直す | SCR-6 | しない | AC-46 |
-| `quantity_limit` | 数量を範囲の外にする（カタログの詳細は 1〜3、カートは 0〜3。0 は行を外す）、同じ商品を 3 を超えて入れる | 業務 | 3 以下にする | SCR-1・SCR-3 の数量のエラー | しない | AC-6 |
+| `quantity_limit` | 数量を範囲の外にする（カタログの詳細は 1〜その商品の上限、カートは 0〜上限。0 は行を外す）、同じ商品を上限を超えて入れる。カートの行を今の数より多く、かつ上限より多くする。上限より多い行のまま決済へ進む（SHOP-INV-70） | 業務 | 上限以下にする | SCR-1・SCR-3 の数量のエラー、SCR-3 の行の案内と「失敗」の一覧 | しない | AC-6、AC-90 |
+| `max_quantity_invalid` | 運営者が項目の1回の注文の上限に、1〜10 の半角の数字のほかを入れる（空は「決めない」で 3） | 業務 | 1〜10 の半角の数字にするか空にする | SCR-6 の上限の欄のエラー | しない | AC-89 |
 | `item_unavailable` | カートの商品が非公開・価格が空になった | 業務 | 外す | SCR-3 の行の注意 | しない | AC-11 |
 | `not_shippable` | 都道府県がどの地域にも無い、区分の額が無い | 業務 | 受け取り方か都道府県を変える、外す | SCR-3 の送れない商品の注意 | しない | AC-16、AC-60 |
 | `cart_changed` | 決済へ進む要求の添えた値が今のカート・計算と違う | 業務 | 計算し直した画面を見てもう一度押す | SCR-3 の「数量・受け取り方・都道府県か価格が、表示した時と変わったため、計算し直しました。…」 | しない（形の誤りは数える） | AC-26、AC-62 |
@@ -432,14 +435,14 @@ SQLite。`PRAGMA foreign_keys = ON` を前提にする（Core の前提と同じ
 
 | 表 | 1行が表すもの | 列（型、空、制約） | 規則 |
 |---|---|---|---|
-| `shop_item_terms` | 項目の販売条件（ENT-1） | `item_id` INTEGER PK、`catalog_items(id)` へ CASCADE。`price_yen` INTEGER 空可、CHECK 1〜9999999。`class_id` INTEGER 空可、`shop_classes(id)` へ SET NULL（空は既定の区分）。`made_to_order` INTEGER NOT NULL 既定 0、CHECK 0か1。`lead_time` TEXT NOT NULL 既定 ''、CHECK 長さ 200 以下。CHECK (`made_to_order` = 0 OR `lead_time` <> '') | SHOP-INV-1・5・17 |
-| `shop_cart_lines` | カートの1行（ENT-2） | `owner_id` TEXT NOT NULL、`owners(id)` へ CASCADE。`item_id` INTEGER NOT NULL（参照の制約なし。項目が消えても行は残し、カートに「取り扱いを終えた商品」として出す。レビューの D-13）。`quantity` INTEGER NOT NULL CHECK 1〜3。`seen_price_yen` INTEGER NOT NULL。`added_at`、`updated_at`。PK (`owner_id`, `item_id`) | SHOP-INV-6・7・9・10 |
+| `shop_item_terms` | 項目の販売条件（ENT-1） | `item_id` INTEGER PK、`catalog_items(id)` へ CASCADE。`price_yen` INTEGER 空可、CHECK 1〜9999999。`class_id` INTEGER 空可、`shop_classes(id)` へ SET NULL（空は既定の区分）。`made_to_order` INTEGER NOT NULL 既定 0、CHECK 0か1。`lead_time` TEXT NOT NULL 既定 ''、CHECK 長さ 200 以下。CHECK (`made_to_order` = 0 OR `lead_time` <> '')。`max_quantity` INTEGER 空可、CHECK 1〜10（空は 3。Q-44） | SHOP-INV-1・5・6・17 |
+| `shop_cart_lines` | カートの1行（ENT-2） | `owner_id` TEXT NOT NULL、`owners(id)` へ CASCADE。`item_id` INTEGER NOT NULL（参照の制約なし。項目が消えても行は残し、カートに「取り扱いを終えた商品」として出す。レビューの D-13）。`quantity` INTEGER NOT NULL CHECK 1〜10（商品ごとの上限は処理で守る。上限を下げても行を変えないので、DB は上限の最大の 10 だけを守る。SHOP-INV-6・70）。`seen_price_yen` INTEGER NOT NULL。`added_at`、`updated_at`。PK (`owner_id`, `item_id`) | SHOP-INV-6・7・9・10 |
 | `shop_methods` | 受け取り方 | `id` PK、`name` TEXT NOT NULL UNIQUE、`description` TEXT NOT NULL 既定 ''、`needs_address` INTEGER NOT NULL CHECK 0か1、`counting` TEXT 空可 CHECK `per_class`・`max_class`・`per_item`、CHECK (`needs_address` = 1 OR `description` <> '')（住所の要らない受け取り方は説明が必須。SHOP-INV-58、Q-36 の P-6）、`free_from_yen` INTEGER 空可 CHECK 0 以上、`flat_yen` INTEGER 空可 CHECK 0 以上、`sort` INTEGER。CHECK（住所が要るなら `counting` が空でなく `flat_yen` が空。要らないなら逆） | SHOP-INV-14〜16・58・61 |
 | `shop_classes` | 送料区分 | `id` PK、`name` UNIQUE、`per_box` INTEGER 空可 CHECK 1 以上（空は数量によらず1箱。TERM-7、SCR-13。レビューの D-14）、`is_default` INTEGER NOT NULL CHECK 0か1。部分の一意の索引（`is_default` = 1 の行は1つ） | SHOP-INV-17 |
 | `shop_zones`、`shop_zone_prefectures` | 地域と、都道府県の割り当て | 地域: `id` PK、`name` UNIQUE、`sort`。割り当て: `pref_code` INTEGER PK CHECK 1〜47、`zone_id` NOT NULL へ CASCADE | SHOP-INV-13（1つの県は高々1つの地域。PK で守る。入っていない県は不足として出す） |
 | `shop_rates` | 送料の表の1枠 | `method_id`・`zone_id`・`class_id` はそれぞれへ CASCADE、`yen` INTEGER NOT NULL CHECK 0〜9999999。PK (`method_id`, `zone_id`, `class_id`) | SHOP-INV-14（行が無い = 送れない） |
 | `shop_orders` | 注文（ENT-4） | `id` PK、`number` TEXT NOT NULL UNIQUE、`owner_id` TEXT 空可（`owners(id)` へ SET NULL）、`status` TEXT NOT NULL CHECK（`pending`・`paid`・`making`・`shipped`・`handed_over`・`cancelled`）、`needs_review` INTEGER NOT NULL 既定 0、`method_name`・`method_description` TEXT、`needs_address` INTEGER、`zone_name` TEXT、`pref_code` INTEGER 空可、`items_total_yen`・`shipping_yen`・`total_yen` INTEGER NOT NULL、CHECK (`total_yen` = `items_total_yen` + `shipping_yen`)、`stripe_session_id` TEXT NOT NULL UNIQUE、`stripe_payment_intent_id` TEXT 空可、`stripe_expires_at`、`carrier` TEXT NOT NULL 既定 ''、`consent` INTEGER NOT NULL、`consent_at` 空可、`created_at`、`paid_at` 空可、`shipped_at` 空可（発送済みにした時刻。同じ送り状番号の照らし合わせの範囲に使う。Q-36 の P-8 で足した列。承認境界2）、`updated_at`。部分の一意の索引 (`owner_id`) WHERE `status` = `pending` | SHOP-INV-20・27・28・30・53・55・66 |
-| `shop_order_lines` | 注文の行 | `order_id` へ CASCADE、`line_no`、`item_id` INTEGER 空可（参照の制約なし。項目が消えても行は残す）、`name`、`unit_price_yen`、`quantity` CHECK 1〜3、`made_to_order`、`lead_time`。PK (`order_id`, `line_no`) | SHOP-INV-30 |
+| `shop_order_lines` | 注文の行 | `order_id` へ CASCADE、`line_no`、`item_id` INTEGER 空可（参照の制約なし。項目が消えても行は残す）、`name`、`unit_price_yen`、`quantity` CHECK 1〜10（商品ごとの上限は決済の開始で守る）、`made_to_order`、`lead_time`。PK (`order_id`, `line_no`) | SHOP-INV-30 |
 | `shop_parcels` | 荷物（TERM-25） | `order_id` へ CASCADE、`tracking_no` TEXT NOT NULL CHECK 長さ 1〜40。UNIQUE (`order_id`, `tracking_no`)。索引 (`tracking_no`) | SHOP-INV-33・66 |
 | `shop_mails` | メールの送信（ENT-5） | `id` PK、`order_id` へ CASCADE、`kind` CHECK `acceptance`・`shipment`、`status` CHECK `waiting`・`sent`・`failed`・`manual`・`cancelled`、`attempts` INTEGER NOT NULL 既定 0、`next_at`、`lease_until` 空可、`last_failure` TEXT 空可（失敗の種類の語だけ）、`created_at`、`updated_at`。UNIQUE (`order_id`, `kind`) | SHOP-INV-40・44・57・62・64 |
 | `shop_stripe_events` | 受けた Stripe の出来事 | `event_id` TEXT PK、`received_at` | SHOP-INV-25 |
@@ -788,7 +791,7 @@ MCP の仕様 2026-07-28（`features/mcp/server.go` の `protocolVersion`）。d
 | 道具 | 変える所 | 通る許可の表の行 | 返す欄の上限 |
 |---|---|---|---|
 | `catalog_list` | 項目ごとに `price_yen`（空なら欄を省く）を足す | DD-3 の `項目の販売条件.読む`（MCP） | 既存の件数の上限のまま |
-| `catalog_get` | `price_yen`、`shipping_class`（区分の名前）、`made_to_order`、`lead_time` を足す | 同上 | 既存 |
+| `catalog_get` | `price_yen`、`shipping_class`（区分の名前）、`made_to_order`、`lead_time`、`max_quantity`（その商品の上限。決めていなければ 3。Q-44）を足す | 同上 | 既存 |
 | `catalog_create`・`catalog_update` | 入力の形（`InputSchema`）に物販の欄を足さない。形に無い欄が来たら、既存の道具の決まりどおり拒む（黙って捨てない）。作成では販売条件の行を作らない（価格は空）。編集では販売条件の行に触れない | DD-3 の `項目の販売条件.変える`（MCP）は誰にも許さない | — |
 | 注文・カート・送料の設定 | 道具を作らない | — | — |
 

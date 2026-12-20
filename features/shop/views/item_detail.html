@@ -4,7 +4,7 @@
 <p>送料は、カートで受け取り方とお届け先の都道府県を選ぶと計算します。<a href="/cart">カートを見る</a></p>
 <form method="post" action="/cart/items" class="card">
 <input type="hidden" name="item_id" value="{{.ItemID}}">
-{{template "field" .Quantity}}
+{{if .Quantity.Options}}{{template "field" .Quantity}}{{else}}<input type="hidden" name="quantity" value="1">{{end}}
 <button type="submit" class="btn btn-primary">カートに入れる</button>
 </form>
 </section>{{end}}

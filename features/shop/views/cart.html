@@ -16,6 +16,7 @@
 {{if .Buyable}}<p class="nowrap">{{.UnitPrice}}（税込）</p>
 {{with .OldPrice}}<p>価格が変わりました（前: {{.}}）</p>{{end}}
 {{with .LeadTime}}<p>受注生産: {{.}}</p>{{end}}
+{{with .OverNote}}<p>{{.}}</p>{{end}}
 <input type="hidden" name="price-{{.ItemID}}" value="{{.PriceInput}}">
 {{else}}<p>今はお求めいただけません。数量を0にして外してください。</p>{{end}}
 </div>
@@ -23,7 +24,7 @@
 <p class="cart-line-subtotal">小計 <span class="nowrap">{{.Subtotal}}</span></p>
 </li>
 {{end}}</ul>
-{{with $.Ask}}<p><a href="{{.Href}}"{{if .External}} target="_blank" rel="noopener noreferrer"{{end}}>4つ以上ご希望のときは、お問い合わせください。</a></p>{{end}}
+{{with $.Ask}}<p><a href="{{.Href}}"{{if .External}} target="_blank" rel="noopener noreferrer"{{end}}>{{.Text}}</a></p>{{end}}
 <p><a href="/catalog">買い物を続ける</a></p>
 <p id="cart-total" tabindex="-1">商品の合計 {{.ItemsTotal}}（税込）・{{.Count}}点</p>
 <div class="action-bar">

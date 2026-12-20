@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/subtle"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -18,16 +19,15 @@ import (
 )
 
 // カートの画面の文。screens.md の SCR-1・SCR-3 と design.md の DD-5 の文。
-// 「数量は…で選んでください。」と完了の案内は実装で決めた文（verification.md の TASK-6）。
+// 「数量は…選んでください。」と完了の案内と、上限の違う行が2つ以上のときのお問い合わせの文は、
+// 実装で決めた文（verification.md の TASK-6・TASK-21）。
 const (
 	crossOriginMessage   = "お使いのブラウザでは購入できません。新しいブラウザでお試しください。"
-	limitIntroMessage    = "この商品は1回のご注文で3つまでです。"
-	contactAskMessage    = "4つ以上ご希望のときは、お問い合わせください。"
 	unavailableMessage   = "この商品は、今はお求めいただけません。"
 	lineUnavailableNote  = "今はお求めいただけません。数量を0にして外してください。"
 	goneItemTitle        = "取り扱いを終えた商品"
-	addQuantityMessage   = "数量は1から3で選んでください。"
-	cartQuantityMessage  = "数量は0から3で選んでください。"
+	addQuantityMessage   = "数量は選択肢から選んでください。"
+	contactAskMixed      = "上限より多くご希望のときは、お問い合わせください。"
 	cartFormMessage      = "送られた内容を読めませんでした。カートを開き直してください。"
 	maxCartFormBytes     = 16 << 10
 	maxCartFormLines     = 200
@@ -37,17 +37,32 @@ const (
 // cartMessages は、カートの完了の案内です。
 var cartMessages = notice.Messages{"added": "カートに入れました。", "updated": "カートを更新しました。"}
 
+// limitIntro は、上限の案内の最初の文です（SCR-1。数はその商品の上限。Q-44）。
+func limitIntro(limit int) string {
+	return fmt.Sprintf("この商品は1回のご注文で%dつまでです。", limit)
+}
+
+// contactAskText は、上限より多い数の相談をお問い合わせへ案内する文です（数は上限に1を足した数）。
+func contactAskText(limit int) string {
+	return fmt.Sprintf("%dつ以上ご希望のときは、お問い合わせください。", limit+1)
+}
+
+// overLimitNote は、運営者が上限を下げた後に、上限より多い行に出す案内です（SCR-3。SHOP-INV-70）。
+func overLimitNote(limit int) string {
+	return fmt.Sprintf("この商品は1回のご注文で%dつまでになりました。数量を%d以下にしてください。", limit, limit)
+}
+
 // limitText は、上限の数量のエラーの文です（SCR-1。カートの画面では今の数だけを言う）。
-func limitText(inCart int, fromCart bool) string {
+func limitText(limit, inCart int, fromCart bool) string {
 	switch {
 	case fromCart:
-		return limitIntroMessage + "カートに" + strconv.Itoa(inCart) + "つ入っています。"
-	case inCart >= maxQuantity:
-		return limitIntroMessage + "カートに" + strconv.Itoa(inCart) + "つ入っているので、これ以上は入れられません。"
+		return limitIntro(limit) + "カートに" + strconv.Itoa(inCart) + "つ入っています。"
+	case inCart >= limit:
+		return limitIntro(limit) + "カートに" + strconv.Itoa(inCart) + "つ入っているので、これ以上は入れられません。"
 	case inCart > 0:
-		return limitIntroMessage + "カートに" + strconv.Itoa(inCart) + "つ入っているので、あと" + strconv.Itoa(maxQuantity-inCart) + "つまで入れられます。"
+		return limitIntro(limit) + "カートに" + strconv.Itoa(inCart) + "つ入っているので、あと" + strconv.Itoa(limit-inCart) + "つまで入れられます。"
 	default:
-		return limitIntroMessage
+		return limitIntro(limit)
 	}
 }
 
@@ -95,7 +110,7 @@ func (f *Feature) handleAdd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := f.now()
-	price, err := purchasablePrice(r.Context(), f.store.db, itemID, now)
+	price, limit, err := purchasable(r.Context(), f.store.db, itemID, now)
 	if errors.Is(err, errUnavailable) {
 		f.renderMessage(w, r, http.StatusOK, "カートに入れられませんでした", unavailableMessage)
 		return
@@ -105,7 +120,7 @@ func (f *Feature) handleAdd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	owner := web.GetOwnerID(r.Context())
-	if qty < 1 || qty > maxQuantity {
+	if qty < 1 || qty > limit {
 		inCart := 0
 		if owner != "" {
 			if inCart, err = f.store.CartQuantity(r.Context(), string(owner), itemID); err != nil {
@@ -113,7 +128,7 @@ func (f *Feature) handleAdd(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		f.renderLimit(w, r, itemID, price, qty, inCart)
+		f.renderLimit(w, r, itemID, price, limitError{InCart: inCart, Limit: limit}, qty)
 		return
 	}
 	if owner == "" {
@@ -122,10 +137,10 @@ func (f *Feature) handleAdd(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	var limit *limitError
+	var over *limitError
 	switch err := f.store.AddToCart(r.Context(), string(owner), itemID, qty, now); {
-	case errors.As(err, &limit):
-		f.renderLimit(w, r, itemID, price, qty, limit.InCart)
+	case errors.As(err, &over):
+		f.renderLimit(w, r, itemID, price, *over, qty)
 	case errors.Is(err, errUnavailable):
 		f.renderMessage(w, r, http.StatusOK, "カートに入れられませんでした", unavailableMessage)
 	case err != nil:
@@ -136,27 +151,44 @@ func (f *Feature) handleAdd(w http.ResponseWriter, r *http.Request) {
 }
 
 // renderLimit は、上限を超えたときの購入の欄を、数量のエラーつきで出します（SCR-1 の上限の状態）。
-func (f *Feature) renderLimit(w http.ResponseWriter, r *http.Request, itemID int64, price, qty, inCart int) {
+// 上限が1の商品は数量の欄を出さず、文を欄の外に出します。
+func (f *Feature) renderLimit(w http.ResponseWriter, r *http.Request, itemID int64, price int, over limitError, qty int) {
 	title, err := f.store.ItemTitle(r.Context(), itemID)
 	if err != nil {
 		f.cartFail(w, err)
 		return
 	}
-	options := quantityOptions(1, maxQuantity, qty)
+	quantity := detailQuantity(over.Limit, qty)
+	text := limitText(over.Limit, over.InCart, false)
 	data := map[string]any{
 		"Title":    title,
 		"ItemHref": "/catalog/" + strconv.FormatInt(itemID, 10),
 		"ItemID":   itemID,
 		"Price":    yen(price),
-		"Quantity": form.Field{ID: "cart-qty", Name: "quantity", Label: "数量", Options: options, Error: limitText(inCart, false)},
-		"Ask":      f.contactAsk(),
+		"Ask":      f.contactAsk(contactAskText(over.Limit)),
 	}
+	if quantity.Options != nil {
+		quantity.Error = text
+	} else {
+		data["LimitError"] = text
+	}
+	data["Quantity"] = quantity
 	f.renderCartPage(w, r, http.StatusOK, "cart_add.html", data)
 }
 
-// contactAsk は、お問い合わせが有効なときだけ、4つ以上の相談の行き先を返します（SCR-1 の AC-6）。
-func (f *Feature) contactAsk() *web.ContactLink {
-	return f.ContactTarget()
+// contactAskView は、上限より多い数の相談の行き先と文です。
+type contactAskView struct {
+	web.ContactLink
+	Text string
+}
+
+// contactAsk は、お問い合わせが有効なときだけ、上限より多い数の相談の行き先を返します（SCR-1 の AC-6）。
+func (f *Feature) contactAsk(text string) *contactAskView {
+	link := f.ContactTarget()
+	if link == nil {
+		return nil
+	}
+	return &contactAskView{ContactLink: *link, Text: text}
 }
 
 // quantityOptions は、from から to までの数量の選択肢です。0 は「カートから外す」と書きます。
@@ -183,7 +215,8 @@ type cartRow struct {
 	OldPrice   string // 価格が変わったとき、前の単価
 	LeadTime   string
 	Quantity   form.Field
-	PriceInput int // 今の単価（見せた価格として送り返す）。0なら送らない
+	PriceInput int    // 今の単価（見せた価格として送り返す）。0なら送らない
+	OverNote   string // 上限を下げた後に上限より多い行の案内（SHOP-INV-70）
 	Error      string
 }
 
@@ -196,7 +229,7 @@ type cartView struct {
 }
 
 // buildCart は、カートの行から画面の値を作ります。errs は行ごとの数量のエラー、posted は送られた数量です。
-// 不変条件: SHOP-INV-10、SHOP-INV-11、SHOP-INV-52
+// 不変条件: SHOP-INV-6、SHOP-INV-10、SHOP-INV-11、SHOP-INV-52、SHOP-INV-70
 func buildCart(lines []cartLine, errs map[int64]string) cartView {
 	var v cartView
 	var calc []Line
@@ -220,7 +253,11 @@ func buildCart(lines []cartLine, errs map[int64]string) cartView {
 			if l.MadeToOrder {
 				row.LeadTime = l.LeadTime
 			}
-			field.Options = quantityOptions(0, maxQuantity, l.Quantity)
+			// 上限より多い行は、今の数のまま送れるように今の数までを選択肢に出す（増やす送り方は UpdateCart が拒む）
+			field.Options = quantityOptions(0, max(l.Limit, l.Quantity), l.Quantity)
+			if l.Quantity > l.Limit {
+				row.OverNote = overLimitNote(l.Limit)
+			}
 			v.Count += l.Quantity
 		} else {
 			row.Subtotal = "—"
@@ -240,7 +277,8 @@ func (f *Feature) handleCart(w http.ResponseWriter, r *http.Request) {
 	f.showCart(w, r, http.StatusOK, nil, cartMessages.From(r), "")
 }
 
-func (f *Feature) showCart(w http.ResponseWriter, r *http.Request, status int, errs map[int64]string, notice, formError string) {
+// showCart は、カートの画面を出します。over は上限を超えた行（あれば、行のエラーとお問い合わせの案内を出す）です。
+func (f *Feature) showCart(w http.ResponseWriter, r *http.Request, status int, over cartLimitError, notice, formError string) {
 	var lines []cartLine
 	if owner := web.GetOwnerID(r.Context()); owner != "" {
 		var err error
@@ -249,19 +287,27 @@ func (f *Feature) showCart(w http.ResponseWriter, r *http.Request, status int, e
 			return
 		}
 	}
+	errs := map[int64]string{}
+	askText := ""
+	for id, e := range over {
+		errs[id] = limitText(e.Limit, e.InCart, true)
+		if text := contactAskText(e.Limit); askText == "" || askText == text {
+			askText = text
+		} else {
+			askText = contactAskMixed // 上限の違う行が2つ以上
+		}
+	}
 	v := buildCart(lines, errs)
 	v.CSRFToken = web.GetCSRFToken(r.Context())
-	var ask *web.ContactLink
-	for _, msg := range errs {
-		if strings.HasPrefix(msg, limitIntroMessage) {
-			ask = f.contactAsk()
-		}
+	var ask *contactAskView
+	if askText != "" {
+		ask = f.contactAsk(askText)
 	}
 	f.renderCartPage(w, r, status, "cart.html", map[string]any{"Title": "カート", "Cart": v, "Notice": notice, "FormError": formError, "Ask": ask})
 }
 
 // handleUpdate は、カートの画面の数量を受けます（POST /cart）。0 の行は外します。所有者のカートにある行だけを変えます。
-// 不変条件: SHOP-INV-6、SHOP-INV-7、SHOP-INV-10、SHOP-INV-21
+// 不変条件: SHOP-INV-6、SHOP-INV-7、SHOP-INV-10、SHOP-INV-21、SHOP-INV-70
 func (f *Feature) handleUpdate(w http.ResponseWriter, r *http.Request) {
 	const route = "POST /cart"
 	if f.rejectForeign(w, r, route) {
@@ -282,34 +328,27 @@ func (f *Feature) handleUpdate(w http.ResponseWriter, r *http.Request) {
 		f.forbid(w, r, route)
 		return
 	}
-	changes, errs, ok := parseCartForm(r.PostForm)
+	changes, ok := parseCartForm(r.PostForm)
 	if !ok {
 		f.showCart(w, r, http.StatusBadRequest, nil, "", cartFormMessage)
 		return
 	}
-	if len(errs) > 0 {
+	var over cartLimitError
+	switch err := f.store.UpdateCart(r.Context(), string(owner), changes, f.now()); {
+	case errors.As(err, &over):
 		// 上限を超える数量は、今カートにある数を添えて戻す（何も変えない）
-		for id := range errs {
-			inCart, err := f.store.CartQuantity(r.Context(), string(owner), id)
-			if err != nil {
-				f.cartFail(w, err)
-				return
-			}
-			errs[id] = limitText(inCart, true)
-		}
-		f.showCart(w, r, http.StatusOK, errs, "", "")
+		f.showCart(w, r, http.StatusOK, over, "", "")
 		return
-	}
-	if err := f.store.UpdateCart(r.Context(), string(owner), changes, f.now()); err != nil {
+	case err != nil:
 		f.cartFail(w, err)
 		return
 	}
 	http.Redirect(w, r, notice.URL("/cart", "updated")+"#cart-total", http.StatusSeeOther)
 }
 
-// parseCartForm は、qty-{項目} と price-{項目} の組を読みます。形の誤りは ok が false、範囲の外（4以上）は errs に入れます。
-func parseCartForm(posted map[string][]string) (changes []cartChange, errs map[int64]string, ok bool) {
-	errs = map[int64]string{}
+// parseCartForm は、qty-{項目} と price-{項目} の組を読みます。形の誤りは ok が false です。
+// 上限は項目ごとに違うので、範囲は UpdateCart が確かめます。
+func parseCartForm(posted map[string][]string) (changes []cartChange, ok bool) {
 	for key, values := range posted {
 		raw, isQty := strings.CutPrefix(key, "qty-")
 		if !isQty {
@@ -317,27 +356,23 @@ func parseCartForm(posted map[string][]string) (changes []cartChange, errs map[i
 		}
 		id, okID := form.ID(raw)
 		if !okID || len(values) != 1 || len(changes) >= maxCartFormLines {
-			return nil, nil, false
+			return nil, false
 		}
 		qty, okQty := parseQuantity(values[0])
 		if !okQty {
-			return nil, nil, false
-		}
-		if qty > maxQuantity {
-			errs[id] = cartQuantityMessage
-			continue
+			return nil, false
 		}
 		ch := cartChange{ItemID: id, Quantity: qty}
 		if prices := posted["price-"+raw]; len(prices) > 0 {
 			p := prices[0]
 			if len(prices) != 1 || p == "" || len(p) > maxPostedPriceDigits || strings.TrimLeft(p, "0123456789") != "" {
-				return nil, nil, false
+				return nil, false
 			}
 			ch.ShownPrice, _ = strconv.Atoi(p)
 		}
 		changes = append(changes, ch)
 	}
-	return changes, errs, true
+	return changes, true
 }
 
 // renderMessage は、短い文だけの画面を出します（出どころの違い・形の誤り・買えない項目）。項目の名前は出しません。

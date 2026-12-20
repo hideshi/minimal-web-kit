@@ -239,7 +239,7 @@ func TestShop_DatabaseRejectsInvalidRows(t *testing.T) {
 		{"価格 10000000", "shop_item_terms", "INSERT INTO shop_item_terms (item_id, price_yen) VALUES (2, 10000000)", nil},
 		{"受注生産で目安が空", "shop_item_terms", "INSERT INTO shop_item_terms (item_id, price_yen, made_to_order, lead_time) VALUES (2, 3000, 1, '')", nil},
 		{"カートの数量 0", "shop_cart_lines", "INSERT INTO shop_cart_lines (owner_id, item_id, quantity, seen_price_yen, added_at, updated_at) VALUES ('owner-b', 1, 0, 5000, 1, 1)", nil},
-		{"カートの数量 4", "shop_cart_lines", "INSERT INTO shop_cart_lines (owner_id, item_id, quantity, seen_price_yen, added_at, updated_at) VALUES ('owner-b', 1, 4, 5000, 1, 1)", nil},
+		{"カートの数量 11", "shop_cart_lines", "INSERT INTO shop_cart_lines (owner_id, item_id, quantity, seen_price_yen, added_at, updated_at) VALUES ('owner-b', 1, 11, 5000, 1, 1)", nil},
 		{"合計が商品の合計と送料の和と違う", "shop_orders", orderSQL, []any{"ORD-BBBBBBBB", "owner-b", "paid", 5000, 800, 5000, "cs_b"}},
 		{"同じ所有者の決済待ちが2つ", "shop_orders", orderSQL, []any{"ORD-CCCCCCCC", "owner-a", "pending", 5000, 800, 5800, "cs_c"}},
 		{"同じ注文に同じ送り状番号", "shop_parcels", "INSERT INTO shop_parcels (order_id, tracking_no) VALUES (1, '1111-2222-3333')", nil},

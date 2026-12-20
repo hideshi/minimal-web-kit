@@ -248,6 +248,7 @@ func TestAdminScreenshots(t *testing.T) {
 		}
 	}
 	b.do(t, setCookie(srv.URL, &http.Cookie{Name: "session", Value: cartToken}))
+	var lastItem int64
 	shoot("99h-shop-cart-empty", "/cart")
 	for i, line := range []struct {
 		title       string
@@ -255,18 +256,21 @@ func TestAdminScreenshots(t *testing.T) {
 		qty         int
 		lead        string
 		publish     bool
+		max         any // 1回の注文の上限。nil は決めていない
 	}{
-		{"ロングポンプ（青）", 12800, 12000, 1, "", true},
-		{"受注生産のショートソード（フォーム材・グリップの色を選べる長い名前の見本）", 8000, 8000, 2, "入金から3週間以内に発送", true},
-		{"販売を止めたチェーン", 3000, 3000, 1, "", false},
+		{"ロングポンプ（青）", 12800, 12000, 1, "", true, nil},
+		{"受注生産のショートソード（フォーム材・グリップの色を選べる長い名前の見本）", 8000, 8000, 2, "入金から3週間以内に発送", true, nil},
+		{"販売を止めたチェーン", 3000, 3000, 1, "", false, nil},
+		{"盾（上限を2に下げた見本）", 6000, 6000, 3, "", true, 2},
 	} {
 		id, _ := items.Save(ctx, 0, catalog.Input{Title: line.title})
+		lastItem = id
 		_ = items.SetPublished(ctx, id, line.publish)
 		mto := 0
 		if line.lead != "" {
 			mto = 1
 		}
-		if _, err := db.Exec(`INSERT INTO shop_item_terms (item_id, price_yen, made_to_order, lead_time) VALUES (?, ?, ?, ?)`, id, line.price, mto, line.lead); err != nil {
+		if _, err := db.Exec(`INSERT INTO shop_item_terms (item_id, price_yen, made_to_order, lead_time, max_quantity) VALUES (?, ?, ?, ?, ?)`, id, line.price, mto, line.lead, line.max); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := db.Exec(`INSERT INTO shop_cart_lines (owner_id, item_id, quantity, seen_price_yen, added_at, updated_at) VALUES ('shots-owner', ?, ?, ?, ?, ?)`, id, line.qty, line.seen, i, i); err != nil {
@@ -277,6 +281,7 @@ func TestAdminScreenshots(t *testing.T) {
 		t.Fatal(err)
 	}
 	shoot("99i-shop-cart", "/cart")
+	shoot("99j-shop-detail-limit-2", fmt.Sprintf("/catalog/%d", lastItem))
 	shoot("16-pages-admin", "/admin/pages")
 	shoot("17-page-form", fmt.Sprintf("/admin/pages/%d", page))
 

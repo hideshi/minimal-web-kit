@@ -766,6 +766,7 @@ AIエージェントの接続の認可とトークンは4節の `auth_agent_*` �
 | `class_id` | INTEGER | YES | 送料区分 | 同上 | NULL は既定の区分。区分を消すと NULL |
 | `made_to_order` | INTEGER | NO | 受注生産の印 | 同上 | 0か1 |
 | `lead_time` | TEXT | NO | 発送までの目安 | 同上 | 200字以内。受注生産なら空にできない |
+| `max_quantity` | INTEGER | YES | 1回の注文の上限 | 同上 | 1〜10。NULL は3（2026-12-20 に依頼者が採った。Q-44） |
 
 ### テーブル: `shop_cart_lines`
 
@@ -773,7 +774,7 @@ AIエージェントの接続の認可とトークンは4節の `auth_agent_*` �
 |---|---|---|---|---|---|
 | `owner_id` | TEXT | NO | カートの持ち主（匿名の所有者） | 所有者の削除まで | `owners.id` への外部キー（CASCADE）。注文が支払い済みになると、そのカートを空にする |
 | `item_id` | INTEGER | NO | 入れた商品 | 同上 | 参照の制約なし。項目が消えても行は残し「取り扱いを終えた商品」と出す |
-| `quantity` | INTEGER | NO | 数量 | 同上 | 1〜3 |
+| `quantity` | INTEGER | NO | 数量 | 同上 | 1〜10。項目ごとの上限（`shop_item_terms.max_quantity`）は処理で守る |
 | `seen_price_yen` | INTEGER | NO | 最後にカートで見た価格（価格が変わったことを示す） | 同上 | 決済の額には使わない |
 | `added_at` | INTEGER | NO | 入れた時刻（並び） | 同上 | |
 | `updated_at` | INTEGER | NO | 更新時刻 | 同上 | |
@@ -852,7 +853,7 @@ AIエージェントの接続の認可とトークンは4節の `auth_agent_*` �
 | `item_id` | INTEGER | YES | 注文の時の項目 | 同上 | 参照の制約なし。項目が消えても行は残す |
 | `name` | TEXT | NO | 商品名の写し | 同上 | |
 | `unit_price_yen` | INTEGER | NO | 単価の写し | 同上 | |
-| `quantity` | INTEGER | NO | 数量 | 同上 | 1〜3 |
+| `quantity` | INTEGER | NO | 数量 | 同上 | 1〜10。項目ごとの上限（`shop_item_terms.max_quantity`）は処理で守る |
 | `made_to_order` | INTEGER | NO | 受注生産の印の写し | 同上 | 0か1 |
 | `lead_time` | TEXT | NO | 発送までの目安の写し | 同上 | |
 
