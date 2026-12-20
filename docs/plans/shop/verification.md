@@ -262,19 +262,19 @@
 <!-- dev-artifact: 検証 v2 -->
 | 対象 | 範囲 | 日時 | 流した版 | コマンドまたは手順 | 結果 |
 |---|---|---|---|---|---|
-| TC-46 | TASK-4 の部分: 2つの役割で受け取り方と送料区分を作る・変える・消す。開き直した結果と、記録の出来事6行 | 2026-12-20 10:53 | TASK-4 の記録のコミット | `go test ./test/ -run TestShopShipping_AdminsManageMethodsAndClasses -count=1 -v` | 通った（2件。実装の前は作成の要求が経路の無い 403 で落ちた。地域・送料の表は TASK-5、カートの送料は TASK-7） |
-| TC-47 | TASK-4 の部分: 一般ユーザーと未ログインで、受け取り方と区分の GET 7経路と POST 6経路 | 2026-12-20 10:53 | TASK-4 の記録のコミット | `go test ./test/ -run TestShopShipping_OthersCannotManage -count=1 -v` | 通った（実装の前は準備の作成で落ちた。実装の後、試験の側が一般ユーザーの CSRF の値をカタログの画面から取ろうとして落ちたので、全員が開ける画面から取るように直した。未ログインの POST はログインの画面への移りを拒否として数える） |
-| TC-53 | TASK-4 の部分: 区分を消すと、その項目は既定の区分になる | 2026-12-20 10:53 | TASK-4 の記録のコミット | `go test ./test/ -run TestShopShipping_ItemClassIsChosen -count=1 -v` | 通った（カートの送料は TASK-7） |
-| TC-54 | 既定の区分の画面に削除が無い、削除の画面は 404、削除の要求は拒む、既定は1つ（2つ目の既定の挿入は制約で失敗） | 2026-12-20 10:53 | TASK-4 の記録のコミット | `go test ./test/ -run TestShopShipping_DefaultClassIsKept -count=1 -v` | 通った（実装の前は既定の区分の行が無く「no rows」で落ちた） |
-| TC-55 | TASK-4 の部分: 項目の区分を選んで保存し、開き直すと選ばれている。編集で変えられる。MCP の読み取りに区分の名前 | 2026-12-20 10:53 | TASK-4 の記録のコミット | `go test ./test/ -run TestShopShipping_ItemClassIsChosen -count=1 -v` | 通った（実装の前は区分の欄が無く落ちた。カートの送料は TASK-7） |
-| TC-56 | TASK-4 の部分: 作成で住所の要否を選べ、両方が保存され、一覧に出る。無料のライン0は拒む | 2026-12-20 10:53 | TASK-4 の記録のコミット | `go test ./test/ -run TestShopShipping_AddressChoiceOnCreate -count=1 -v` | 通った（実装の前は落ちた。送料の表の欄は TASK-5） |
-| TC-57 | TASK-4 の部分: 編集の画面に要否の欄が無い。要否を変える要求を両向きに送っても変わらない | 2026-12-20 10:53 | TASK-4 の記録のコミット | `go test ./test/ -run TestShopShipping_AddressChoiceIsFixed -count=1 -v` | 通った（実装の前は落ちた。送料の表の行は TASK-5） |
-| TC-58 | 説明が空と空白だけの住所の要らない受け取り方。DB への直接の挿入 | 2026-12-20 10:53 | TASK-4 の記録のコミット | `go test ./test/ -run TestShopShipping_NoAddressMethodNeedsDescription -count=1 -v` | 通った（実装の前は経路が無く落ちた） |
-| TC-189 | TASK-4 の部分: 既定の区分の部分の一意の索引、住所の要らない受け取り方の説明の CHECK | 2026-12-20 10:50 | TASK-4 の実装のコミット | `migration.sql` から1つずつ外した版で `go test ./test/ -run 'TestShopShipping' -count=1` | 通った（索引を外した版で TC-54 が、CHECK を外した版で TC-58 が落ちた） |
-| TC-215 | 無い区分の識別子を送る | 2026-12-20 10:53 | TASK-4 の記録のコミット | `go test ./test/ -run TestShopShipping_ItemClassIsChosen -count=1 -v` | 通った（実装の前は 303 で保存され落ちた） |
-| 当てはまらない | 管理画面の画面の型・経路の見本・ナビの印・一般ユーザーの拒否 | 2026-12-20 10:53 | TASK-4 の記録のコミット | `go test ./test/ -run 'TestAdmin' -count=1` と `go test ./test/ -run 'TestRoleUser' -count=1` | 通った |
-| 当てはまらない | 一覧の画面の実測と画面の写し（物販の9画面） | 2026-12-20 10:53 | TASK-4 の記録のコミット | `test/browser` で `go test . -run TestLayout_ListScreensMatch -count=1` と `go test . -run TestAdminScreenshots -count=1` | 通った。写しは手元で見た（宅配便と手渡しの一覧、作成の画面、項目の編集の画面の幅360px） |
-| 当てはまらない | `test/` と、`features`・`cmd`・`internal` の全部 | 2026-12-20 10:53 | TASK-4 の記録のコミット | `go test ./test/ ./features/... ./cmd/... ./internal/... -count=1` | 落ちた（`features/pages/linkpreview` の `TestFetch_RealDialerBlocks` だけ。TASK-1 の記録と同じ、変更の前から落ちるもの） |
+| TC-46 | TASK-4 の部分: 2つの役割で受け取り方と送料区分を作る・変える・消す。開き直した結果と、記録の出来事6行 | 2026-12-20 10:53 | `75f617d` の作業ツリー | `go test ./test/ -run TestShopShipping_AdminsManageMethodsAndClasses -count=1 -v` | 通った（2件。実装の前は作成の要求が経路の無い 403 で落ちた。地域・送料の表は TASK-5、カートの送料は TASK-7） |
+| TC-47 | TASK-4 の部分: 一般ユーザーと未ログインで、受け取り方と区分の GET 7経路と POST 6経路 | 2026-12-20 10:53 | `75f617d` の作業ツリー | `go test ./test/ -run TestShopShipping_OthersCannotManage -count=1 -v` | 通った（実装の前は準備の作成で落ちた。実装の後、試験の側が一般ユーザーの CSRF の値をカタログの画面から取ろうとして落ちたので、全員が開ける画面から取るように直した。未ログインの POST はログインの画面への移りを拒否として数える） |
+| TC-53 | TASK-4 の部分: 区分を消すと、その項目は既定の区分になる | 2026-12-20 10:53 | `75f617d` の作業ツリー | `go test ./test/ -run TestShopShipping_ItemClassIsChosen -count=1 -v` | 通った（カートの送料は TASK-7） |
+| TC-54 | 既定の区分の画面に削除が無い、削除の画面は 404、削除の要求は拒む、既定は1つ（2つ目の既定の挿入は制約で失敗） | 2026-12-20 10:53 | `75f617d` の作業ツリー | `go test ./test/ -run TestShopShipping_DefaultClassIsKept -count=1 -v` | 通った（実装の前は既定の区分の行が無く「no rows」で落ちた） |
+| TC-55 | TASK-4 の部分: 項目の区分を選んで保存し、開き直すと選ばれている。編集で変えられる。MCP の読み取りに区分の名前 | 2026-12-20 10:53 | `75f617d` の作業ツリー | `go test ./test/ -run TestShopShipping_ItemClassIsChosen -count=1 -v` | 通った（実装の前は区分の欄が無く落ちた。カートの送料は TASK-7） |
+| TC-56 | TASK-4 の部分: 作成で住所の要否を選べ、両方が保存され、一覧に出る。無料のライン0は拒む | 2026-12-20 10:53 | `75f617d` の作業ツリー | `go test ./test/ -run TestShopShipping_AddressChoiceOnCreate -count=1 -v` | 通った（実装の前は落ちた。送料の表の欄は TASK-5） |
+| TC-57 | TASK-4 の部分: 編集の画面に要否の欄が無い。要否を変える要求を両向きに送っても変わらない | 2026-12-20 10:53 | `75f617d` の作業ツリー | `go test ./test/ -run TestShopShipping_AddressChoiceIsFixed -count=1 -v` | 通った（実装の前は落ちた。送料の表の行は TASK-5） |
+| TC-58 | 説明が空と空白だけの住所の要らない受け取り方。DB への直接の挿入 | 2026-12-20 10:53 | `75f617d` の作業ツリー | `go test ./test/ -run TestShopShipping_NoAddressMethodNeedsDescription -count=1 -v` | 通った（実装の前は経路が無く落ちた） |
+| TC-189 | TASK-4 の部分: 既定の区分の部分の一意の索引、住所の要らない受け取り方の説明の CHECK | 2026-12-20 10:50 | `2372c4c` に試験を足した作業ツリー | `migration.sql` から1つずつ外した版で `go test ./test/ -run 'TestShopShipping' -count=1` | 通った（索引を外した版で TC-54 が、CHECK を外した版で TC-58 が落ちた） |
+| TC-215 | 無い区分の識別子を送る | 2026-12-20 10:53 | `75f617d` の作業ツリー | `go test ./test/ -run TestShopShipping_ItemClassIsChosen -count=1 -v` | 通った（実装の前は 303 で保存され落ちた） |
+| 当てはまらない | 管理画面の画面の型・経路の見本・ナビの印・一般ユーザーの拒否 | 2026-12-20 10:53 | `75f617d` の作業ツリー | `go test ./test/ -run 'TestAdmin' -count=1` と `go test ./test/ -run 'TestRoleUser' -count=1` | 通った |
+| 当てはまらない | 一覧の画面の実測と画面の写し（物販の9画面） | 2026-12-20 10:53 | `75f617d` の作業ツリー | `test/browser` で `go test . -run TestLayout_ListScreensMatch -count=1` と `go test . -run TestAdminScreenshots -count=1` | 通った。写しは手元で見た（宅配便と手渡しの一覧、作成の画面、項目の編集の画面の幅360px） |
+| 当てはまらない | `test/` と、`features`・`cmd`・`internal` の全部 | 2026-12-20 10:53 | `75f617d` の作業ツリー | `go test ./test/ ./features/... ./cmd/... ./internal/... -count=1` | 落ちた（`features/pages/linkpreview` の `TestFetch_RealDialerBlocks` だけ。TASK-1 の記録と同じ、変更の前から落ちるもの） |
 
 - RED の件数: 先に書いた7つのテストが7つとも落ちた（作成の要求は経路が無く 403、既定の区分は行が無い、新規の画面に住所の欄が無い、項目の画面に区分の欄が無い）。GREEN では7つ（TC-46 は役割ごとの部分テスト2件）が通った。手順3aで足した入力は、同じテストの中の検査として足した。
 
