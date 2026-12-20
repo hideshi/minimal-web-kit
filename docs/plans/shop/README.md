@@ -37,5 +37,5 @@
 | `design-ok` 設計を承認する | 済み（2026-12-20。Q-37） | [questions.md](questions.md) の Q-37 |
 | `sizing-after-design` 規模の判定し直し | 済み（2026-12-20。通常の道のまま。観点「モデルの検査」を要るに直した（Q-33）。承認し直しは要らない） | [sizing.md](sizing.md) の「規模の判定し直し」 |
 | `test-cases` テストケースを導く | 担当の案（2026-12-20。TC-1〜TC-211。Fable のレビュー（[review-brief-4.md](review-brief-4.md)）の指摘 RV-1〜RV-29 を直し、問い Q-38 は「両方ともおすすめで」と答えがあり反映した（AC-88・TR-23 を足し、決済待ちの注文は 404）。Q-39 も案A で確定（TC-211）。業務規則69件すべてに満たす・破るのケース、受入条件87件すべてにケース。テストケースを導くときの検査に通る（acceptance.md の E2E-1〜E2E-12 と合わせて）。AC-46・AC-86 の否定を含むかを「はい」に、DD-9 の書かないものを L-5 に合わせて直した） | [test-cases.md](test-cases.md) |
-| `tasks` 作業に分ける | 担当の案（2026-12-20。TASK-1〜TASK-19。受入条件 AC-1〜AC-88、ケース TC-1〜TC-211・E2E-1〜E2E-12 をすべて作業に結んだ。作業に分けるときの検査は通った。決定待ちの作業は無い） | [tasks.md](tasks.md) |
+| `tasks` 作業に分ける | 担当の案（2026-12-20。TASK-1〜TASK-19。受入条件 AC-1〜AC-88、ケース TC-1〜TC-211・E2E-1〜E2E-12 をすべて作業に結んだ。作業に分けるときの検査は通った。決定待ちの作業は無い。Fable のレビューを依頼中） | [tasks.md](tasks.md)、レビューの依頼 [review-brief-5.md](review-brief-5.md) |
 | `formal-check` 形式モデルで検査する | 済み（3つの対象を TLA+ で検査。設定した範囲で成り立った。反例から設計に3つ足した（I-1・I-2・I-4）。レビューと Q-36 の後に `Checkout.tla` と `ShipMail.tla` を直して検査し直した） | [models/README.md](models/README.md) |
