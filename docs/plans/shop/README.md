@@ -39,4 +39,4 @@
 | `test-cases` テストケースを導く | 担当の案（2026-12-20。TC-1〜TC-212。Fable のレビュー（[review-brief-4.md](review-brief-4.md)）の指摘 RV-1〜RV-29 を直し、問い Q-38 は「両方ともおすすめで」と答えがあり反映した（AC-88・TR-23 を足し、決済待ちの注文は 404）。Q-39 も案A で確定（TC-211）。業務規則69件すべてに満たす・破るのケース、受入条件88件すべてにケース。テストケースを導くときの検査に通る（acceptance.md の E2E-1〜E2E-12 と合わせて）。AC-46・AC-86 の否定を含むかを「はい」に、DD-9 の書かないものを L-5 に合わせて直した） | [test-cases.md](test-cases.md) |
 | `tasks` 作業に分ける | 担当の案（2026-12-20。TASK-1〜TASK-20。受入条件 AC-1〜AC-88、ケース TC-1〜TC-212・E2E-1〜E2E-12 をすべて作業に結んだ。Fable のレビュー（[review-brief-5.md](review-brief-5.md)）の指摘 TK-1〜TK-16 を直した。画面の設計の採り直し Q-40 は採られた） | [tasks.md](tasks.md) |
 | `formal-check` 形式モデルで検査する | 済み（3つの対象を TLA+ で検査。設定した範囲で成り立った。反例から設計に3つ足した（I-1・I-2・I-4）。レビューと Q-36 の後に `Checkout.tla` と `ShipMail.tla` を直して検査し直した） | [models/README.md](models/README.md) |
-| `implement` テストを先に書いて実装する | 進行中（2026-12-20。TASK-1 は実装と検証を終え、時刻の形の問い Q-41 の回答待ち。作業の一覧の TC-189 の結びつきを実装で直した） | [tasks.md](tasks.md) の「変更の事実」、[verification.md](verification.md) |
+| `implement` テストを先に書いて実装する | 進行中（2026-12-20。TASK-1 は終わり（Q-41 は UNIX 秒で確定）。作業の一覧の TC-189 の結びつきを実装で直した） | [tasks.md](tasks.md) の「変更の事実」、[verification.md](verification.md) |
