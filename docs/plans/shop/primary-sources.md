@@ -1,6 +1,6 @@
 # 物販の機能の一次情報の記録
 
-型: 一次情報の記録（hideshi/agent-skills `dev-statutory-grounding`・`dev-external-domain-survey`、`99e361c` の版）。工程 `primary-source` の成果物。取得日はどれも 2026-12-19。
+型: 一次情報の記録（hideshi/agent-skills `dev-statutory-grounding`・`dev-external-domain-survey`、`99e361c` の版）。工程 `primary-source` の成果物。取得日は、記していないものは 2026-12-19。
 
 法的な判断はしない。規則と規約に書いてあることと、それがこの機能のどの判断を縛るかだけを書く。当てはまるか、足りるかの判断が要る所は [questions.md](questions.md) に問いとして返した。引用は原文のまま写し、省いた所は「（略）」と書いた。写した後に、取得した原文と機械的に照合した（照合の手順は末尾）。
 
@@ -12,7 +12,7 @@
 | 消費税法 | 公的な規則 | 価格の表示（総額表示） | 税額の計算、インボイス |
 | 所得税法・同施行規則、電子帳簿保存法、国税庁のタックスアンサー | 公的な規則 | 個人事業者の帳簿書類と電子取引の記録の保存の期間 | 法人、記帳の方法、青色申告特別控除の要件 |
 | 個人情報の保護に関する法律（個人情報保護法） | 公的な規則 | 不要になった個人データの消去、外部への委託 | 安全管理措置の詳細、外国にある第三者への提供 |
-| Stripe（Checkout Sessions、Webhook、冪等キー、回数の制限、API キー、領収メール） | 外部のシステム | 決済の画面の作成、決済の通知の受け取りと署名の検証、届け先の読み取り、送り状 No. の書き込み | Payment Links、サブスクリプション、Connect、返金の API |
+| Stripe（Checkout Sessions、Webhook、冪等キー、回数の制限、API キー、領収メール、Link） | 外部のシステム | 決済の画面の作成（受け付ける支払い方法と Link の出し方を含む）、決済の通知の受け取りと署名の検証、届け先の読み取り、送り状 No. の書き込み | Payment Links、サブスクリプション、Connect、返金の API |
 | Stripe の禁止・制限の業種の一覧 | 外部のサービスの利用規約・利用条件 | 物販の機能で売る商品の種類 | Stripe サービス契約の全文（読んでいない。PS-29） |
 | Cloudflare Email Service（Email Sending の REST API） | 外部のシステムと利用条件 | 承諾等の通知を1通ずつ送る | Email Routing、Workers のバインディング、SMTP |
 | Twilio SendGrid（v3 Mail Send） | 外部のシステムと利用条件 | 承諾等の通知を1通ずつ送る | マーケティングのメール、予約送信、統計 |
@@ -68,6 +68,12 @@
 | PS-36 | SendGrid | Twilio SendGrid Docs「Rate Limits」。`https://www.twilio.com/docs/sendgrid/api-reference/how-to-use-the-sendgrid-v3-api/rate-limits` | 「If you exceed that limit, the API returns an HTTP 429 (Too Many Requests) status code.」。応答に `X-RateLimit-Limit`・`X-RateLimit-Remaining`・`X-RateLimit-Reset` が付く。Mail Send の上限の値は、このページに書かれていない | 確認済み |
 | PS-37 | SendGrid の利用条件 | Twilio「Acceptable Use Policy」。`https://www.twilio.com/legal/aup`。版（改定の日）はページから読めなかった | 「（略）including any of the foregoing that require (a) consent be obtained prior to transmitting, recording, collecting, or monitoring data or communications or (b) compliance with opt-out requests for any data or communications.」。SendGrid の料金とプランは読んでいない | 未確認 |
 | PS-38 | Stripe | 同仕様の `POST /v1/checkout/sessions/{session}/expire`（Expire a Checkout Session）。URL・版は PS-20 と同じ。取得日 2026-12-19 | 「A Checkout Session can be expired when it is in one of these statuses: <code>open</code>」「After it expires, a customer can’t complete a Checkout Session and customers loading the Checkout Session see a message saying the Checkout Session is expired.」 | 確認済み |
+| PS-39 | Stripe | 同仕様の `POST /v1/checkout/sessions` の `allowed_payment_method_types` と `wallet_options`。URL・版は PS-20 と同じ。取得日 2026-12-20 | `allowed_payment_method_types`: 「A list of the types of payment methods (e.g., `card`) this Checkout Session can accept.」「Unlike `payment_method_types`, this acts as a filter on the dynamically computed set of eligible payment methods rather than an explicit static list.」。`wallet_options` の `link` の `display` の値は `auto` と `never` | 確認済み |
+| PS-40 | Stripe | Stripe Docs「Link with Checkout」。`https://docs.stripe.com/payments/link/checkout-link`。取得日 2026-12-20 | 「Checkout supports Link with no additional fees, and the same pricing applies as for other card payments.」（リンクの URL は略）「Restricting payment method types doesn’t disable Link on its own. When a Checkout Session accepts cards, Checkout can offer Link to save and autofill card details, even if `allowed_payment_method_types` lists only `card`.」「To hide Link for one Checkout Session without changing your Dashboard settings, set wallet_options.link.display to `never` when you create the Checkout Session.」（リンクの URL は略） | 確認済み |
+| PS-41 | Stripe | Stripe Docs「Link in different payment integrations」。`https://docs.stripe.com/payments/link/link-payment-integrations`。取得日 2026-12-20 | 「All Link transactions confirm immediately, and successful payments settle to your Stripe balance on the same timeline as card payments, regardless of the payment method that funds the payment.」「To include Link in a card integration, pass `card` in the `allowed_payment_method_types` parameter.」「Passing `link` in the `allowed_payment_method_types` parameter always treats Link as a payment method, even if you also pass `card`.」 | 確認済み |
+| PS-42 | Stripe | Stripe Docs「Payment method support」の決済手段の表の Link の行。`https://docs.stripe.com/payments/payment-methods/payment-method-support`。取得日 2026-12-20 | Link の行の事業者の所在の欄に「JP」がある。お客さんの所在の欄は「Most locations」。Link の銀行払い（Instant Bank Payments）と Klarna の資料には「Available in: US」とある。日本の買い手に出る画面と、Link のプライバシーポリシーの本文は読んでいない（`link.com` は取得できなかった） | 確認済み |
+| PS-43 | Stripe | Stripe Docs「Manage default payment methods in the Dashboard」。`https://docs.stripe.com/upgrades/manage-payment-methods`。取得日 2026-12-20 | 「By default, Stripe enables cards and other common payment methods.」。Link がアカウントの作成の時から有効かは、このページに書かれていない | 確認済み |
+| PS-44 | Stripe のプライバシーポリシー | Stripe「Privacy Policy」（Last updated: November 20, 2026）。`https://stripe.com/privacy`。取得日 2026-12-20。地域ごとの版の違いは確かめていない | 「For example, Stripe may use cookies and similar technologies or the data you provide to our Business Users (such as when you input your email address on a Business User’s website) to recognize you and help you use Link when visiting our Business User’s website.」「Where permitted by applicable law, and where required with your consent or other notice requirements, we may use your Transaction Data with your Link account (where one is available) to derive insights, personalize offers and communications, and make them available to Business Users. You may opt-out by managing applicable data-sharing and advertising preferences through your Link Settings.」 | 確認済み |
 
 ## 抽出と縛る判断
 
@@ -111,6 +117,12 @@
 | PS-36 | 上限を超えると 429。残りの回数と戻る時刻がヘッダーで分かる | 429 を一時的な失敗として扱い、`X-RateLimit-Reset` を待ちの目安にする | 同上 |
 | PS-37 | 送る前に同意が要る法令や、配信の停止の求めに従うことを求める | 承諾等の通知はお客さんの同意を取って送る（PS-5・PS-6 と合う）。料金とプランは運営者が確かめる | AUP の改定、SendGrid のプランの変更 |
 | PS-38 | 開いている（`open`）決済の画面は、サイトから終わらせられる。終わった画面ではお客さんは支払えない | 決済へ進むを2回押した・戻って押し直したときに、前の決済の画面を終わらせてから新しく作る（SHOP-INV-55、AC-61）。`open` でない（支払い済みなど）ときは終わらせられない | Stripe API の版の更新、半年ごと |
+| PS-39 | 決済の画面の作成で、受け付ける支払い方法を絞れる（Stripe の管理画面で有効なものの中から）。Link を出すかを1回ごとに `never` で止められる | 支払い方法を `card` だけに明示し、Link は既定で止める（SHOP-INV-67、AC-79） | Stripe API の版の更新、半年ごと |
+| PS-40 | カードを受け付けると、支払い方法をカードだけにしても Link が出うる。止めるのは管理画面か1回ごとの指定。手数料は増えない | Link を出すかを Stripe の管理画面に任せず、サイトの設定で決める（SHOP-INV-67、Q-28） | Link の資料の更新、半年ごと |
+| PS-41 | Link の取引はすぐに確定する。`card` だけを渡すと、Link で払ってもカードの支払いとして届く。`link` を渡すと別の型になる | Link を有効にしても、支払い完了の通知で注文を確定する作りのまま（後から確定する支払いにならない）。`link` は渡さない | 同上 |
+| PS-42 | 日本の事業者で Link を使える。Link の銀行払いと後払いは米国だけ | キットの既定（止める）と、有効にしたときの手順書の前提。日本の買い手に出る画面は運営者がテスト環境で確かめる | 同上 |
+| PS-43 | Stripe の管理画面では、カードのほかの一般的な支払い方法も既定で有効になる | 支払い方法を明示し、管理画面の設定（コンビニ払いなど後から確定する支払い）に任せない（SHOP-INV-67） | 同上 |
+| PS-44 | Stripe は、事業者のサイトで入れたメールアドレスや Cookie で Link の利用者を見分け、Link のアカウントと取引の情報から特典などを作って事業者に出すことがある（利用者は止められる） | Link を既定で止める理由（データの最小化）。有効にするサイトは、プライバシーポリシーに Stripe（Link）の扱いを書く（Q-28） | Stripe のプライバシーポリシーの改定 |
 
 ## 利用規約との照らし合わせ
 
@@ -123,12 +135,14 @@
 | Cloudflare Email Service の用途の制限 | 沿う（承諾等の通知は取引のメール） | PS-34 |
 | Cloudflare の製品ごとの利用規約 | 未確認（本文を読んでいない） | PS-34 |
 | Twilio Acceptable Use Policy | 沿う（同意を取ってから送る）。改定の日は未確認 | PS-37 |
+| Stripe のプライバシーポリシー（Link） | 判断が要る（Link を有効にするサイトのプライバシーポリシーの書き方。運営者が決める。Q-28） | PS-44 |
 
 未確認のうち、設計の分岐に影響するもの:
 
 - PS-28（領収メールで承諾等の通知を代えられるか）: 方針は「サイトから送る」と決めてあり、分岐は塞がない。
 - PS-29 の Stripe サービス契約と、PS-34 の Cloudflare の製品ごとの規約: どちらもキットの設計の分岐には影響しない。運営者が契約の時に読む（本番の手順書に書く）。
 - 承諾等の通知の当てはめ（PS-4・PS-13）: 送る範囲を設定で選べるので、設計の分岐には影響しない（Q-12）。
+- PS-42・PS-43（日本の買い手に出る Link の画面、Link が管理画面で最初から有効か）: キットは要求のたびに支払い方法と Link の出し方を指定するので、設計の分岐には影響しない。有効にする運営者がテスト環境で確かめる（手順書に書く）。
 
 ## 関係の判定
 

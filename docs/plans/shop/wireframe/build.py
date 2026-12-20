@@ -836,7 +836,7 @@ def parcels_label(nums):
     return f"送り状番号（{len(nums)}個口）" if len(nums) > 1 else "送り状番号"
 
 
-def edit_page(o, *, target=None, carrier=None, tracking=None, err=False):
+def edit_page(o, *, target=None, carrier=None, tracking=None, err=False, terr=""):
     m = METHODS[o["method"]]
     carrier = o["carrier"] if carrier is None else carrier
     tracking = o["tracking"] if tracking is None else tracking
@@ -853,9 +853,9 @@ def edit_page(o, *, target=None, carrier=None, tracking=None, err=False):
     fields = ""
     if m["address"]:
         ce = "運送会社を入れてください。" if err and not carrier else ""
-        te = "送り状番号を入れてください。" if err and not tracking else ""
+        te = terr or ("送り状番号を入れてください。" if err and not tracking else "")
         fields = field("order-carrier", "運送会社", carrier, err=ce, datalist=D["carriers"], hint="前に入れた名前を候補に出します。") + textarea("order-tracking", "送り状番号", "\n".join(tracking), err=te, rows=3,
-                  hint="1行に1つ。荷物が複数のときは、行を分けて入れてください。別の注文とまとめて送るときは、同じ運送会社と送り状番号を入れてください（送料の差額の返金は Stripe の管理画面で行います）。")
+                  hint="1行に1つ。荷物が複数のときは、行を分けて入れてください。別の注文とまとめて送るときは、同じ運送会社と送り状番号を入れてください。まとめられるのは、お届け先の氏名と住所が同じ注文だけです（送料の差額の返金は Stripe の管理画面で行います）。")
     items = "、".join(f'{ITEMS[l["item"]]["name"]} × {l["qty"]}' for l in o["lines"])
     recv = h(m["name"]) + (f"（{h(o['pref'])}）" if m["address"] else "")
     summary = kv("どの注文か", [("注文番号", h(PFX + o["no"])), ("商品と数量", h(items)), ("受け取り方", recv), ("今の状態", h(o["status"]))])
@@ -872,10 +872,17 @@ def edit_page(o, *, target=None, carrier=None, tracking=None, err=False):
 
 def scr9():
     add = screen("SCR-9", "注文の編集", "admin")
-    notes = ["SHOP-INV-32 移れる状態だけ。製作中から支払い済みへ戻せる（TR-17、Q-20 の Q-R5）", "SHOP-INV-33 発送済みには運送会社と1つ以上の送り状番号が必須", "SHOP-INV-66 送り状番号は荷物ごとに1行。別の注文と同じ番号も入れられる（手でまとめる。Q-27）", "SHOP-INV-34 手渡しは受け渡し済み、住所の要る注文は発送済み", "SHOP-INV-41 保存するとメールを送る注意", "注意は本文の段落（error を使わない）"]
+    notes = ["SHOP-INV-32 移れる状態だけ。製作中から支払い済みへ戻せる（TR-17、Q-20 の Q-R5）", "SHOP-INV-33 発送済みには運送会社と1つ以上の送り状番号が必須", "SHOP-INV-66 送り状番号は荷物ごとに1行。別の注文と同じ番号は、お届け先の氏名と住所が同じときだけ入れられる（手でまとめる。Q-27、Q-29）", "SHOP-INV-34 手渡しは受け渡し済み、住所の要る注文は発送済み", "SHOP-INV-41 保存するとメールを送る注意", "注意は本文の段落（error を使わない）"]
     add("default", "製作中の注文", admin_shell(edit_page(order_by("7K3Q9P2M")), notes, "注文の管理"))
     add("error", "発送済みで送り状番号が空", admin_shell(edit_page(order_by("7K3Q9P2M"), target="発送済み", carrier="ほくと便", tracking=[], err=True), notes + ["空の欄にだけエラー（指摘 F-21）"], "注文の管理"))
     add("multi", "発送済みにする（荷物が2つ）", admin_shell(edit_page(order_by("7K3Q9P2M"), target="発送済み", carrier="ほくと便", tracking=["4821-1102-3345", "4821-1102-3351"]), notes + ["長物2本で1箱・小物3つで1箱（送料も2箱分）。送り状番号を行ごとに2つ（Q-27、AC-74）"], "注文の管理"))
+    other = PFX + "RB9MUE3S"
+    add("shared-mismatch", "ほかの注文と同じ番号（お届け先が違う）", admin_shell(edit_page(order_by("7K3Q9P2M"), target="発送済み", carrier="ほくと便", tracking=["4821-0937-5516"],
+        terr=f"送り状番号 4821-0937-5516 は注文 {other} にも入っています。お届け先の氏名か住所が違うため、まとめられません。別々に梱包し、別の送り状番号を入れてください。"),
+        notes + ["保存しない。ほかの注文の氏名と住所は出さない（SHOP-INV-66、Q-29、AC-77）", "比べた氏名と住所は残さない"], "注文の管理"))
+    add("shared-unread", "ほかの注文と同じ番号（Stripe から読めない）", admin_shell(edit_page(order_by("7K3Q9P2M"), target="発送済み", carrier="ほくと便", tracking=["4821-0937-5516"],
+        terr=f"送り状番号 4821-0937-5516 は注文 {other} にも入っています。お届け先が同じかを Stripe から確かめられなかったため、保存していません。時間をおいて、もう一度保存してください。"),
+        notes + ["Stripe に接続できない・時間切れ・拒否のときは保存しない（SHOP-INV-66、AC-78）"], "注文の管理"))
     add("paid", "支払い済みの注文", admin_shell(edit_page(order_by("Q2ZX7HNC")), notes, "注文の管理"))
     add("shipped", "発送済みの注文（訂正）", admin_shell(edit_page(order_by("RB9MUE3S")), notes + ["TR-8 終わった状態から戻すのは誤りの訂正", "SHOP-INV-64 戻すと待ちの出荷の知らせは取り消す"], "注文の管理"))
     add("hand", "手渡しの注文", admin_shell(edit_page(order_by("2DNF6Y5C")), notes, "注文の管理"))
