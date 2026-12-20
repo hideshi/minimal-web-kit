@@ -213,11 +213,14 @@ type Combobox struct {
 	Options []Option
 }
 
-// Option は Combobox の候補です。
+// Option は Combobox・Choices の候補と、Field の選択肢です。
 type Option struct {
 	Value    string
 	Label    string
 	Selected bool
+	// Invalid は、Choices の組のエラーの原因になった選択肢に aria-invalid を付ける（例: ほかの地域に入っている県）。
+	// 組の Error と一緒に使う
+	Invalid bool
 }
 
 // Paragraphs は本文を空行で段落に、段落内を改行で行に分けます。表示時はテンプレートがエスケープします。

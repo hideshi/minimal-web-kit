@@ -216,7 +216,7 @@ func (v zoneForm) areaGroups(zones []ShipZone) ([]areaGroup, bool) {
 		}
 		g.Field = form.Choices{ID: fmt.Sprintf("zone-area-%d", i), Name: "pref", Legend: a.Name, Hint: g.Others, Error: g.Error, Multiple: true, Inline: true}
 		for _, c := range g.Choices {
-			g.Field.Options = append(g.Field.Options, form.Option{Value: strconv.Itoa(c.Code), Label: c.Name, Selected: c.Checked})
+			g.Field.Options = append(g.Field.Options, form.Option{Value: strconv.Itoa(c.Code), Label: c.Name, Selected: c.Checked, Invalid: c.Invalid})
 		}
 		selectable = selectable || len(g.Choices) > 0
 		out = append(out, g)

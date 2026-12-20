@@ -135,6 +135,13 @@ func TestComponents_Choices(t *testing.T) {
 	if got := renderComponent(t, `{{template "choices" .}}`, c); !strings.Contains(got, `type="checkbox" name="role" value="site_admin">`) || !strings.Contains(got, `class="form-group choices choices-inline"`) {
 		t.Fatalf("inline checkbox group: %s", got)
 	}
+	// 誤りのもとの選択肢にだけ印を付ける（ほかの選択肢には付けない）
+	c.Error = "東京都は「関東」に入っています。"
+	c.Options = []form.Option{{Value: "13", Label: "東京都", Selected: true, Invalid: true}, {Value: "14", Label: "神奈川県"}}
+	got = renderComponent(t, `{{template "choices" .}}`, c)
+	if !strings.Contains(got, `value="13" checked aria-invalid="true">`) || strings.Contains(got, `value="14" aria-invalid`) {
+		t.Fatalf("invalid option: %s", got)
+	}
 	c.Options, c.Empty = nil, "選べるものはありません。"
 	if got := renderComponent(t, `{{template "choices" .}}`, c); !strings.Contains(got, `<p>選べるものはありません。</p>`) {
 		t.Fatalf("empty: %s", got)

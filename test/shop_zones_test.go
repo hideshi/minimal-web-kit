@@ -218,7 +218,7 @@ func TestShopZones_PrefectureTakenIsRejected(t *testing.T) {
 			t.Fatalf("%s: %d, want 400", p.path, w.Code)
 		}
 		// 誤りの文は、東京都の入った地方（関東地方）の組に結びつける
-		mustContain(t, w.Body.String(), "東京都は「関東」に入っています。先に「関東」から外してください。", `id="zone-area-1-error"`, `aria-describedby="zone-area-1-hint zone-area-1-error"`, `value="13" checked`)
+		mustContain(t, w.Body.String(), "東京都は「関東」に入っています。先に「関東」から外してください。", `id="zone-area-1-error"`, `aria-describedby="zone-area-1-hint zone-area-1-error"`, `value="13" checked aria-invalid="true"`)
 	}
 	if e.count("SELECT count(*) FROM shop_zones WHERE name='沖縄'") != 0 || e.count("SELECT count(*) FROM shop_zone_prefectures WHERE zone_id=?", kyushu) != before ||
 		e.count("SELECT count(*) FROM shop_zone_prefectures p JOIN shop_zones z ON z.id=p.zone_id WHERE p.pref_code=13 AND z.name='関東'") != 1 {

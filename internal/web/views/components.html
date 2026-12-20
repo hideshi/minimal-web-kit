@@ -91,7 +91,7 @@
   <legend>{{.Legend}}{{if .Required}}<span class="field-mark">（必須）</span>{{end}}</legend>
   {{if .Hint}}<p class="field-hint" id="{{.ID}}-hint">{{.Hint}}</p>{{end}}
   {{if .Error}}<p class="field-error" id="{{.ID}}-error">{{.Error}}</p>{{end}}
-  <div class="choices-options">{{range .Options}}<label class="choice"><input type="{{if $.Multiple}}checkbox{{else}}radio{{end}}" name="{{$.Name}}" value="{{.Value}}"{{if .Selected}} checked{{end}}{{if and $.Required (not $.Multiple)}} required{{end}}> {{.Label}}</label>{{else}}{{if $.Empty}}<p>{{$.Empty}}</p>{{end}}{{end}}</div>
+  <div class="choices-options">{{range .Options}}<label class="choice"><input type="{{if $.Multiple}}checkbox{{else}}radio{{end}}" name="{{$.Name}}" value="{{.Value}}"{{if .Selected}} checked{{end}}{{if and $.Required (not $.Multiple)}} required{{end}}{{if .Invalid}} aria-invalid="true"{{end}}> {{.Label}}</label>{{else}}{{if $.Empty}}<p>{{$.Empty}}</p>{{end}}{{end}}</div>
 </fieldset>
 {{end}}
 
