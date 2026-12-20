@@ -23,6 +23,7 @@ type Feature struct {
 	logger *slog.Logger
 	cfg    Config
 	store  *Store
+	ext    *catalogExtension
 }
 
 func NewFeature(logger *slog.Logger) *Feature { return &Feature{logger: logger} }
@@ -41,19 +42,17 @@ func (f *Feature) Init(db *sql.DB) error {
 	}
 	f.cfg = cfg
 	f.store = NewStore(db)
+	if f.ext, err = newCatalogExtension(f.store); err != nil {
+		return fmt.Errorf("shop views: %w", err)
+	}
 	return nil
 }
 
 // RegisterRoutes はCoreの経路に何も登録しません。
 func (f *Feature) RegisterRoutes(mux *http.ServeMux, sm *web.SessionManager) {}
 
-// catalogExtension は、カタログの項目に販売条件の欄を足す拡張です。
-type catalogExtension struct{}
-
-func (catalogExtension) ExtensionName() string { return "shop" }
-
-// CatalogExtension は、カタログに渡す拡張を返します。
-func (f *Feature) CatalogExtension() features.CatalogExtension { return catalogExtension{} }
+// CatalogExtension は、カタログに渡す拡張を返します（catalogext.go）。
+func (f *Feature) CatalogExtension() features.CatalogExtension { return f.ext }
 
 // MissingCatalog は、カタログが無い構成で起動を止めるエラーです。
 func (f *Feature) MissingCatalog() error { return errNoCatalog }

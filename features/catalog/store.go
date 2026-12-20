@@ -76,6 +76,15 @@ type Input struct {
 	Cover    string
 	// PublishAt は公開を始める日時です。ゼロ値なら今の値を変えません。
 	PublishAt time.Time
+	// Extensions は、拡張（物販など）の欄の値です。項目と同じトランザクションで書きます（CATALOG-INV-4）。
+	// MCP の書き込みの道具は渡さないので、拡張の値は変わりません。
+	Extensions []extensionValue
+}
+
+// extensionValue は、拡張と、その拡張が検査した値の組です。
+type extensionValue struct {
+	ext   features.CatalogExtension
+	value any
 }
 
 func (Input) LogValue() slog.Value { return slog.StringValue("[catalog input]") }
@@ -383,7 +392,14 @@ func (s *Store) save(ctx context.Context, id int64, in Input, check func(*sql.Co
 			}
 		}
 		if in.SetCover {
-			return s.saveCover(ctx, c, id, in.Cover)
+			if err := s.saveCover(ctx, c, id, in.Cover); err != nil {
+				return err
+			}
+		}
+		for _, e := range in.Extensions {
+			if err := e.ext.SaveItem(ctx, c, id, e.value); err != nil {
+				return err
+			}
 		}
 		return nil
 	})

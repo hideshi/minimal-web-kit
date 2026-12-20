@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"log/slog"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -37,6 +38,22 @@ type shopStart struct {
 // 起動に失敗したときのエラーと、ログに出た文を返します。
 func startShop(t *testing.T, s shopStart) (*sql.DB, error, string) {
 	t.Helper()
+	run := bootShop(t, s, true)
+	return run.db, run.err, run.logs.String()
+}
+
+// shopRun は、起動した構成です。
+type shopRun struct {
+	db      *sql.DB
+	routes  http.Handler
+	catalog *catalog.Feature
+	err     error
+	logs    *bytes.Buffer
+}
+
+// bootShop は、startShop の中身です。withShop が偽なら物販を登録しません（カタログだけのサイト）。
+func bootShop(t *testing.T, s shopStart, withShop bool) shopRun {
+	t.Helper()
 	t.Setenv("AUTH_ORIGIN", "")
 	t.Setenv("AUTH_RP_ID", "")
 	dir := t.TempDir()
@@ -59,26 +76,31 @@ func startShop(t *testing.T, s shopStart) (*sql.DB, error, string) {
 	}
 	t.Setenv("SITE_URL", siteURL)
 
-	var logs bytes.Buffer
-	logger := slog.New(slog.NewTextHandler(&logs, nil))
+	logs := &bytes.Buffer{}
+	logger := slog.New(slog.NewTextHandler(logs, nil))
 	core, err := store.NewSQLiteStore(filepath.Join(dir, "app.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { core.Close() })
+	run := shopRun{db: core.DB(), logs: logs}
 	reg := features.NewRegistry()
 	reg.Register(auth.NewFeature(logger))
 	if !s.withoutCatalog {
-		reg.Register(catalog.NewFeature(logger))
+		run.catalog = catalog.NewFeature(logger)
+		reg.Register(run.catalog)
 	}
-	reg.Register(shop.NewFeature(logger))
+	if withShop {
+		reg.Register(shop.NewFeature(logger))
+	}
 	for _, f := range reg.All() {
 		if err := f.Init(core.DB()); err != nil {
-			return core.DB(), err, logs.String()
+			run.err = err
+			return run
 		}
 	}
-	_, err = app.BuildRoutes(core, reg, false, logger)
-	return core.DB(), err, logs.String()
+	run.routes, run.err = app.BuildRoutes(core, reg, false, logger)
+	return run
 }
 
 func writeShopKey(t *testing.T, dir, name, value string, perm os.FileMode) string {

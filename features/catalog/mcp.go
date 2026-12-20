@@ -28,6 +28,58 @@ type mcpItem struct {
 	Category  *mcpName  `json:"category,omitempty"`
 	Tags      []mcpName `json:"tags,omitempty"`
 	UpdatedAt string    `json:"updated_at"`
+	// facts は、拡張（物販など）が足す読み取りだけの欄です。同じ階層に並べます（DD-11）。
+	facts map[string]any
+}
+
+// MarshalJSON は、項目の欄に拡張の欄を足して書きます。項目の欄と同じ名前の拡張の欄は書きません。
+func (v mcpItem) MarshalJSON() ([]byte, error) {
+	type plain mcpItem
+	b, err := json.Marshal(plain(v))
+	if err != nil || len(v.facts) == 0 {
+		return b, err
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(b, &fields); err != nil {
+		return nil, err
+	}
+	for key, value := range v.facts {
+		if _, taken := fields[key]; taken {
+			continue
+		}
+		raw, err := json.Marshal(value)
+		if err != nil {
+			return nil, err
+		}
+		fields[key] = raw
+	}
+	return json.Marshal(fields)
+}
+
+// withFacts は、拡張が足す欄を項目に付けます。
+func (f *Feature) withFacts(ctx context.Context, items []mcpItem, detail bool) ([]mcpItem, error) {
+	if len(f.extensions) == 0 || len(items) == 0 {
+		return items, nil
+	}
+	ids := make([]int64, 0, len(items))
+	for _, item := range items {
+		ids = append(ids, item.ID)
+	}
+	for _, ext := range f.extensions {
+		facts, err := ext.ItemFacts(ctx, ids, detail)
+		if err != nil {
+			return nil, err
+		}
+		for i := range items {
+			for key, value := range facts[items[i].ID] {
+				if items[i].facts == nil {
+					items[i].facts = map[string]any{}
+				}
+				items[i].facts[key] = value
+			}
+		}
+	}
+	return items, nil
 }
 
 func toMCPItem(item Item, body bool) mcpItem {
@@ -177,7 +229,7 @@ func (f *Feature) MCPTools() []features.MCPTool {
 				for _, item := range list {
 					out = append(out, toMCPItem(item, false))
 				}
-				return out, nil
+				return f.withFacts(ctx, out, false)
 			},
 		},
 		{
@@ -191,7 +243,11 @@ func (f *Feature) MCPTools() []features.MCPTool {
 				if err != nil {
 					return nil, mcpInputError(err)
 				}
-				return toMCPItem(item, true), nil
+				out, err := f.withFacts(ctx, []mcpItem{toMCPItem(item, true)}, true)
+				if err != nil {
+					return nil, err
+				}
+				return out[0], nil
 			},
 		},
 		{

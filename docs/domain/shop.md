@@ -2,7 +2,7 @@
 
 物販の今の仕様の正本です。業務モデルと採らなかった案は [plans/shop/domain-model.md](../plans/shop/domain-model.md)、設計は [plans/shop/design.md](../plans/shop/design.md)、保存データは [data-inventory.md](../data-inventory.md) の16節にあります。不変条件の番号（`SHOP-INV-n`）は業務モデルの番号をそのまま使い、扱いは `docs/domain/auth.md` と同じです。
 
-物販は作っている途中です。この文書には、実装とテストのある規則だけを載せ、作業（[plans/shop/tasks.md](../plans/shop/tasks.md)）ごとに足します。SHOP-INV-55・66 は、今は DB の制約で守る部分だけを実装しています（決済の始め直しと、ほかの注文との送り状番号の照らし合わせは後の作業で足す）。
+物販は作っている途中です。この文書には、実装とテストのある規則だけを載せ、作業（[plans/shop/tasks.md](../plans/shop/tasks.md)）ごとに足します。SHOP-INV-3 は公開の画面に出さない部分だけ（カートに入れられないことはカートの作業で足す）、SHOP-INV-55・66 は、今は DB の制約で守る部分だけを実装しています（決済の始め直しと、ほかの注文との送り状番号の照らし合わせは後の作業で足す）。
 
 ## 1. 用語
 
@@ -17,14 +17,18 @@
 | 数え方 | `counting` | 住所が要る受け取り方で、カートの商品から送料を数える方法（`per_class`・`max_class`・`per_item`） |
 | 注文 | `shop_orders` | 決済を始めた1回の買い物の記録 |
 | 荷物 | `shop_parcels` | 1つの注文を発送するときの箱の1つ。送り状番号を1つ持つ |
+| カタログの拡張 | `catalogExtension` | カタログの項目の画面・保存・MCP の読み取りに、販売条件を足す部品（カタログの `CatalogExtension` の実装） |
 | 物販の設定 | `LoadConfig` | 起動時に環境変数から読む設定。Stripe の鍵のファイル、Stripe の接続先、サイトのURL |
 
 ## 2. 不変条件
 
 | 番号 | 条件 | 守る場所 |
 |---|---|---|
-| SHOP-INV-1 | 価格は円の整数で 1〜9,999,999。空は「売らない」 | `shop_item_terms` |
-| SHOP-INV-5 | 受注生産の印のある項目は、発送までの目安（期間か期限の文）が要る | `shop_item_terms` |
+| SHOP-INV-1 | 価格は円の整数で 1〜9,999,999。空は「売らない」 | `shop_item_terms`・`parsePrice` |
+| SHOP-INV-2 | 価格は税込の総額で持ち、公開の画面で「（税込）」と示す | `price_yen`・`ItemViews` |
+| SHOP-INV-3 | 価格が空か非公開の項目は、公開の画面に価格と「カートに入れる」を出さない（カートに入れられないことは、カートの作業で足す） | `ItemViews` |
+| SHOP-INV-4 | AI エージェント（MCP）からは、価格・送料区分・受注生産の印・発送までの目安を変えられない（読むことはできる） | `ItemFacts`・`MCPDecode` |
+| SHOP-INV-5 | 受注生産の印のある項目は、発送までの目安（期間か期限の文）が要る | `shop_item_terms`・`parseItemTerms` |
 | SHOP-INV-6 | カートの1つの商品の数量は1〜3 | `shop_cart_lines` |
 | SHOP-INV-47 | Stripe の鍵と Webhook の署名の秘密は、所有者だけが読めるファイルから読む。物販を有効にして鍵のファイルに不備があると起動しない。値とパスをログに出さない | `LoadConfig`・`secretSetting` |
 | SHOP-INV-55 | 1つのカート（匿名の所有者）に、決済待ちの注文は1つだけ | `idx_shop_orders_pending_owner` |

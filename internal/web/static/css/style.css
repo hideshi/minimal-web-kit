@@ -338,6 +338,13 @@ h3 { font-size: 1.1rem; margin-top: var(--space-md); margin-bottom: var(--space-
   margin-bottom: var(--space-xs);
 }
 
+.price {
+  font-weight: 700;
+  white-space: nowrap;
+  margin-top: 0;
+  margin-bottom: var(--space-xs);
+}
+
 .card-content {
   font-size: 0.95rem;
   color: var(--color-text-sub);

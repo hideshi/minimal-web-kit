@@ -8,9 +8,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html/template"
 	"io"
 	"mime/multipart"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -448,9 +450,39 @@ type AccountDirectoryConsumer interface {
 }
 
 // CatalogExtension は、カタログの項目に欄を足す機能（例: 物販）が、カタログに渡す拡張です。
+// カタログは拡張の中身を知らず、欄の組を出す・送られた値を検査する・項目と同じトランザクションで保存する・
+// 公開の画面に出す・MCP の読み取りの道具に足す、の5つを頼むだけです。MCP の書き込みの道具は拡張の欄を受け付けません。
 type CatalogExtension interface {
 	// ExtensionName は拡張の名前です。同じ名前の拡張は1つだけ受け付けます。
 	ExtensionName() string
+	// ItemFieldset は、項目の作成・編集の画面に足す欄の組です。posted が nil なら保存済みの値（itemID が0なら新規の既定）を、
+	// そうでなければ送られた値を入れます。invalid は、この拡張の欄の誤り（無ければ nil）です。
+	ItemFieldset(ctx context.Context, itemID int64, posted url.Values, invalid *CatalogFieldError) (CatalogFieldset, error)
+	// ParseItem は、送られた値を検査して、SaveItem に渡す値を返します。誤りは *CatalogFieldError です。
+	ParseItem(posted url.Values) (any, error)
+	// SaveItem は、カタログの項目を書くのと同じトランザクション（c）の中で、拡張の値を書きます。
+	SaveItem(ctx context.Context, c *sql.Conn, itemID int64, value any) error
+	// ItemViews は、公開の一覧のカードと詳細に足す部分です。表示する値の無い項目は返しません。
+	ItemViews(ctx context.Context, itemIDs []int64) (map[int64]CatalogItemView, error)
+	// ItemFacts は、MCP の読み取りの道具が項目に足す欄です。detail が偽なら一覧に出す欄だけです。
+	ItemFacts(ctx context.Context, itemIDs []int64, detail bool) (map[int64]map[string]any, error)
+}
+
+// CatalogFieldError は、拡張の欄の入力の誤りです。Field は欄の name、Message はその欄に出す文です。
+type CatalogFieldError struct{ Field, Message string }
+
+func (e *CatalogFieldError) Error() string { return "catalog extension: invalid " + e.Field }
+
+// CatalogFieldset は、項目の作成・編集の画面に足す欄の組（fieldset と legend）です。
+type CatalogFieldset struct {
+	Legend string
+	Fields []form.Field
+}
+
+// CatalogItemView は、公開の画面に足す部分です。拡張が自分のテンプレートで描いた HTML です。
+type CatalogItemView struct {
+	Card   template.HTML // 一覧のカードの末尾
+	Detail template.HTML // 詳細の本文の前
 }
 
 // CatalogHost は、項目の拡張を受け付ける機能（features/catalog）が実装します。

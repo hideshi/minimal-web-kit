@@ -112,6 +112,7 @@ func (f *Feature) handleSave(w http.ResponseWriter, r *http.Request) {
 | 押せるカード | `card card-link` | カード全体が1つのリンクになる。リンクは `card-title` の中の `<a>` を1つだけにし、カードの中に別のリンク・ボタンを置かない（`<a>` の `::after` が全体を覆うため）。マウスの反応・フォーカスの枠・右下の矢印はCSSで付く |
 | 補足の文字 | `text-meta` | 日付・分類など。お知らせの公開日、カタログのカテゴリ等 |
 | カード | `card`、`card-title`、`card-content`、`card-badge` | 囲みの枠。角丸は `--radius-card`（ボタン・入力欄は `--radius`）。`<form class="card">` のようにフォームにも使える。直下の `btn` は、幅40rem未満では全幅、それ以上では文字の幅で左寄せになる |
+| 価格 | `price` | 物販の税込の価格（「¥5,000（税込）」）。太字で、途中で折り返さない。カタログの一覧のカードと詳細ページで使う |
 | タグの並び | `tag-list` | 印の無い横並びの `<ul>`。`role="list"` を付ける |
 | 並べる | `grid-2`、`grid-3` | 狭い画面では1列になる |
 | 本文（固定ページ）のLPの部品 | `hero`（`hero-title`・`hero-lead`・`hero-cta`）、`action-bar` の `btn`、`grid-2`・`grid-3` の `card` | 本文の `ヒーロー: `・`ボタン: `・`カード: ` の行から部品 `richtext` が描く。正本は [richtext.md](richtext.md) の2.2節。本文のカードの題名と説明の余白は `.richtext .card-title`・`.richtext .card-content` で詰める |
