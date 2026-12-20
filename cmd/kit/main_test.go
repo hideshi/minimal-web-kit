@@ -516,3 +516,48 @@ func TestRecordsToggleDependencies(t *testing.T) {
 		t.Fatal("records with federatedauth was accepted")
 	}
 }
+
+func TestShopToggleDependencies(t *testing.T) {
+	fixture(t, baseRegistration)
+	for _, dir := range []string{"features/catalog", "features/shop"} {
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(t, "features/catalog/catalog.go", bundledCatalogMarker+"\npackage catalog\n")
+	write(t, "features/shop/shop.go", bundledShopMarker+"\npackage shop\n")
+	original := read(t, "cmd/server/features.go")
+	if err := addShop(); err != nil {
+		t.Fatal(err)
+	}
+	enabled := read(t, "cmd/server/features.go")
+	for _, want := range []string{"r.Register(shop.NewFeature(logger))", "r.Register(catalog.NewFeature(logger))", "r.Register(auth.NewFeature(logger))"} {
+		if !strings.Contains(enabled, want) {
+			t.Fatalf("missing %s:\n%s", want, enabled)
+		}
+	}
+	if err := addShop(); err != nil || read(t, "cmd/server/features.go") != enabled {
+		t.Fatal("not idempotent", err)
+	}
+	// 物販はカタログの項目に販売条件を足すので、物販が有効な間はカタログを外せない
+	if err := removeCatalog(); err == nil || !strings.Contains(err.Error(), "remove-shop") || read(t, "cmd/server/features.go") != enabled {
+		t.Fatal("catalog removal was not refused while shop is enabled")
+	}
+	if err := removeShop(); err != nil {
+		t.Fatal(err)
+	}
+	if err := removeCatalog(); err != nil {
+		t.Fatal(err)
+	}
+	if err := removeAuth(); err != nil {
+		t.Fatal(err)
+	}
+	if read(t, "cmd/server/features.go") != original {
+		t.Fatal("registration not restored")
+	}
+	// 利用者のディレクトリは書き換えず、カタログも先に有効にしない
+	write(t, "features/shop/shop.go", "package shop\n")
+	if err := addShop(); err == nil || read(t, "cmd/server/features.go") != original {
+		t.Fatal("custom shop modified registration")
+	}
+}

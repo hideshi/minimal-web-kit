@@ -161,6 +161,18 @@ func main() {
 			os.Exit(1)
 		}
 		fmt.Println("Successfully enabled equipment lending with admin authentication. Site admins add items at /admin/lending-items.")
+	case "add-shop":
+		if err := addShop(); err != nil {
+			fmt.Fprintf(os.Stderr, "Error enabling shop feature: %v\n", err)
+			os.Exit(1)
+		}
+		fmt.Println("Successfully enabled the shop with the catalog and admin authentication. Set SHOP_STRIPE_SECRET_KEY_FILE, SHOP_STRIPE_WEBHOOK_SECRET_FILE and SITE_URL before starting.")
+	case "remove-shop":
+		if err := removeShop(); err != nil {
+			fmt.Fprintf(os.Stderr, "Error disabling shop feature: %v\n", err)
+			os.Exit(1)
+		}
+		fmt.Println("Shop registration disabled; stored orders are kept.")
 	case "remove-lending":
 		if err := removeLending(); err != nil {
 			fmt.Fprintf(os.Stderr, "Error disabling lending feature: %v\n", err)
@@ -225,6 +237,8 @@ func printUsage() {
 	fmt.Println("  remove-documents Disable the documents registration (stored documents are kept)")
 	fmt.Println("  add-lending   Enable equipment lending (items, slips and lines), together with admin authentication")
 	fmt.Println("  remove-lending Disable the lending registration (stored slips are kept)")
+	fmt.Println("  add-shop      Enable the shop (cart, Stripe checkout, orders), together with the catalog and admin authentication")
+	fmt.Println("  remove-shop   Disable the shop registration (stored orders are kept)")
 	fmt.Println("  add-records   Enable records (definitions in features/records/defs), together with admin authentication")
 	fmt.Println("  remove-records Disable the records registration (stored records are kept)")
 	fmt.Println("  add-mcp      Enable the MCP server for AI agents, together with admin authentication")
@@ -273,6 +287,7 @@ const (
 	bundledAnalyticsMarker = "// minimal-web-kit: bundled-feature analytics"
 	bundledRecordsMarker   = "// minimal-web-kit: bundled-feature records"
 	bundledLendingMarker   = "// minimal-web-kit: bundled-feature lending"
+	bundledShopMarker      = "// minimal-web-kit: bundled-feature shop"
 )
 
 var (
@@ -291,9 +306,10 @@ var (
 	// 業務記録は、アプリの定義を渡す入口（features/records/app）を登録する
 	recordsBundle = bundle{name: "records", label: "Records", marker: bundledRecordsMarker, dir: "records/app", needsAdmin: true}
 	lendingBundle = bundle{name: "lending", label: "Lending", marker: bundledLendingMarker, needsAdmin: true}
+	shopBundle    = bundle{name: "shop", label: "Shop", marker: bundledShopMarker, needsAdmin: true}
 
 	// bundles は全ての同梱機能です。機能を足したら、ここに加えます。
-	bundles = []bundle{siteBundle, newsBundle, catalogBundle, contactBundle, pagesBundle, mediaBundle, documentsBundle, recordsBundle, lendingBundle, analyticsBundle, mcpBundle, authBundle, oidcBundle, federatedBundle}
+	bundles = []bundle{siteBundle, newsBundle, catalogBundle, contactBundle, pagesBundle, mediaBundle, documentsBundle, recordsBundle, lendingBundle, shopBundle, analyticsBundle, mcpBundle, authBundle, oidcBundle, federatedBundle}
 )
 
 func addSite() error               { return toggleSite(true) }
@@ -322,7 +338,18 @@ func addCatalog() error {
 	}
 	return toggleBundle(catalogBundle, true)
 }
-func removeCatalog() error { return toggleBundle(catalogBundle, false) }
+
+// removeCatalog は、カタログの登録を外します。物販はカタログの項目に販売条件を足すので、物販が有効な間は外しません。
+func removeCatalog() error {
+	shop, err := enabled(shopBundle)
+	if err != nil {
+		return err
+	}
+	if shop {
+		return errors.New("the shop adds sale terms to catalog items; run remove-shop first")
+	}
+	return toggleBundle(catalogBundle, false)
+}
 
 // addContact は、お問い合わせ機能と管理者認証の登録を有効にします。
 func addContact() error {
@@ -422,6 +449,22 @@ func addLending() error {
 	return toggleBundle(lendingBundle, true)
 }
 func removeLending() error { return toggleBundle(lendingBundle, false) }
+
+// addShop は、物販と、物販が販売条件を足すカタログと、管理者認証の登録を有効にします。
+// 物販とカタログのソースを先に確認し、拒否する場合は何も変えません。
+func addShop() error {
+	if err := verifyBundle(shopBundle); err != nil {
+		return err
+	}
+	if err := verifyBundle(catalogBundle); err != nil {
+		return err
+	}
+	if err := addCatalog(); err != nil {
+		return err
+	}
+	return toggleBundle(shopBundle, true)
+}
+func removeShop() error { return toggleBundle(shopBundle, false) }
 
 func addMCP() error {
 	if err := verifyBundle(mcpBundle); err != nil {

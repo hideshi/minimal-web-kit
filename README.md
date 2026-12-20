@@ -245,6 +245,14 @@ minimal-web-kit federated-account -sub <sub> -role admin
 - 返却済みの貸出は閉じてから1年、取り消した貸出は閉じてから30日で消えます。返していない貸出は消えません。数量の貸出、予約、期限切れの通知、借りる本人による記録・返却、MCPはありません。
 - 仕様は [domain/lending.md](docs/domain/lending.md)、保存内容は[データ台帳](docs/data-inventory.md)の15節にあります。説明は公開の `/privacy` ではなく、ログイン後の `/admin/data-notice` に出ます。
 
+### 物販
+
+`make add-shop` で有効化します（カタログと管理者認証も有効になります）。カタログの項目に価格を付け、カート・Stripe の決済・注文の管理・都道府県ごとの送料の表・注文に関するメールを扱う機能です。**作っている途中**で、今は起動の検査と表の作成だけができます（画面は作業ごとに足します。[計画](docs/plans/shop/tasks.md)）。
+
+- 起動には、Stripe の秘密鍵と Webhook の署名の秘密を1行で書いた、所有者だけが読めるファイル（`SHOP_STRIPE_SECRET_KEY_FILE`・`SHOP_STRIPE_WEBHOOK_SECRET_FILE`）と、`SITE_URL` が要ります。不備があると起動しません。誤りの文とログに、鍵の値とファイルのパスは出しません。
+- 届け先の氏名・住所・メールアドレス・電話番号はサイトに保存せず、要るときに Stripe から読みます。
+- 仕様は [domain/shop.md](docs/domain/shop.md)、保存内容は[データ台帳](docs/data-inventory.md)の16節にあります。
+
 ### MCP（AIエージェント）
 
 `make add-mcp` で有効化します（管理者認証も有効になります）。AIエージェントが、許可した機能の内容を読み、下書きや編集を行えます。お知らせ・カタログ・固定ページ・社内文書・業務記録に対応し、別の機能も `features.MCPFeature` を実装すれば足せます。有効・無効は機能ごとに決め、業務記録だけは種類ごとに決めます（`features.MCPUnitsFeature`）。
@@ -334,7 +342,7 @@ minimal-web-kit federated-account -sub <sub> -role admin
 
 ### 切り替えコマンドの保護範囲
 
-`features/` の `site`・`news`・`auth`・`catalog`・`contact`・`pages`・`media`・`analytics`・`documents`・`records`・`lending`・`mcp`・`federatedauth` は同梱機能用の予約ディレクトリです。自作機能には別名を使用してください。コマンドは各機能の本体のファイル（`site.go` 等）の冒頭の識別コメント（例: `// minimal-web-kit: bundled-feature site`）と登録ファイルの構造を確認します。識別できない同名ディレクトリ、シンボリックリンク、マーカーの欠落・重複、部分的な登録、別名import等は書き換えずに拒否します。識別コメントは同梱元の目印で、真正性や未改変を証明するものではありません。
+`features/` の `site`・`news`・`auth`・`catalog`・`contact`・`pages`・`media`・`analytics`・`documents`・`records`・`lending`・`shop`・`mcp`・`federatedauth` は同梱機能用の予約ディレクトリです。自作機能には別名を使用してください。コマンドは各機能の本体のファイル（`site.go` 等）の冒頭の識別コメント（例: `// minimal-web-kit: bundled-feature site`）と登録ファイルの構造を確認します。識別できない同名ディレクトリ、シンボリックリンク、マーカーの欠落・重複、部分的な登録、別名import等は書き換えずに拒否します。識別コメントは同梱元の目印で、真正性や未改変を証明するものではありません。
 
 コマンドはテンプレートをコピー・削除せず、`cmd/server/features.go` のimportと登録行だけを変更します。登録ファイルがgofmt済みなら、変更後もgofmt済みに保ちます。将来コピー機能を追加する場合は、既存のコピー先を上書きしない保護が別途必要です。
 
@@ -362,6 +370,7 @@ minimal-web-kit federated-account -sub <sub> -role admin
 | `make add-documents` / `make remove-documents` | 社内文書の登録を有効化・無効化（Authも有効化。データは保持）。`federatedauth` とは組み合わせられません |
 | `make add-records` / `make remove-records` | 業務記録の登録を有効化・無効化（Authも有効化。データは保持）。`federatedauth` とは組み合わせられません |
 | `make add-lending` / `make remove-lending` | 備品の貸出の登録を有効化・無効化（Authも有効化。データは保持。外すと保持の期間の掃除も止まる）。`federatedauth` とは組み合わせられません |
+| `make add-shop` / `make remove-shop` | 物販の登録を有効化・無効化（カタログとAuthも有効化。データは保持）。物販が有効な間はカタログを無効化できない |
 | `make records-inventory` | 業務記録の定義から、定義の記録（`features/records/defs/records.lock.json`）と台帳の14節を作り直す。適用済みの手順の書き換え等は止める。どの環境にもまだデプロイしていない間だけ `RESET=1` で作り直せる |
 | `make add-mcp` / `make remove-mcp` | MCPサーバーの登録を有効化・無効化（Authも有効化。設定は保持）。機能ごとの有効化は `/admin/mcp` |
 | `make add-oidcop` / `make remove-oidcop` | 共通認証の提供機能。管理者認証を置き換え、外すと通常の管理者認証に戻る（連携の失効の状態は残る） |
@@ -387,7 +396,9 @@ minimal-web-kit federated-account -sub <sub> -role admin
 | `NEWS_CORS_ORIGINS` | 未設定（許可なし）。`/api/` を別ドメインから読むことを許す接続元をカンマ区切りで指定。`*` は不可 |
 | `LINE_CHANNEL_ID` / `LINE_CHANNEL_SECRET_FILE` | 未設定（LINEで一斉配信しない）。LINE の Messaging API のチャネル ID（数字）と、チャネルシークレットを1行で書いた、所有者だけが読めるファイルのパス（[お知らせ機能](#お知らせ機能)）。両方そろえて設定し、`SITE_URL` と `SITE_NAME` も必須。誤りは起動時にエラー |
 | `SITE_NAME` | `minimal-web-kit`。サイトの名前。管理画面のヘッダー・題名・フッター、公開ページの既定の題名・ヘッダー・フッター・`og:site_name`、パスキーの登録で認証器に出る名前に使う（40文字まで。空白だけ・制御文字は起動時にエラー）。Siteの `layout.html` で `site-brand` 等を書き換えたブロックはその文面のまま |
-| `SITE_URL` | 未設定。Siteを公開するURL（例: `https://example.com`）。設定するとcanonical・OGP・Xカード・`sitemap.xml` を出力する（絶対URLが必要なため）。LINEで一斉配信する記事の URL にも使う |
+| `SITE_URL` | 未設定。Siteを公開するURL（例: `https://example.com`）。設定するとcanonical・OGP・Xカード・`sitemap.xml` を出力する（絶対URLが必要なため）。LINEで一斉配信する記事の URL にも使う。物販を有効にしたときは必須 |
+| `SHOP_STRIPE_SECRET_KEY_FILE` / `SHOP_STRIPE_WEBHOOK_SECRET_FILE` | 未設定。物販を有効にしたときに必須。Stripe の秘密鍵と、Webhook の署名の秘密を1行で書いた、所有者だけが読めるファイルのパス（[物販](#物販)）。無い・誰でも読める・空のときは起動時にエラー |
+| `SHOP_STRIPE_API_BASE` | `https://api.stripe.com`。物販が要求を送る Stripe の接続先。https のオリジンだけ。試験で偽の Stripe に向けるときに変える |
 | `HOME_PAGE_SLUG` | 未設定（今のトップのまま）。トップページ（`/`）に使う固定ページのスラッグ（[固定ページ](#固定ページ)）。そのページが公開中のときだけ `/` に出し、それ以外は今のトップを出す。設定中は `/` をキャッシュさせない。形が違う・固定ページの機能が無い・既存の経路（`privacy` 等）に当たるときは起動時にエラー |
 | `CONTACT_FORM_URL` | 未設定。Siteのお問い合わせリンク先（外部のフォーム。`https://` のみ有効。未設定時はボタン非表示）。お問い合わせ機能と同時に有効にすると起動時にエラー |
 | `CONTACT_RETENTION_DAYS` | 90。お問い合わせの保持日数（1〜365。範囲外・数字以外は起動時にエラー） |
@@ -585,6 +596,7 @@ OwnerIDはブラウザ単位の無記名の識別子で、セッション発行�
 │   ├── documents/         # 同梱機能: 社内文書
 │   ├── records/           # 同梱機能: 業務記録（defs/ に定義、app/ に登録の入口）
 │   ├── lending/           # 同梱機能: 備品の貸出（備品・伝票・明細の3つの表）
+│   ├── shop/              # 同梱機能: 物販（カート・決済・注文・送料の表。作っている途中）
 │   ├── analytics/         # 同梱機能: アクセス解析（GA4）
 │   ├── mcp/               # 同梱機能: AIエージェント向けのMCPサーバー
 │   └── federatedauth/     # 同梱機能: 共通認証の利用（別システムの認証基盤でのログイン）

@@ -1,4 +1,4 @@
-.PHONY: all build run test test-ui lint sbom verify vuln hooks clean add-site remove-site add-auth remove-auth add-news remove-news auth-setup auth-recover add-catalog remove-catalog add-contact remove-contact add-pages remove-pages add-media remove-media add-documents remove-documents add-mcp remove-mcp add-oidcop remove-oidcop add-federatedauth remove-federatedauth add-analytics remove-analytics records-inventory add-records remove-records add-lending remove-lending
+.PHONY: all build run test test-ui lint sbom verify vuln hooks clean add-site remove-site add-auth remove-auth add-news remove-news auth-setup auth-recover add-catalog remove-catalog add-contact remove-contact add-pages remove-pages add-media remove-media add-documents remove-documents add-mcp remove-mcp add-oidcop remove-oidcop add-federatedauth remove-federatedauth add-analytics remove-analytics records-inventory add-records remove-records add-lending remove-lending add-shop remove-shop
 
 BIN_NAME := minimal-web-kit
 
@@ -166,6 +166,12 @@ add-lending:
 
 remove-lending:
 	go run ./cmd/kit remove-lending
+
+add-shop:
+	go run ./cmd/kit add-shop
+
+remove-shop:
+	go run ./cmd/kit remove-shop
 
 add-mcp:
 	go run ./cmd/kit add-mcp

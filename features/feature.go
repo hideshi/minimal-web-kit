@@ -447,6 +447,27 @@ type AccountDirectoryConsumer interface {
 	SetAccountDirectory(directory AccountDirectory)
 }
 
+// CatalogExtension は、カタログの項目に欄を足す機能（例: 物販）が、カタログに渡す拡張です。
+type CatalogExtension interface {
+	// ExtensionName は拡張の名前です。同じ名前の拡張は1つだけ受け付けます。
+	ExtensionName() string
+}
+
+// CatalogHost は、項目の拡張を受け付ける機能（features/catalog）が実装します。
+type CatalogHost interface {
+	Feature
+	AddCatalogExtension(ext CatalogExtension) error
+}
+
+// CatalogExtensionFeature は、カタログの項目に欄を足す機能が実装します。
+// カタログが無い構成では、起動時にエラーになります（拡張の受け手が無いまま黙って動かない）。
+type CatalogExtensionFeature interface {
+	Feature
+	CatalogExtension() CatalogExtension
+	// MissingCatalog は、カタログが無いときに起動を止めるエラーです。
+	MissingCatalog() error
+}
+
 // AdminNavFeature は、管理画面のナビにリンク（例: お知らせ機能の「お知らせの管理」）を足す機能が実装します。
 type AdminNavFeature interface {
 	Feature

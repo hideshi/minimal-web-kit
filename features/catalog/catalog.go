@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"embed"
 	"errors"
+	"fmt"
 	"html/template"
 	"log/slog"
 	"net/http"
@@ -37,6 +38,18 @@ type Feature struct {
 	media                   features.Media
 	publicPages, adminPages map[string]*template.Template
 	layout                  *web.Layout
+	extensions              []features.CatalogExtension
+}
+
+// AddCatalogExtension は、項目に欄を足す機能（例: 物販）の拡張を受け付けます。同じ名前の拡張は2つ受け付けません。
+func (f *Feature) AddCatalogExtension(ext features.CatalogExtension) error {
+	for _, e := range f.extensions {
+		if e.ExtensionName() == ext.ExtensionName() {
+			return fmt.Errorf("catalog extension %s is registered twice", ext.ExtensionName())
+		}
+	}
+	f.extensions = append(f.extensions, ext)
+	return nil
 }
 
 func NewFeature(logger *slog.Logger) *Feature {

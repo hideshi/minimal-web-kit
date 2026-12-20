@@ -428,7 +428,7 @@
 
 ### 表と列（設計案・未実装）
 
-SQLite。`PRAGMA foreign_keys = ON` を前提にする（Core の前提と同じ）。時刻は UTC の RFC 3339 の文字列（キットのほかの表に合わせる）。
+SQLite。`PRAGMA foreign_keys = ON` を前提にする（Core の前提と同じ）。時刻は UTC の RFC 3339 の文字列（キットのほかの表に合わせる）。（実装の時に食い違いを見つけた。キットのほかの表とキットの実装のスキルは UNIX エポック秒の整数。TASK-1 の `migration.sql` は UNIX エポック秒で作り、どちらにするかを Q-41 で人に聞いている）
 
 | 表 | 1行が表すもの | 列（型、空、制約） | 規則 |
 |---|---|---|---|
@@ -506,6 +506,7 @@ SQLite。`PRAGMA foreign_keys = ON` を前提にする（Core の前提と同じ
 - `shop_mails`: (`status`, `next_at`)（送信の拾い出し）。
 - `shop_parcels`: (`tracking_no`)。
 - 実行計画で効くことを、実装の時に `EXPLAIN QUERY PLAN` で確かめる。
+- TASK-1 では、問い合わせがまだ無いので、`shop_orders` の (`status`, `updated_at`)、`shop_mails` の (`status`, `next_at`)、`shop_parcels` の (`tracking_no`) だけを作った。ほかの索引は、その索引を使う問い合わせを足す作業で、実行計画と一緒に足す。
 
 ### 移行
 
