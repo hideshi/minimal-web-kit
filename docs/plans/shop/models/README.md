@@ -20,7 +20,7 @@
 |---|---|---|---|---|
 | FM-1 | `Checkout.tla` + `Checkout.cfg`（所有者ごとの排他あり） | 二重に払えない（`AtMostOnePayment`）、払った画面の注文が消えない（`CompleteKeepsOrder`）、決済待ちは1つ（`OnePending`）、支払い済みの反映は1回（`PaidOnce`）、注文の無い支払いが起きない（`NoOrphanPayment`）。どれも確定（SHOP-INV-22・24〜26・55・63） | タブ2、決済の画面3。322,837 の状態を生成、66,303 の別の状態、待ち0、深さ30 | 成り立った |
 | FM-2 | 同 + `CheckoutNoLock.cfg`（排他なし。索引だけ） | 同上 | 深さ12で反例 | `AtMostOnePayment` に反例（問題台帳 I-1） |
-| FM-3 | 同 + `CheckoutNoLockCartCheck.cfg`（排他なし、保存でカートを確かめる） | 同上 | タブ2・画面3: 1,670,247 生成、280,200 別、待ち0、深さ30。タブ2・画面4（`CheckoutNoLockCartCheck4.cfg`）: 11,482,429 生成、1,659,948 別、深さ36。タブ3・画面3（`CheckoutNoLockCartCheck3Tabs.cfg`）: 書き直したモデルでは検査中（2026-12-20 に開始。書き直す前の版では 67,222,236 生成、9,389,061 別、深さ31 で成り立った） | 成り立った |
+| FM-3 | 同 + `CheckoutNoLockCartCheck.cfg`（排他なし、保存でカートを確かめる） | 同上 | タブ2・画面3: 1,670,247 生成、280,200 別、待ち0、深さ30。タブ2・画面4（`CheckoutNoLockCartCheck4.cfg`）: 11,482,429 生成、1,659,948 別、深さ36。タブ3・画面3（`CheckoutNoLockCartCheck3Tabs.cfg`）: 213,010,350 生成、29,138,997 別、待ち0、深さ36 | 成り立った |
 | FM-4 | 同 + `CheckoutLockCartCheck.cfg` | 同上 | FM-1 と同じ | 成り立った |
 | FM-5 | `ShipMail.tla` + `ShipMail.cfg`（送っている最中は戻す保存を受けない、応答が消えない、落ちるのは送る前だけ） | 戻した後に届かない（`NoSendWhenNotShipped`）、意図1つに1通まで（`AtMostOnePerIntent`）、発送済みにしないと送信の行が無い（`NoMailWithoutShip`）。確定（SHOP-INV-40・57・64） | 運営者の操作4、試行の上限3: 589 生成、462 別、待ち0、深さ23。操作6（`ShipMailOps6.cfg`）: 2,030 生成、1,492 別、深さ29 | 成り立った |
 | FM-6 | 同 + `ShipMailNoGuard.cfg`（戻す保存を止めない） | `NoSendWhenNotShipped` | 深さ8で反例 | 反例（問題台帳 I-2） |
