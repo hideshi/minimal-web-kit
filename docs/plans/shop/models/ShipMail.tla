@@ -9,7 +9,8 @@ CONSTANTS MaxOps,          \* 運営者の操作の回数の上限（探索を�
           MaxAttempts,     \* 最初の送信と送り直しの合計の上限（SHOP-INV-44 では 6）
           LostAck,         \* 送信サービスが受け付けたのに応答が届かないことがあるか
           RevertGuard,     \* 送信の権利が取られている間（送っている最中）は、戻す保存を受けないか
-          CrashAnytime     \* 担当が、送信サービスが受け付けた後・結果の保存の前にも落ちうるか
+          CrashAnytime,    \* 担当が、送信サービスが受け付けた後・結果の保存の前にも落ちうるか
+          ReshipFix        \* 取り消しの後にもう一度発送済みにしたら、送信の行を waiting に戻すか（Q-36 の P-4。TR-21）
 
 VARIABLES status,    \* 注文: paid, shipped
           mail,      \* none, waiting, sent, failed, manual, cancelled
@@ -24,13 +25,14 @@ vars == <<status, mail, attempts, lease, wpc, ops, intents, sends, badSends, shi
 Init == /\ status = "paid" /\ mail = "none" /\ attempts = 0 /\ lease = FALSE
         /\ wpc = "idle" /\ ops = 0 /\ intents = 0 /\ sends = 0 /\ badSends = 0 /\ shipped1 = FALSE
 
-(* 運営者: 発送済みにする。初めてなら同じ保存で送信の行を waiting で作る（TR-12） *)
+(* 運営者: 発送済みにする。初めてなら同じ保存で送信の行を waiting で作る（TR-12）。
+   取り消しの後なら waiting に戻し、新しい1通の意図にする（TR-21） *)
 Ship == /\ ops < MaxOps /\ status = "paid"
         /\ status' = "shipped" /\ ops' = ops + 1 /\ shipped1' = TRUE
-        /\ IF mail = "none"
-             THEN mail' = "waiting" /\ intents' = intents + 1
-             ELSE UNCHANGED <<mail, intents>>
-        /\ UNCHANGED <<attempts, lease, wpc, sends, badSends>>
+        /\ IF mail = "none" \/ (ReshipFix /\ mail = "cancelled")
+             THEN mail' = "waiting" /\ intents' = intents + 1 /\ attempts' = 0
+             ELSE UNCHANGED <<mail, intents, attempts>>
+        /\ UNCHANGED <<lease, wpc, sends, badSends>>
 
 (* 運営者: 戻す。waiting なら cancelled（SHOP-INV-64。TR-20） *)
 Revert == /\ ops < MaxOps /\ status = "shipped"
@@ -94,6 +96,7 @@ Spec == Init /\ [][Next]_vars
 NoSendWhenNotShipped == badSends = 0          \* 送らないとき（戻した後）に届かない
 AtMostOnePerIntent == sends <= intents        \* 意図1つに1通まで
 NoMailWithoutShip == mail # "none" => shipped1 \* 発送済みにしないと送信の行が無い
+NoStuckCancelled == ~(status = "shipped" /\ mail = "cancelled") \* 発送済みなのに知らせが取り消しのまま止まらない（レビューの D-5・D-20）
 \* 到達の確かめ
 NeverSent == mail # "sent"
 NeverCancelled == mail # "cancelled"

@@ -28,10 +28,10 @@
 | `sizing` 受付と規模の判定 | 担当の案 | [sizing.md](sizing.md) |
 | `req` 要件を書く | 済み（確認事項 Q-1〜Q-34 は回答済み（Q-21 は欠番）。画面のレビューの後に AC-60〜AC-69、再レビューの後に AC-70〜AC-73、発送のまとめ方の後に AC-74〜AC-76、Stripe Link と同じ送り状番号の確かめ方の後に AC-77〜AC-79、書き場所の回答の後に AC-80、運送会社の選択肢の後に AC-81、受入の試験の設計の後に AC-82 を足した。要件を終えるときの検査に通る） | [requirements.md](requirements.md)、[questions.md](questions.md) |
 | `primary-source` 一次情報を調べる | 済み（38項目。PS-38 は画面のレビューの後に足した。確認事項 Q-12〜Q-14 は回答済み） | [primary-sources.md](primary-sources.md) |
-| `domain-model` 業務のモデルを作る | 済み（業務規則68件、すべて確定。Q-16〜Q-31。Q-25 で担当に任された SHOP-INV-10 の直しは screen-ok で示し、了承を得た（Q-32）） | [domain-model.md](domain-model.md)（実装の時に `docs/domain/shop.md` へ移す） |
+| `domain-model` 業務のモデルを作る | 済み（業務規則69件、すべて確定。Q-16〜Q-31、Q-36。Q-25 で担当に任された SHOP-INV-10 の直しは screen-ok で示し、了承を得た（Q-32）） | [domain-model.md](domain-model.md)（実装の時に `docs/domain/shop.md` へ移す） |
 | `screen` 画面を設計する | 担当の案（21画面。別のセッションのレビュー（[review-brief-1.md](review-brief-1.md)）の指摘をすべて反映。再レビュー（[review-brief-2.md](review-brief-2.md)）の指摘も反映。了承を得た（Q-32）） | [screens.md](screens.md) |
 | `wireframe` ワイヤーを作る | 済み（21画面・86状態。キットの style.css と部品で描く。W-1〜W-4 は採用（Q-18）、W-5 は設計へ。レビューと再レビューの指摘を反映して書き出し直した） | [wireframe.md](wireframe.md)、[wireframe/index.html](wireframe/index.html) |
 | `screen-ok` 画面の設計を了承する | 済み（2026-12-20。画面の設計・ワイヤー（21画面・86状態）と SHOP-INV-10 の直しを了承。Q-32） | [questions.md](questions.md) の Q-32 |
 | `acceptance` 受入条件を確かめる | 担当の案（E2E のシナリオ12件、E2E にしない受入条件の置く層と理由、既存の E2E への影響。書き直しの案 A-1〜A-4 は Q-34 で人が採り、AC-82 を足した。形式モデルの検査は Q-33 で依頼を受けた） | [acceptance.md](acceptance.md) |
-| `design` 設計する | 担当の案（DD-1〜DD-13。T-9・T-11、DD-6 の表と列、DD-7 の送信の時間切れ、DD-10 の `form-action` の例外は Q-35 で人が採った。Fable のレビュー（[review-brief-3.md](review-brief-3.md)）の指摘を直した。人に決めてもらう問いは Q-36。規模の判定の観点「モデルの検査」は、設計の後の判定し直しで「要る」に直す（Q-33）） | [design.md](design.md) |
-| `formal-check` 形式モデルで検査する | 済み（3つの対象を TLA+ で検査。設定した範囲で成り立った。反例から設計に2つ足した） | [models/README.md](models/README.md) |
+| `design` 設計する | 担当の案（DD-1〜DD-13。T-9・T-11、DD-6 の表と列、DD-7 の送信の時間切れ、DD-10 の `form-action` の例外は Q-35 で人が採った。Fable のレビュー（[review-brief-3.md](review-brief-3.md)）の指摘を直した。人に決めてもらう問い Q-36 は人が答え、規則・完了条件・設計・画面の設計・形式モデルに反映した。規模の判定の観点「モデルの検査」は、設計の後の判定し直しで「要る」に直す（Q-33）） | [design.md](design.md) |
+| `formal-check` 形式モデルで検査する | 済み（3つの対象を TLA+ で検査。設定した範囲で成り立った。反例から設計に3つ足した（I-1・I-2・I-4）。レビューと Q-36 の後に `Checkout.tla` と `ShipMail.tla` を直して検査し直した） | [models/README.md](models/README.md) |

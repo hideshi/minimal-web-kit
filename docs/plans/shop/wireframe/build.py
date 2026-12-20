@@ -488,6 +488,9 @@ def cart_page(lines, method_key, pref, *, consent_err=False, submit_errors=(), t
     total_line = f"合計 {h(total_txt)}（税込）" if total_txt != "—" else f"商品の合計 {yen(goods)}（税込）"
     summary = "" if confirming else f"""<div class="card"><p><strong>{total_line}</strong>・{count}点</p><p>送料: {h(ship_state)}</p><p><a href="#@cart-delivery">受け取り方と決済へ</a></p></div>"""  # 案 A。決済ボタンは上に置かない
     m = METHODS.get(method_key) if method_key else None
+    lead_label = "発送の時期"
+    if m and not m["address"]:  # 手渡し: 受け取り方の説明を引渡時期に出す（SHOP-INV-58、Q-36 の P-6）
+        lead_label, lead = "お受け渡しの時期", m["desc"]
     togo = ""
     if m and fee and m["free"] is not None and goods < m["free"]:  # 案 B。送れないときは fee が None なので出ない
         togo = f'<p>あと {yen(m["free"] - goods)} で送料無料になります（{h(m["name"])}）。</p>'
@@ -511,7 +514,7 @@ def cart_page(lines, method_key, pref, *, consent_err=False, submit_errors=(), t
 <li>商品・数量・価格: 上の表のとおり（税込）</li>
 <li>送料: {h(fee_line)}</li>
 <li>お支払い: カード。次の決済の画面でお支払いいただいた時</li>
-<li>発送の時期: {h(lead)}</li>
+<li>{lead_label}: {h(lead)}</li>
 <li>申込みの期間と返品・キャンセル: <a href="#top">特定商取引法に基づく表記</a>のとおり</li>
 </ul>
 {consent}
@@ -573,7 +576,7 @@ def scr4():
             if leads:  # 注文の行に写した目安（指摘 R-14）
                 flow += '<ul class="richtext-list">' + "".join(f"<li>発送までの目安: {h(x)}</li>" for x in leads) + "</ul>"
         else:
-            flow = f'<p>受け取り方: {h(m["name"])}</p><p>{h(m["desc"])}</p><p>受け渡しの日時は、運営者からご連絡します。</p>'
+            flow = f'<p>受け取り方: {h(m["name"])}</p><p>{h(m["desc"])}</p>'
         mail = "<p>ご注文受付のお知らせを、決済の画面で入力したメールアドレスへお送りします。</p>" if (mto or SITE["scope"] == "全注文") and o["consent"] else ""
         return f"""<h1>ご注文ありがとうございます</h1>
 <div class="card"><p>ご注文番号: <strong>{h(PFX + o["no"])}</strong></p><p>この番号を控えてください。お問い合わせのときにお伝えください。</p></div>
@@ -991,7 +994,7 @@ def scr12():
         return f"""<h1>{"受け取り方の作成" if new else "受け取り方の編集"}</h1>
 <form method="post" action="#" class="card">
 {field("method-name", "名前", "" if new else m["name"], required=True, hint="カートと決済の画面に出ます。")}
-{field("method-desc", "説明", desc, optional=True, hint="カートと完了の案内に出します。例: 会場 ○○体育館、毎月第2土曜 13時〜15時")}
+{field("method-desc", "説明", desc, hint="カート・決済の画面・完了の案内・受付のメールに出します。住所の要らない受け取り方（手渡しなど）では、お渡しの時期として出すので必ず書いてください。日時と場所を後で決める場合は、決め方と、いつまでに渡すかを書いてください。受注生産の商品の目安より早い期限は書かないでください。例: ご注文の後、メールで日時と場所をご相談します。ご入金から1か月以内にお渡しします。")}
 {addr}
 {count}{flat}
 {field("method-free", "送料無料になる商品の合計", "" if new or not m["free"] else str(m["free"]), optional=True, hint="円。この額以上のご注文は送料0円。空なら無料にしません。")}
