@@ -459,7 +459,8 @@ type CatalogExtension interface {
 	// そうでなければ送られた値を入れます。invalid は、この拡張の欄の誤り（無ければ nil）です。
 	ItemFieldset(ctx context.Context, itemID int64, posted url.Values, invalid *CatalogFieldError) (CatalogFieldset, error)
 	// ParseItem は、送られた値を検査して、SaveItem に渡す値を返します。誤りは *CatalogFieldError です。
-	ParseItem(posted url.Values) (any, error)
+	// 選んだ値が拡張の持つ行（送料区分など）を指すかを読んで確かめるため、ctx を受け取ります。
+	ParseItem(ctx context.Context, posted url.Values) (any, error)
 	// SaveItem は、カタログの項目を書くのと同じトランザクション（c）の中で、拡張の値を書きます。
 	SaveItem(ctx context.Context, c *sql.Conn, itemID int64, value any) error
 	// ItemViews は、公開の一覧のカードと詳細に足す部分です。表示する値の無い項目は返しません。

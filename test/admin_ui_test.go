@@ -36,6 +36,7 @@ import (
 	"minimal-web-kit/features/pages"
 	"minimal-web-kit/features/records"
 	"minimal-web-kit/features/records/defs"
+	"minimal-web-kit/features/shop"
 	"minimal-web-kit/features/site"
 	"minimal-web-kit/internal/app"
 	"minimal-web-kit/internal/store"
@@ -69,6 +70,7 @@ func newAdminUIRegistry(logger *slog.Logger) *features.Registry {
 	reg.Register(lending.NewFeature(logger))
 	reg.Register(records.NewFeature(logger, defs.Defs, defs.Retired))
 	reg.Register(mcp.NewFeature(logger))
+	reg.Register(shop.NewFeature(logger))
 	return reg
 }
 
@@ -86,6 +88,10 @@ func setupAdminUI(t *testing.T, full bool) *adminUI {
 	t.Setenv("SITE_NAME", "見本のサイト")
 	t.Setenv("LINE_CHANNEL_ID", "1234567890")
 	t.Setenv("LINE_CHANNEL_SECRET_FILE", secret)
+	// 物販の管理画面を集めるため、決済の鍵の置き場を見本の値で埋める（Stripe へは送らない）
+	t.Setenv("SHOP_STRIPE_SECRET_KEY_FILE", writeShopKey(t, filepath.Dir(secret), "shop-secret.key", shopTestSecretKey, 0o600))
+	t.Setenv("SHOP_STRIPE_WEBHOOK_SECRET_FILE", writeShopKey(t, filepath.Dir(secret), "shop-webhook.key", shopTestWebhookSecret, 0o600))
+	t.Setenv("SHOP_STRIPE_API_BASE", "")
 	core, err := store.NewSQLiteStore(filepath.Join(t.TempDir(), "app.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -271,6 +277,28 @@ func setupAdminUI(t *testing.T, full bool) *adminUI {
 	ui.ids["lending_slip"], ui.ids["lending_item"], ui.ids["lending_item_free"] = itoa(slip), itoa(usedItem), itoa(freeItem)
 	ui.ids["lending_borrower"] = itoa(otherID)
 
+	// 物販の送料の設定: 住所の要る受け取り方と要らない受け取り方、既定でない送料区分（項目1件が使う）、既定の区分
+	for key, q := range map[string][]any{
+		"ship_method":      {`INSERT INTO shop_methods (name, needs_address, counting, free_from_yen, sort) VALUES ('宅配便', 1, 'per_class', 30000, 1)`},
+		"ship_method_hand": {`INSERT INTO shop_methods (name, description, needs_address, flat_yen, sort) VALUES ('手渡し', 'ご注文の後、メールで日時と場所をご相談します。', 0, 0, 2)`},
+		"ship_class":       {`INSERT INTO shop_classes (name, per_box) VALUES ('長物', 2)`},
+	} {
+		res, err := db.Exec(q[0].(string), q[1:]...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		id, _ := res.LastInsertId()
+		ui.ids[key] = itoa(id)
+	}
+	if _, err := db.Exec(`INSERT INTO shop_item_terms (item_id, price_yen, class_id) VALUES (?, 5000, ?)`, ui.ids["item_published"], ui.ids["ship_class"]); err != nil {
+		t.Fatal(err)
+	}
+	var defaultClass int64
+	if err := db.QueryRow(`SELECT id FROM shop_classes WHERE is_default = 1`).Scan(&defaultClass); err != nil {
+		t.Fatal(err)
+	}
+	ui.ids["ship_class_default"] = itoa(defaultClass)
+
 	// 業務記録: 自分の日報、全員の備品、削除済みのアカウント（使われたことの無いID）の日報
 	now := time.Now().Unix()
 	for key, q := range map[string][]any{
@@ -409,6 +437,15 @@ var adminSamples = []adminSample{
 	{"GET /admin/catalog/classifications/tags", "/admin/catalog/classifications/tags", "site_admin", "admin_classifications.html", kindListAdd},
 	{"GET /admin/catalog/classifications/tags/{id}", "/admin/catalog/classifications/tags/{tag}", "admin", "admin_classification.html", kindForm},
 	{"GET /admin/catalog/classifications/tags/{id}/delete", "/admin/catalog/classifications/tags/{tag_unused}/delete", "admin", "admin_classification.html", kindConfirm},
+	{"GET /admin/shop/methods", "/admin/shop/methods", "admin", "admin_shipping.html", kindList},
+	{"GET /admin/shop/methods/new", "/admin/shop/methods/new", "site_admin", "admin_method.html", kindForm},
+	{"GET /admin/shop/methods/{id}", "/admin/shop/methods/{ship_method}", "admin", "admin_method.html", kindForm},
+	{"GET /admin/shop/methods/{id}", "/admin/shop/methods/{ship_method_hand}", "site_admin", "admin_method.html", kindForm},
+	{"GET /admin/shop/methods/{id}/delete", "/admin/shop/methods/{ship_method}/delete", "admin", "admin_method.html", kindConfirm},
+	{"GET /admin/shop/classes", "/admin/shop/classes", "admin", "admin_classes.html", kindListAdd},
+	{"GET /admin/shop/classes/{id}", "/admin/shop/classes/{ship_class}", "admin", "admin_class.html", kindForm},
+	{"GET /admin/shop/classes/{id}", "/admin/shop/classes/{ship_class_default}", "site_admin", "admin_class.html", kindForm},
+	{"GET /admin/shop/classes/{id}/delete", "/admin/shop/classes/{ship_class}/delete", "admin", "admin_class.html", kindConfirm},
 	{"GET /admin/contact", "/admin/contact", "admin", "admin_messages.html", kindList},
 	{"GET /admin/contact/all", "/admin/contact/all", "admin", "admin_messages.html", kindList},
 	{"GET /admin/contact/{id}", "/admin/contact/{msg_unread}", "admin", "admin_message.html", kindDetail},
@@ -515,6 +552,11 @@ var adminFailures = []adminFailure{
 	{"/admin/catalog/classifications/tags", url.Values{"name": {" "}}, 400, "タグの管理", "classification-name", ""},
 	{"/admin/catalog/classifications/tags/{tag_unused}", url.Values{"name": {"新築"}}, 400, "タグの編集", "classification-name", "新築"},
 	{"/admin/catalog", url.Values{"title": {""}, "body": {"残す本文"}}, 400, "カタログ項目の作成", "item-title", "残す本文"},
+	{"/admin/catalog", url.Values{"title": {"残す題名"}, "class_id": {"999999"}}, 400, "カタログ項目の作成", "item-class", "残す題名"},
+	{"/admin/shop/methods", url.Values{"name": {"残す名前"}, "needs_address": {"0"}, "flat_yen": {"0"}}, 400, "受け取り方の作成", "method-description", "残す名前"},
+	{"/admin/shop/methods/{ship_method}", url.Values{"name": {""}, "counting": {"per_item"}, "free_from_yen": {"12345"}}, 400, "受け取り方の編集", "method-name", "12345"},
+	{"/admin/shop/classes", url.Values{"name": {"残す名前"}, "per_box": {"0"}}, 400, "送料区分の管理", "class-per-box", "残す名前"},
+	{"/admin/shop/classes/{ship_class}", url.Values{"name": {""}, "per_box": {"5"}}, 400, "送料区分の編集", "class-name", "5"},
 	{"/admin/catalog/{item_draft}", url.Values{"title": {"残す題名"}, "new_tags": {strings.Repeat("長", 51)}}, 400, "カタログ項目の編集", "item-new-tags", "残す題名"},
 	{"/admin/news", url.Values{"title": {""}, "body": {"残す本文"}}, 400, "お知らせの作成", "post-title", "残す本文"},
 	{"/admin/news", url.Values{"title": {"残す題名"}, "category": {"999999"}}, 400, "お知らせの作成", "post-category", "残す題名"},
@@ -1105,6 +1147,8 @@ func TestAdminUI_NavCurrent(t *testing.T) {
 		{"admin", "/admin/catalog", `<a href="/admin/catalog" aria-current="page">`},
 		{"admin", "/admin/catalog/{item_draft}", `<a href="/admin/catalog" aria-current="true">`},
 		{"admin", "/admin/catalog/classifications/categories", `<a href="/admin/catalog" aria-current="true">`},
+		{"admin", "/admin/shop/methods", `<a href="/admin/shop/methods" aria-current="page">`},
+		{"admin", "/admin/shop/classes/{ship_class}", `<a href="/admin/shop/methods" aria-current="true">`},
 		{"", "/catalog", `<a href="/catalog" aria-current="page">`},
 		{"", "/catalog?q=x", `<a href="/catalog" aria-current="page">`},
 		{"", "/catalog/{item_published}", `<a href="/catalog" aria-current="true">`},

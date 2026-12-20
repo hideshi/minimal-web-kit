@@ -1,0 +1,33 @@
+{{define "content"}}
+{{template "list-header" (listHeader .Title .Notice)}}
+{{if .Classes}}
+<div class="table-container">
+  <table>
+    <caption class="admin-caption">送料区分の一覧</caption>
+    <thead>
+      <tr>
+        <th scope="col">名前</th>
+        <th scope="col">1箱に入る数</th>
+        <th scope="col">使っている項目</th>
+        <th scope="col">操作</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range .Classes}}
+      <tr>
+        <td>{{.Name}}{{if .IsDefault}}（既定）{{end}}</td>
+        <td>{{if .PerBox}}{{.PerBox}}{{else}}—{{end}}</td>
+        <td>{{.Items}}件</td>
+        <td><a href="/admin/shop/classes/{{.ID}}">編集<span class="visually-hidden">（{{.Name}}）</span></a></td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+</div>
+{{else}}
+<p>送料区分はまだありません。</p>
+{{end}}
+<h2>送料区分の追加</h2>
+<form method="post" action="/admin/shop/classes" class="card"><input type="hidden" name="csrf_token" value="{{.CSRFToken}}">{{template "field" .Add.NameField}}{{template "field" .Add.PerBoxField}}<button type="submit" class="btn btn-primary">追加する</button></form>
+<p><a href="/admin/shop/methods">送料の設定の一覧へ戻る</a></p>
+{{end}}

@@ -1,0 +1,13 @@
+{{define "content"}}
+<h1>{{.Title}}</h1>
+{{if .Deleting}}
+<p>次の送料区分を削除します。削除すると元に戻せません。送料の表からこの区分の列が消え、{{if .Class.Items}}この区分を選んでいた{{.Class.Items}}件の項目は、{{else}}この区分を選んでいる項目はありません。この後に{{end}}既定の区分「{{.DefaultName}}」の送料で計算するようになります。</p>
+<p class="card">{{.Class.Name}}</p>
+{{template "confirm-actions" (confirm (printf "/admin/shop/classes/%d/delete" .Class.ID) (printf "/admin/shop/classes/%d" .Class.ID) .CSRFToken)}}
+{{else}}
+{{if .Class.IsDefault}}<p>この区分は既定の区分です。消せません。区分を選んでいない項目と、ほかの区分を消したときの項目は、この区分の送料で計算します。</p>{{end}}
+<form method="post" action="/admin/shop/classes/{{.Class.ID}}" class="card"><input type="hidden" name="csrf_token" value="{{.CSRFToken}}">{{template "field" .Class.NameField}}{{template "field" .Class.PerBoxField}}<button type="submit" class="btn btn-primary">変更を保存する</button></form>
+{{if not .Class.IsDefault}}<div class="action-bar"><a href="/admin/shop/classes/{{.Class.ID}}/delete" class="btn btn-danger">削除する</a></div>{{end}}
+<p><a href="/admin/shop/classes">送料区分の一覧へ戻る</a></p>
+{{end}}
+{{end}}

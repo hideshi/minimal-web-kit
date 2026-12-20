@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"math"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -25,6 +26,7 @@ import (
 	"minimal-web-kit/features/pages"
 	"minimal-web-kit/features/records"
 	"minimal-web-kit/features/records/defs"
+	"minimal-web-kit/features/shop"
 	"minimal-web-kit/internal/app"
 	"minimal-web-kit/internal/store"
 )
@@ -35,6 +37,7 @@ var listScreens = []string{
 	"/admin/contact", "/admin/contact/all", "/admin/documents", "/admin/documents/approvals", "/admin/documents/mine",
 	"/admin/documents/transfer", "/admin/document-folders", "/admin/mcp", "/admin/media", "/admin/news", "/admin/news-categories", "/admin/pages",
 	"/admin/records", "/admin/records/deleted-owners", "/admin/lending", "/admin/lending-items",
+	"/admin/shop/methods", "/admin/shop/classes",
 }
 
 // listScreenPatterns は、経路に名前の入る一覧の型の画面と、開くURLです（業務記録の種類ごとの一覧）。
@@ -85,7 +88,18 @@ const measureScreen = `(() => {
 func TestLayout_ListScreensMatch(t *testing.T) {
 	t.Setenv("AUTH_ORIGIN", "")
 	t.Setenv("AUTH_RP_ID", "")
-	core, err := store.NewSQLiteStore(filepath.Join(t.TempDir(), "app.db"))
+	// 物販の管理画面を測るため、決済の鍵の置き場を見本の値で埋める（Stripe へは送らない）
+	dir := t.TempDir()
+	for env, value := range map[string]string{"SHOP_STRIPE_SECRET_KEY_FILE": "sk_test_layout", "SHOP_STRIPE_WEBHOOK_SECRET_FILE": "whsec_layout"} {
+		file := filepath.Join(dir, env)
+		if err := os.WriteFile(file, []byte(value), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv(env, file)
+	}
+	t.Setenv("SHOP_STRIPE_API_BASE", "")
+	t.Setenv("SITE_URL", "https://example.com")
+	core, err := store.NewSQLiteStore(filepath.Join(dir, "app.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,6 +116,7 @@ func TestLayout_ListScreensMatch(t *testing.T) {
 	reg.Register(records.NewFeature(logger, defs.Defs, defs.Retired))
 	reg.Register(media.NewFeature(logger))
 	reg.Register(mcp.NewFeature(logger))
+	reg.Register(shop.NewFeature(logger))
 	for _, f := range reg.All() {
 		if err := f.Init(core.DB()); err != nil {
 			t.Fatal(err)

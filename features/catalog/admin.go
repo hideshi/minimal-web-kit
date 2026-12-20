@@ -200,7 +200,7 @@ func (f *Feature) extensionFieldsets(r *http.Request, itemID int64, v itemForm) 
 func (f *Feature) parseExtensions(r *http.Request) ([]extensionValue, *features.CatalogFieldError) {
 	values := make([]extensionValue, 0, len(f.extensions))
 	for _, ext := range f.extensions {
-		value, err := ext.ParseItem(r.PostForm)
+		value, err := ext.ParseItem(r.Context(), r.PostForm)
 		var invalid *features.CatalogFieldError
 		if errors.As(err, &invalid) {
 			return nil, invalid

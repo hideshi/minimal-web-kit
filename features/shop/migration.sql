@@ -13,6 +13,9 @@ CREATE TABLE IF NOT EXISTS shop_classes (
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_shop_classes_default ON shop_classes(is_default) WHERE is_default = 1;
 
+-- 既定の区分は、はじめから1つある（SHOP-INV-17。消せないので、作り直すことは無い）。
+INSERT INTO shop_classes (name, is_default) SELECT '通常', 1 WHERE NOT EXISTS (SELECT 1 FROM shop_classes WHERE is_default = 1);
+
 -- 項目の販売条件。価格が NULL なら売らない。class_id が NULL なら既定の区分。
 -- 受注生産の印があれば、発送までの目安は空にできない。
 CREATE TABLE IF NOT EXISTS shop_item_terms (

@@ -20,6 +20,7 @@ import (
 	"minimal-web-kit/features/contact"
 	"minimal-web-kit/features/news"
 	"minimal-web-kit/features/pages"
+	"minimal-web-kit/features/shop"
 	"minimal-web-kit/internal/app"
 	"minimal-web-kit/internal/store"
 )
@@ -39,6 +40,15 @@ func TestAdminScreenshots(t *testing.T) {
 	t.Setenv("SITE_NAME", "見本のサイト")
 	t.Setenv("LINE_CHANNEL_ID", "1234567890")
 	t.Setenv("LINE_CHANNEL_SECRET_FILE", lineSecret)
+	// 物販の送料の管理画面を撮るため、決済の鍵の置き場を見本の値で埋める（Stripe へは通信しない）
+	for env, value := range map[string]string{"SHOP_STRIPE_SECRET_KEY_FILE": "sk_test_shots", "SHOP_STRIPE_WEBHOOK_SECRET_FILE": "whsec_shots"} {
+		file := filepath.Join(filepath.Dir(lineSecret), env)
+		if err := os.WriteFile(file, []byte(value), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv(env, file)
+	}
+	t.Setenv("SHOP_STRIPE_API_BASE", "")
 	core, err := store.NewSQLiteStore(filepath.Join(t.TempDir(), "app.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -51,6 +61,7 @@ func TestAdminScreenshots(t *testing.T) {
 	reg.Register(catalog.NewFeature(logger))
 	reg.Register(contact.NewFeature(logger))
 	reg.Register(pages.NewFeature(logger))
+	reg.Register(shop.NewFeature(logger))
 	for _, f := range reg.All() {
 		if err := f.Init(core.DB()); err != nil {
 			t.Fatal(err)
@@ -117,6 +128,7 @@ func TestAdminScreenshots(t *testing.T) {
 	// 空の状態
 	shoot("01-catalog-list-empty", "/admin/catalog")
 	shoot("02-categories-empty", "/admin/catalog/classifications/categories")
+	shoot("90-shop-methods-empty", "/admin/shop/methods")
 
 	// データあり
 	ctx := context.Background()
@@ -186,6 +198,24 @@ func TestAdminScreenshots(t *testing.T) {
 		}
 	}
 	shoot("18-catalog-public", "/catalog?tag="+fmt.Sprint(tag))
+	// 送料の設定: 住所の要る受け取り方と要らない受け取り方、既定でない送料区分
+	for _, q := range []string{
+		`INSERT INTO shop_methods (name, needs_address, counting, free_from_yen, sort) VALUES ('宅配便', 1, 'per_class', 30000, 1)`,
+		`INSERT INTO shop_methods (name, description, needs_address, flat_yen, sort) VALUES ('手渡し（イベント会場）', 'ご注文の後、メールで日時と場所をご相談します。ご入金から1か月以内にお渡しします。', 0, 0, 2)`,
+		`INSERT INTO shop_classes (name, per_box) VALUES ('長物', 2)`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	shoot("91-shop-methods", "/admin/shop/methods")
+	shoot("92-shop-method-new", "/admin/shop/methods/new")
+	shoot("93-shop-method-edit", "/admin/shop/methods/1")
+	shoot("94-shop-method-delete", "/admin/shop/methods/1/delete")
+	shoot("95-shop-classes", "/admin/shop/classes")
+	shoot("96-shop-class-default", "/admin/shop/classes/1")
+	shoot("97-shop-class-delete", "/admin/shop/classes/2/delete")
+	shoot("98-catalog-form-shop", fmt.Sprintf("/admin/catalog/%d", item))
 	shoot("16-pages-admin", "/admin/pages")
 	shoot("17-page-form", fmt.Sprintf("/admin/pages/%d", page))
 

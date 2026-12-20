@@ -24,6 +24,7 @@ const (
 	priceRangeMessage    = "価格は1から9,999,999までで入れてください。"
 	leadRequiredMessage  = "受注生産の商品は、発送までの目安を入れてください。"
 	leadTooLongMessage   = "発送までの目安は200文字以内で、改行を含めずに入れてください。"
+	classMessage         = "送料区分は一覧から選んでください。"
 	maxPriceYen          = 9999999
 	maxLeadTimeRunes     = 200
 	madeToOrderHintPlain = "支払いの後に作る商品です。"
@@ -34,6 +35,7 @@ type itemTerms struct {
 	PriceYen    int
 	MadeToOrder bool
 	LeadTime    string
+	ClassID     int64 // 0なら既定の区分（class_id は NULL）
 }
 
 // parsePrice は、価格の欄の値を検査します。空なら0（売らない）を返します。
@@ -105,11 +107,11 @@ func newCatalogExtension(store *Store) (*catalogExtension, error) {
 
 func (*catalogExtension) ExtensionName() string { return "shop" }
 
-// ItemFieldset は、作成・編集の画面の「販売」の欄の組です（SCR-6）。送料区分の選択は TASK-4 で足す。
+// ItemFieldset は、作成・編集の画面の「販売」の欄の組です（SCR-6）。送料区分は選択（select）で、既定の区分が先頭です。
 func (e *catalogExtension) ItemFieldset(ctx context.Context, itemID int64, posted url.Values, invalid *features.CatalogFieldError) (features.CatalogFieldset, error) {
-	price, mto, lead := "", false, ""
+	price, mto, lead, class := "", false, "", ""
 	if posted != nil {
-		price, mto, lead = posted.Get("price"), posted.Get("made_to_order") == "1", posted.Get("lead_time")
+		price, mto, lead, class = posted.Get("price"), posted.Get("made_to_order") == "1", posted.Get("lead_time"), posted.Get("class_id")
 	} else if itemID > 0 {
 		t, err := e.store.ItemTerms(ctx, itemID)
 		if err != nil {
@@ -119,6 +121,22 @@ func (e *catalogExtension) ItemFieldset(ctx context.Context, itemID int64, poste
 			price = strconv.Itoa(t.PriceYen)
 		}
 		mto, lead = t.MadeToOrder, t.LeadTime
+		if t.ClassID > 0 {
+			class = strconv.FormatInt(t.ClassID, 10)
+		}
+	}
+	classes, err := e.store.Classes(ctx)
+	if err != nil {
+		return features.CatalogFieldset{}, err
+	}
+	var options []form.Option
+	for _, c := range classes {
+		id := strconv.FormatInt(c.ID, 10)
+		label := c.Name
+		if c.IsDefault {
+			label += "（既定）"
+		}
+		options = append(options, form.Option{Value: id, Label: label, Selected: id == class || (class == "" && c.IsDefault)})
 	}
 	fieldError := func(name string) string {
 		if invalid != nil && invalid.Field == name {
@@ -130,13 +148,29 @@ func (e *catalogExtension) ItemFieldset(ctx context.Context, itemID int64, poste
 		{ID: "item-price", Name: "price", Label: "価格", Optional: true, Value: price, MaxLength: 7, Error: fieldError("price"), Hint: "税込の円。空にすると販売しません。"},
 		{ID: "item-made-to-order", Name: "made_to_order", Label: "受注生産", Type: "checkbox", Checked: mto, Hint: madeToOrderHintPlain},
 		{ID: "item-lead-time", Name: "lead_time", Label: "発送までの目安（受注生産のとき必須）", Value: lead, MaxLength: maxLeadTimeRunes, Error: fieldError("lead_time"), Hint: "期間か期限で書きます。例: 入金から3週間以内に発送"},
+		{ID: "item-class", Name: "class_id", Label: "送料区分", Options: options, Error: fieldError("class_id"), Hint: "送料の表で、この区分の額を使います。区分は「送料の管理」の「送料区分の管理」で足します。"},
 	}}, nil
 }
 
-func (*catalogExtension) ParseItem(posted url.Values) (any, error) {
+// ParseItem は、販売条件と送料区分を検査します。送料区分は、ある区分の識別子だけを受け付けます（空は既定の区分）。
+func (e *catalogExtension) ParseItem(ctx context.Context, posted url.Values) (any, error) {
 	t, invalid := parseItemTerms(posted)
 	if invalid != nil {
 		return nil, invalid
+	}
+	if raw := strings.TrimSpace(posted.Get("class_id")); raw != "" {
+		id, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || id <= 0 {
+			return nil, &features.CatalogFieldError{Field: "class_id", Message: classMessage}
+		}
+		ok, err := e.store.ClassExists(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			return nil, &features.CatalogFieldError{Field: "class_id", Message: classMessage}
+		}
+		t.ClassID = id
 	}
 	return t, nil
 }

@@ -1,0 +1,21 @@
+{{define "content"}}
+<h1>{{.Title}}</h1>{{template "error" .Error}}
+{{if .Deleting}}
+<p>次の受け取り方を削除します。削除すると元に戻せません。カートで選べなくなります。{{if eq .Method.NeedsAddress "1"}}住所の要る受け取り方なので、送料の表も消えます。{{end}}{{if .Last}}消すと受け取り方が無くなり、ご注文を受けられなくなります。{{end}}これまでの注文の記録は残り、受け取り方の名前もそのまま出ます。</p>
+<p class="card">{{.Method.Name}}</p>
+{{template "confirm-actions" (confirm (printf "/admin/shop/methods/%d/delete" .Method.ID) (printf "/admin/shop/methods/%d" .Method.ID) .CSRFToken)}}
+{{else}}
+<form method="post" action="{{if .Method.New}}/admin/shop/methods{{else}}/admin/shop/methods/{{.Method.ID}}{{end}}" class="card">
+  <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+  {{template "field" .Fields.Name}}
+  {{template "field" .Fields.Description}}
+  {{if .Method.New}}{{template "choices" .Fields.Address}}{{else}}<p>住所の入力: {{if eq .Method.NeedsAddress "1"}}要る{{else}}要らない{{end}}（作った後は変えられません。）</p>{{end}}
+  {{with .Fields.Counting}}{{template "choices" .}}{{end}}
+  {{with .Fields.Flat}}{{template "field" .}}{{end}}
+  {{template "field" .Fields.Free}}
+  <button type="submit" class="btn btn-primary">{{if .Method.New}}受け取り方を作成する{{else}}変更を保存する{{end}}</button>
+</form>
+{{if not .Method.New}}<div class="action-bar"><a href="/admin/shop/methods/{{.Method.ID}}/delete" class="btn btn-danger">削除する</a></div>{{end}}
+<p><a href="/admin/shop/methods">送料の設定の一覧へ戻る</a></p>
+{{end}}
+{{end}}

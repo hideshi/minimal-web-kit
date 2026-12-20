@@ -1,0 +1,38 @@
+{{define "content"}}
+{{template "list-header" (listHeader .Title .Notice)}}
+<h2>受け取り方（{{len .Methods}}件）</h2>
+<div class="action-bar"><a href="/admin/shop/methods/new" class="btn btn-primary">受け取り方を作成する</a></div>
+{{if .Methods}}
+<div class="table-container">
+  <table>
+    <caption class="admin-caption">受け取り方の一覧</caption>
+    <thead>
+      <tr>
+        <th scope="col">名前</th>
+        <th scope="col">住所の入力</th>
+        <th scope="col">数え方</th>
+        <th scope="col">定額の送料</th>
+        <th scope="col">送料無料になる商品の合計</th>
+        <th scope="col">操作</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range .Methods}}
+      <tr>
+        <td>{{.Name}}</td>
+        <td>{{if .NeedsAddress}}要る{{else}}要らない{{end}}</td>
+        <td>{{.CountingLabel}}</td>
+        <td>{{.FlatLabel}}</td>
+        <td>{{.FreeLabel}}</td>
+        <td><a href="/admin/shop/methods/{{.ID}}">編集<span class="visually-hidden">（{{.Name}}）</span></a></td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+</div>
+{{else}}
+<p>受け取り方はまだありません。</p>
+{{end}}
+<h2>送料区分（{{.ClassCount}}件）</h2>
+<p><a href="/admin/shop/classes">送料区分の管理</a></p>
+{{end}}
