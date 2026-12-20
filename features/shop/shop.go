@@ -80,7 +80,7 @@ func (f *Feature) Init(db *sql.DB) error {
 	}
 	f.cfg = cfg
 	f.store = NewStore(db)
-	if f.ext, err = newCatalogExtension(f.store); err != nil {
+	if f.ext, err = newCatalogExtension(f.store, cfg.StockLeadTime); err != nil {
 		return fmt.Errorf("shop views: %w", err)
 	}
 	return nil

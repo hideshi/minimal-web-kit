@@ -92,6 +92,7 @@ func setupAdminUI(t *testing.T, full bool) *adminUI {
 	t.Setenv("SHOP_STRIPE_SECRET_KEY_FILE", writeShopKey(t, filepath.Dir(secret), "shop-secret.key", shopTestSecretKey, 0o600))
 	t.Setenv("SHOP_STRIPE_WEBHOOK_SECRET_FILE", writeShopKey(t, filepath.Dir(secret), "shop-webhook.key", shopTestWebhookSecret, 0o600))
 	t.Setenv("SHOP_STRIPE_API_BASE", "")
+	setShopTestEnv(t, nil)
 	core, err := store.NewSQLiteStore(filepath.Join(t.TempDir(), "app.db"))
 	if err != nil {
 		t.Fatal(err)

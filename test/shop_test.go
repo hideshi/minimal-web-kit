@@ -36,7 +36,30 @@ type shopStart struct {
 	webhookFile    string
 	apiBase        *string
 	siteURL        *string
-	contact        bool // お問い合わせの行き先を申告する機能も登録する
+	contact        bool              // お問い合わせの行き先を申告する機能も登録する
+	env            map[string]string // shopTestEnv の上に重ねる設定
+}
+
+// shopTestEnv は、物販の試験の既定の設定です（Stripe の鍵と SITE_URL を除く）。
+var shopTestEnv = map[string]string{
+	"SHOP_STOCK_LEAD_TIME":       "ご入金の確認後、5日以内に発送します。",
+	"SHOP_LEGAL_PAGE_PATH":       "/legal",
+	"SHOP_ACCEPTANCE_MAIL":       "",
+	"SHOP_SHIPMENT_MAIL":         "",
+	"SHOP_STRIPE_CHECKOUT_HOSTS": "",
+	"SHOP_MAIL_FROM":             "shop@example.test",
+	"SHOP_SELLER_NAME":           "見本の工房",
+}
+
+// setShopTestEnv は、物販の試験の既定の設定を入れ、over で上書きします。
+func setShopTestEnv(t *testing.T, over map[string]string) {
+	t.Helper()
+	for k, v := range shopTestEnv {
+		t.Setenv(k, v)
+	}
+	for k, v := range over {
+		t.Setenv(k, v)
+	}
 }
 
 // startShop は、管理者認証・カタログ・物販を登録して、起動と同じ順で Init と BuildRoutes を呼びます。
@@ -80,6 +103,7 @@ func bootShop(t *testing.T, s shopStart, withShop bool) shopRun {
 		siteURL = *s.siteURL
 	}
 	t.Setenv("SITE_URL", siteURL)
+	setShopTestEnv(t, s.env)
 
 	logs := &bytes.Buffer{}
 	logger := slog.New(slog.NewTextHandler(logs, nil))

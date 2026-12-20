@@ -4,7 +4,9 @@
 {{template "error" .FormError}}
 {{with .Cart}}{{if .Rows}}
 <div class="card">
-<p>商品の合計 {{.ItemsTotal}}（税込）・{{.Count}}点</p>
+<p>{{.Totals.SummaryLine}}</p>
+<p>{{.Totals.SummaryShip}}</p>
+<p><a href="#cart-checkout">受け取り方と決済へ</a></p>
 </div>
 <form method="post" action="/cart">
 <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
@@ -15,7 +17,8 @@
 <h3>{{if .Href}}<a href="{{.Href}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</h3>
 {{if .Buyable}}<p class="nowrap">{{.UnitPrice}}（税込）</p>
 {{with .OldPrice}}<p>価格が変わりました（前: {{.}}）</p>{{end}}
-{{with .LeadTime}}<p>受注生産: {{.}}</p>{{end}}
+{{with .LeadNote}}<p>{{.}}</p>{{end}}
+{{with .ShipNote}}<p class="field-error">{{.}}</p>{{end}}
 {{with .OverNote}}<p>{{.}}</p>{{end}}
 <input type="hidden" name="price-{{.ItemID}}" value="{{.PriceInput}}">
 {{else}}<p>今はお求めいただけません。数量を0にして外してください。</p>{{end}}
@@ -26,9 +29,38 @@
 {{end}}</ul>
 {{with $.Ask}}<p><a href="{{.Href}}"{{if .External}} target="_blank" rel="noopener noreferrer"{{end}}>{{.Text}}</a></p>{{end}}
 <p><a href="/catalog">買い物を続ける</a></p>
-<p id="cart-total" tabindex="-1">商品の合計 {{.ItemsTotal}}（税込）・{{.Count}}点</p>
+<h2 id="cart-checkout" tabindex="-1">受け取り方と決済</h2>
+{{template "choices" .Totals.Methods}}
+{{template "field" .Totals.Pref}}
+<div class="table-container" id="cart-total" tabindex="-1">
+<table>
+<caption>合計（税込）</caption>
+<tbody>
+<tr><th scope="row">商品の合計</th><td>{{.Totals.ItemsTotal}}</td></tr>
+<tr><th scope="row">送料</th><td>{{.Totals.Shipping}}</td></tr>
+<tr><th scope="row">合計</th><td>{{.Totals.Total}}</td></tr>
+</tbody>
+</table>
+</div>
+{{with .Totals.FreeHint}}<p>{{.}}</p>{{end}}
+<h2>ご注文の条件</h2>
+<h3>商品・数量・価格</h3>
+<p>上の「カートの中身」のとおり（価格は税込）。</p>
+<h3>送料</h3>
+<p>{{if .Totals.ShipTermsTable}}上の表のとおり。{{else}}受け取り方を選ぶと上の表に出ます。{{end}}</p>
+<h3>お支払い</h3>
+<p>カード。決済の画面でお支払いいただいた時。</p>
+<h3>{{.Totals.ShipTermsHead}}</h3>
+<p>{{.Totals.ShipTerms}}</p>
+<h3>返品・キャンセル</h3>
+<p>{{if .LegalPath}}<a href="{{.LegalPath}}">特定商取引法に基づく表記</a>のとおり。{{else}}特定商取引法に基づく表記のとおり。{{end}}</p>
+{{with .Totals.Consent}}<h2>メールでのお知らせ</h2>
+<p>{{$.Cart.Totals.ConsentText}}</p>
+{{template "field" .}}{{end}}
+<p>{{.Totals.RepeatLine}}</p>
 <div class="action-bar">
-<button type="submit" class="btn btn-secondary">数量と送料を計算し直す</button>
+<button type="submit" class="btn btn-secondary" formnovalidate>数量と送料を計算し直す</button>
+<button type="submit" class="btn btn-primary" formaction="/cart/checkout">決済へ進む</button>
 </div>
 </form>
 {{else}}

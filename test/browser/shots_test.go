@@ -52,6 +52,10 @@ func TestAdminScreenshots(t *testing.T) {
 		t.Setenv(env, file)
 	}
 	t.Setenv("SHOP_STRIPE_API_BASE", "")
+	for env, value := range map[string]string{"SHOP_STOCK_LEAD_TIME": "ご入金の確認後、5日以内に発送します。", "SHOP_LEGAL_PAGE_PATH": "/legal",
+		"SHOP_ACCEPTANCE_MAIL": "", "SHOP_SHIPMENT_MAIL": "", "SHOP_STRIPE_CHECKOUT_HOSTS": "", "SHOP_MAIL_FROM": "shop@example.test", "SHOP_SELLER_NAME": "見本の工房"} {
+		t.Setenv(env, value)
+	}
 	core, err := store.NewSQLiteStore(filepath.Join(t.TempDir(), "app.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -281,6 +285,9 @@ func TestAdminScreenshots(t *testing.T) {
 		t.Fatal(err)
 	}
 	shoot("99i-shop-cart", "/cart")
+	// 受け取り方と都道府県を選んだ後（計算し直した後に移る URL と同じ形）
+	shoot("99k-shop-cart-delivery", "/cart?method=1&pref=13")
+	shoot("99l-shop-cart-handover", "/cart?method=2")
 	shoot("99j-shop-detail-limit-2", fmt.Sprintf("/catalog/%d", lastItem))
 	shoot("16-pages-admin", "/admin/pages")
 	shoot("17-page-form", fmt.Sprintf("/admin/pages/%d", page))

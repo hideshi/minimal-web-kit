@@ -98,6 +98,10 @@ func TestLayout_ListScreensMatch(t *testing.T) {
 		t.Setenv(env, file)
 	}
 	t.Setenv("SHOP_STRIPE_API_BASE", "")
+	for env, value := range map[string]string{"SHOP_STOCK_LEAD_TIME": "ご入金の確認後、5日以内に発送します。", "SHOP_LEGAL_PAGE_PATH": "/legal",
+		"SHOP_ACCEPTANCE_MAIL": "", "SHOP_SHIPMENT_MAIL": "", "SHOP_STRIPE_CHECKOUT_HOSTS": "", "SHOP_MAIL_FROM": "shop@example.test", "SHOP_SELLER_NAME": "見本の工房"} {
+		t.Setenv(env, value)
+	}
 	t.Setenv("SITE_URL", "https://example.com")
 	core, err := store.NewSQLiteStore(filepath.Join(dir, "app.db"))
 	if err != nil {

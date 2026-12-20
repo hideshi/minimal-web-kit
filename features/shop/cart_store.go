@@ -34,7 +34,8 @@ type cartLine struct {
 	MadeToOrder bool
 	LeadTime    string
 	Buyable     bool
-	Limit       int // 今の項目の1回の注文の上限（決めていなければ3）
+	Limit       int   // 今の項目の1回の注文の上限（決めていなければ3）
+	ClassID     int64 // 今の項目の送料区分（空や消した区分なら既定の区分。SHOP-INV-17）
 }
 
 // CartLines は、所有者のカートの行を、入れた順に読みます。所有者で必ず絞ります（SHOP-INV-7）。
@@ -43,7 +44,8 @@ func (s *Store) CartLines(ctx context.Context, owner string, now int64) ([]cartL
 	rows, err := s.db.QueryContext(ctx, `SELECT l.item_id, l.quantity, l.seen_price_yen,
 			i.id IS NOT NULL,
 			COALESCE(i.status = 'published' AND (i.publish_at IS NULL OR i.publish_at <= ?), 0),
-			COALESCE(i.title, ''), COALESCE(t.price_yen, 0), COALESCE(t.made_to_order, 0), COALESCE(t.lead_time, ''), COALESCE(t.max_quantity, 0)
+			COALESCE(i.title, ''), COALESCE(t.price_yen, 0), COALESCE(t.made_to_order, 0), COALESCE(t.lead_time, ''), COALESCE(t.max_quantity, 0),
+			COALESCE(t.class_id, (SELECT id FROM shop_classes WHERE is_default = 1), 0)
 		FROM shop_cart_lines l
 		LEFT JOIN catalog_items i ON i.id = l.item_id
 		LEFT JOIN shop_item_terms t ON t.item_id = l.item_id
@@ -57,7 +59,7 @@ func (s *Store) CartLines(ctx context.Context, owner string, now int64) ([]cartL
 	for rows.Next() {
 		var l cartLine
 		var exists, published, mto int
-		if err := rows.Scan(&l.ItemID, &l.Quantity, &l.SeenPrice, &exists, &published, &l.Title, &l.PriceYen, &mto, &l.LeadTime, &l.Limit); err != nil {
+		if err := rows.Scan(&l.ItemID, &l.Quantity, &l.SeenPrice, &exists, &published, &l.Title, &l.PriceYen, &mto, &l.LeadTime, &l.Limit, &l.ClassID); err != nil {
 			return nil, err
 		}
 		l.Exists, l.Published, l.MadeToOrder = exists == 1, published == 1, mto == 1

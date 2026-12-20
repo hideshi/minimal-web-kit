@@ -130,16 +130,17 @@ func yen(n int) string {
 
 // catalogExtension は、カタログの項目に販売条件の欄を足す拡張です。カタログは物販を知らず、この口を通して呼びます。
 type catalogExtension struct {
-	store *Store
-	views *template.Template
+	store     *Store
+	views     *template.Template
+	stockLead string // 在庫品の発送の目安（S-6）
 }
 
-func newCatalogExtension(store *Store) (*catalogExtension, error) {
+func newCatalogExtension(store *Store, stockLead string) (*catalogExtension, error) {
 	views, err := web.ParseWithComponents(viewsFS, "views/item_card.html", "views/item_detail.html")
 	if err != nil {
 		return nil, err
 	}
-	return &catalogExtension{store: store, views: views}, nil
+	return &catalogExtension{store: store, views: views, stockLead: stockLead}, nil
 }
 
 func (*catalogExtension) ExtensionName() string { return "shop" }
@@ -225,12 +226,13 @@ func (e *catalogExtension) SaveItem(ctx context.Context, c *sql.Conn, itemID int
 	return e.store.SaveItemTerms(ctx, c, itemID, t)
 }
 
-// itemView は、公開の画面に出す販売条件です。
+// itemView は、公開の画面に出す販売条件です。StockLead は、受注生産でない項目の発送の目安（S-6。SHOP-INV-54）です。
 type itemView struct {
 	ItemID      int64
 	Price       string
 	MadeToOrder bool
 	LeadTime    string
+	StockLead   string
 	Quantity    form.Field // 上限が1なら選択肢が無く、詳細は数量1を隠して送る
 }
 
@@ -255,7 +257,7 @@ func (e *catalogExtension) ItemViews(ctx context.Context, itemIDs []int64) (map[
 		if t.PriceYen <= 0 {
 			continue
 		}
-		v := itemView{ItemID: id, Price: yen(t.PriceYen), MadeToOrder: t.MadeToOrder, LeadTime: t.LeadTime,
+		v := itemView{ItemID: id, Price: yen(t.PriceYen), MadeToOrder: t.MadeToOrder, LeadTime: t.LeadTime, StockLead: e.stockLead,
 			Quantity: detailQuantity(limitOf(t.MaxQuantity), 1)}
 		card, err := e.render("item_card", v)
 		if err != nil {

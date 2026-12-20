@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -76,6 +77,21 @@ func AllowScripts(w http.ResponseWriter) {
 	if w.Header().Get("Content-Security-Policy") == defaultCSP {
 		w.Header().Set("Content-Security-Policy", scriptCSP)
 	}
+}
+
+// AllowFormAction は、この応答だけ CSP の form-action に origins を足します。フォームの送信の後に、サーバーが
+// 外部のページへ 303 で移す画面（物販のカートの「決済へ進む」）でだけ使います（承認境界5。docs/plans/shop/design.md の DD-10 の G-10）。
+// origins は https のオリジン（例: https://checkout.stripe.com）。既定のCSPのときだけ置き換え、機能が独自に設定したCSPは変えません。
+func AllowFormAction(w http.ResponseWriter, origins ...string) {
+	if len(origins) == 0 || w.Header().Get("Content-Security-Policy") != defaultCSP {
+		return
+	}
+	for _, o := range origins {
+		if !strings.HasPrefix(o, "https://") || strings.ContainsAny(o, " ;'\"\r\n") {
+			return
+		}
+	}
+	w.Header().Set("Content-Security-Policy", strings.Replace(defaultCSP, "form-action 'self';", "form-action 'self' "+strings.Join(origins, " ")+";", 1))
 }
 
 // SecurityHeaders はセキュリティヘッダーを付与するミドルウェアです。

@@ -274,6 +274,32 @@ func TestAllowScripts(t *testing.T) {
 	}
 }
 
+// TestAllowFormAction は、form-action だけに足したオリジンが入り、ほかの指令と、独自のCSP・不正な値では変わらないことを確かめます
+// （物販のカートの画面の例外。docs/plans/shop/design.md の DD-10 の G-10、TC-190）。
+func TestAllowFormAction(t *testing.T) {
+	h := SecurityHeaders(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { AllowFormAction(w, "https://checkout.stripe.com") }))
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("GET", "/", nil))
+	want := strings.Replace(defaultCSP, "form-action 'self';", "form-action 'self' https://checkout.stripe.com;", 1)
+	if got := w.Header().Get("Content-Security-Policy"); got != want || got == defaultCSP {
+		t.Fatalf("AllowFormAction must change only form-action: %q", got)
+	}
+	for _, bad := range []string{"http://checkout.stripe.com", "https://a.example; script-src *", "https://a.example 'unsafe-inline'"} {
+		w := httptest.NewRecorder()
+		w.Header().Set("Content-Security-Policy", defaultCSP)
+		AllowFormAction(w, bad)
+		if got := w.Header().Get("Content-Security-Policy"); got != defaultCSP {
+			t.Errorf("%q changed the CSP: %q", bad, got)
+		}
+	}
+	w = httptest.NewRecorder()
+	w.Header().Set("Content-Security-Policy", "default-src 'none'")
+	AllowFormAction(w, "https://checkout.stripe.com")
+	if got := w.Header().Get("Content-Security-Policy"); got != "default-src 'none'" {
+		t.Fatalf("custom CSP changed: %q", got)
+	}
+}
+
 // TestComboboxScript_NoUnsafeAPIs は、部品のJSがHTMLの文字列化・eval・通信・保存・インラインstyleを使わないことを検査します。
 func TestComboboxScript_NoUnsafeAPIs(t *testing.T) {
 	body, err := fs.ReadFile(contentFS, "static/js/combobox.js")

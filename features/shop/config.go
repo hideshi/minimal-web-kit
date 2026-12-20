@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"net/url"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"minimal-web-kit/internal/federation"
 	"minimal-web-kit/internal/web"
@@ -25,8 +27,31 @@ type Config struct {
 	SiteURL       string
 	// Origin は、公開の POST（カート）を受け付けるオリジンです。管理者認証と同じ AUTH_ORIGIN を使います（DD-10 の G-1）。
 	Origin string
-	keys   stripeKeys
+	// StockLeadTime は、在庫品（受注生産でない商品）の発送の目安の文です（S-6。SHOP-INV-54）。
+	StockLeadTime string
+	// LegalPagePath は、特定商取引法に基づく表記のページの、同じサイトのパスです（S-13。SHOP-INV-23）。
+	LegalPagePath string
+	// AcceptanceMail は、承諾等の通知を送る範囲です（S-9。SHOP-INV-37）。
+	AcceptanceMail string
+	// ShipmentMail は、出荷の知らせを送るかです（S-10）。
+	ShipmentMail bool
+	// CheckoutOrigins は、Stripe の決済の画面のオリジンです（S-4）。カートの画面の応答の CSP の form-action に足します（DD-10 の G-10）。
+	CheckoutOrigins []string
+	// MailFrom と SellerName は、同意の欄に書く送り元です（S-11 の SHOP_MAIL_FROM と S-12 の SHOP_SELLER_NAME。SHOP-INV-38）。
+	MailFrom   string
+	SellerName string
+	keys       stripeKeys
 }
+
+// 承諾等の通知を送る範囲（CL-3）。
+const (
+	acceptanceNone        = "none"
+	acceptanceMadeToOrder = "made_to_order"
+	acceptanceAll         = "all"
+)
+
+// sendsMail は、承諾等の通知か出荷の知らせのどちらかを送る設定かです。
+func (c Config) sendsMail() bool { return c.AcceptanceMail != acceptanceNone || c.ShipmentMail }
 
 // stripeKeys は Stripe の秘密鍵と Webhook の署名の秘密です。ログには値を出しません。
 // 不変条件: SHOP-INV-47
@@ -70,7 +95,92 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 	if cfg.Origin, _, err = guard.NormalizeOrigin(raw); err != nil {
 		return Config{}, configError("AUTH_ORIGIN", "must be the site's origin")
 	}
+	if err := cfg.loadCartSettings(getenv); err != nil {
+		return Config{}, err
+	}
 	return cfg, nil
+}
+
+// maxStockLeadRunes は、在庫品の発送の目安の文の長さの上限です（項目の発送までの目安と同じ）。
+const maxStockLeadRunes = 200
+
+// loadCartSettings は、カートの画面が使う設定（S-4・S-6・S-9・S-10・S-13 と、同意の欄の送り元）を読みます。
+// 不変条件: SHOP-INV-23、SHOP-INV-37、SHOP-INV-54
+func (cfg *Config) loadCartSettings(getenv func(string) string) error {
+	cfg.StockLeadTime = strings.TrimSpace(getenv("SHOP_STOCK_LEAD_TIME"))
+	if cfg.StockLeadTime == "" || utf8.RuneCountInString(cfg.StockLeadTime) > maxStockLeadRunes || strings.ContainsAny(cfg.StockLeadTime, "\r\n") {
+		return configError("SHOP_STOCK_LEAD_TIME", "must be a one-line text of 1 to 200 characters")
+	}
+	path := getenv("SHOP_LEGAL_PAGE_PATH")
+	if !sitePath(path) {
+		return configError("SHOP_LEGAL_PAGE_PATH", "must be a path on this site starting with /")
+	}
+	cfg.LegalPagePath = path
+	switch v := getenv("SHOP_ACCEPTANCE_MAIL"); v {
+	case "":
+		cfg.AcceptanceMail = acceptanceMadeToOrder
+	case acceptanceNone, acceptanceMadeToOrder, acceptanceAll:
+		cfg.AcceptanceMail = v
+	default:
+		return configError("SHOP_ACCEPTANCE_MAIL", "must be none, made_to_order or all")
+	}
+	switch getenv("SHOP_SHIPMENT_MAIL") {
+	case "", "off":
+	case "on":
+		cfg.ShipmentMail = true
+	default:
+		return configError("SHOP_SHIPMENT_MAIL", "must be on or off")
+	}
+	hosts := getenv("SHOP_STRIPE_CHECKOUT_HOSTS")
+	if hosts == "" {
+		hosts = "checkout.stripe.com"
+	}
+	for _, h := range strings.Split(hosts, ",") {
+		h = strings.TrimSpace(h)
+		if !hostName(h) {
+			return configError("SHOP_STRIPE_CHECKOUT_HOSTS", "must be comma-separated host names")
+		}
+		cfg.CheckoutOrigins = append(cfg.CheckoutOrigins, "https://"+h)
+	}
+	cfg.MailFrom = strings.TrimSpace(getenv("SHOP_MAIL_FROM"))
+	cfg.SellerName = strings.TrimSpace(getenv("SHOP_SELLER_NAME"))
+	// 送信サービスの設定の全部の検査は、メールの送信の作業で足す（S-11・S-12）。ここでは同意の欄に書く送り元だけを確かめる
+	if cfg.sendsMail() {
+		if cfg.MailFrom == "" {
+			return configError("SHOP_MAIL_FROM", "is required when the shop sends mail")
+		}
+		if cfg.SellerName == "" {
+			return configError("SHOP_SELLER_NAME", "is required when the shop sends mail")
+		}
+	}
+	return nil
+}
+
+// sitePath は、同じサイトの絶対パス（/ で始まり、// や \ で始まらず、空白・制御文字・クエリ・断片を持たない）かです。
+func sitePath(p string) bool {
+	if !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") || strings.HasPrefix(p, "/\\") || strings.ContainsAny(p, "?#\\") {
+		return false
+	}
+	for _, r := range p {
+		if r <= ' ' || r == 0x7f || unicode.IsSpace(r) {
+			return false
+		}
+	}
+	u, err := url.Parse(p)
+	return err == nil && u.Scheme == "" && u.Host == ""
+}
+
+// hostName は、ポートとパスの無いホスト名（英小文字・数字・ハイフン・点）かです。
+func hostName(h string) bool {
+	if h == "" || len(h) > 253 || strings.HasPrefix(h, ".") || strings.HasSuffix(h, ".") || strings.Contains(h, "..") {
+		return false
+	}
+	for _, r := range h {
+		if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-' || r == '.') {
+			return false
+		}
+	}
+	return true
 }
 
 // secretSetting は、所有者だけが読める鍵のファイルを読みます。空のファイルも不備とします。

@@ -166,7 +166,7 @@ func main() {
 			fmt.Fprintf(os.Stderr, "Error enabling shop feature: %v\n", err)
 			os.Exit(1)
 		}
-		fmt.Println("Successfully enabled the shop with the catalog and admin authentication. Set SHOP_STRIPE_SECRET_KEY_FILE, SHOP_STRIPE_WEBHOOK_SECRET_FILE and SITE_URL before starting.")
+		fmt.Println("Successfully enabled the shop with the catalog and admin authentication. Set SHOP_STRIPE_SECRET_KEY_FILE, SHOP_STRIPE_WEBHOOK_SECRET_FILE, SHOP_STOCK_LEAD_TIME, SHOP_LEGAL_PAGE_PATH and SITE_URL before starting (and SHOP_MAIL_FROM and SHOP_SELLER_NAME when mail is on; see README).")
 	case "remove-shop":
 		if err := removeShop(); err != nil {
 			fmt.Fprintf(os.Stderr, "Error disabling shop feature: %v\n", err)

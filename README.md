@@ -399,6 +399,12 @@ minimal-web-kit federated-account -sub <sub> -role admin
 | `SITE_URL` | 未設定。Siteを公開するURL（例: `https://example.com`）。設定するとcanonical・OGP・Xカード・`sitemap.xml` を出力する（絶対URLが必要なため）。LINEで一斉配信する記事の URL にも使う。物販を有効にしたときは必須 |
 | `SHOP_STRIPE_SECRET_KEY_FILE` / `SHOP_STRIPE_WEBHOOK_SECRET_FILE` | 未設定。物販を有効にしたときに必須。Stripe の秘密鍵と、Webhook の署名の秘密を1行で書いた、所有者だけが読めるファイルのパス（[物販](#物販)）。無い・誰でも読める・空のときは起動時にエラー |
 | `SHOP_STRIPE_API_BASE` | `https://api.stripe.com`。物販が要求を送る Stripe の接続先。https のオリジンだけ。試験で偽の Stripe に向けるときに変える |
+| `SHOP_STRIPE_CHECKOUT_HOSTS` | 未設定。カートの画面の応答だけ、CSP の `form-action` に足す Stripe の決済の画面のホスト（カンマ区切り、例: `checkout.stripe.com`）。ホスト名だけ（パスや `https://` は書かない）。形が違うと起動時にエラー |
+| `SHOP_STOCK_LEAD_TIME` | 未設定。物販を有効にしたときに必須。在庫品（受注生産でない商品）の発送の目安の文（例: `ご入金の確認後、3日以内に発送します。`）。1〜200文字・1行。カートと項目の詳細に出す |
+| `SHOP_LEGAL_PAGE_PATH` | 未設定。物販を有効にしたときに必須。特定商取引法に基づく表記のページの、同じサイトのパス（例: `/legal`）。カートのご注文の条件からリンクする |
+| `SHOP_ACCEPTANCE_MAIL` | `made_to_order`。ご注文受付のお知らせ（承諾等の通知）を送る範囲。`none`・`made_to_order`（受注生産の商品を含む注文だけ）・`all`。送るときは、カートに同意の欄（必須）が出る |
+| `SHOP_SHIPMENT_MAIL` | `off`。発送のお知らせ（運送会社と送り状番号）を送るか。`on`・`off`。`on` で住所の要る受け取り方を選んだとき、カートに同意の欄が出る |
+| `SHOP_MAIL_FROM` / `SHOP_SELLER_NAME` | 未設定。上の2つのどちらかでメールを送るときに必須。同意の欄に示す送り元のメールアドレスと、事業者の名前 |
 | `HOME_PAGE_SLUG` | 未設定（今のトップのまま）。トップページ（`/`）に使う固定ページのスラッグ（[固定ページ](#固定ページ)）。そのページが公開中のときだけ `/` に出し、それ以外は今のトップを出す。設定中は `/` をキャッシュさせない。形が違う・固定ページの機能が無い・既存の経路（`privacy` 等）に当たるときは起動時にエラー |
 | `CONTACT_FORM_URL` | 未設定。Siteのお問い合わせリンク先（外部のフォーム。`https://` のみ有効。未設定時はボタン非表示）。お問い合わせ機能と同時に有効にすると起動時にエラー |
 | `CONTACT_RETENTION_DAYS` | 90。お問い合わせの保持日数（1〜365。範囲外・数字以外は起動時にエラー） |

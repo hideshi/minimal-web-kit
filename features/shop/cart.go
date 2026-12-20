@@ -213,7 +213,8 @@ type cartRow struct {
 	UnitPrice  string
 	Subtotal   string
 	OldPrice   string // 価格が変わったとき、前の単価
-	LeadTime   string
+	LeadNote   string // 行ごとの発送の目安（受注生産の目安か、在庫品の目安。SHOP-INV-54・65）
+	ShipNote   string // 選んだ受け取り方と都道府県では送れない行の文（SHOP-INV-14）
 	Quantity   form.Field
 	PriceInput int    // 今の単価（見せた価格として送り返す）。0なら送らない
 	OverNote   string // 上限を下げた後に上限より多い行の案内（SHOP-INV-70）
@@ -226,13 +227,19 @@ type cartView struct {
 	ItemsTotal string
 	Count      int
 	CSRFToken  string
+	Totals     cartTotals
+	LegalPath  string
 }
 
 // buildCart は、カートの行から画面の値を作ります。errs は行ごとの数量のエラー、posted は送られた数量です。
 // 不変条件: SHOP-INV-6、SHOP-INV-10、SHOP-INV-11、SHOP-INV-52、SHOP-INV-70
-func buildCart(lines []cartLine, errs map[int64]string) cartView {
+func buildCart(lines []cartLine, errs map[int64]string, stockLead string) cartView {
 	var v cartView
 	var calc []Line
+	hasMTO := false
+	for _, l := range lines {
+		hasMTO = hasMTO || (l.Buyable && l.MadeToOrder)
+	}
 	for _, l := range lines {
 		id := strconv.FormatInt(l.ItemID, 10)
 		row := cartRow{ItemID: l.ItemID, Title: l.Title, Buyable: l.Buyable, Error: errs[l.ItemID]}
@@ -250,8 +257,13 @@ func buildCart(lines []cartLine, errs map[int64]string) cartView {
 			if l.SeenPrice != l.PriceYen {
 				row.OldPrice = yen(l.SeenPrice)
 			}
-			if l.MadeToOrder {
-				row.LeadTime = l.LeadTime
+			switch {
+			case l.MadeToOrder:
+				row.LeadNote = "受注生産: " + l.LeadTime
+			case hasMTO:
+				row.LeadNote = stockWithMTOText
+			default:
+				row.LeadNote = "在庫品: " + stockLead
 			}
 			// 上限より多い行は、今の数のまま送れるように今の数までを選択肢に出す（増やす送り方は UpdateCart が拒む）
 			field.Options = quantityOptions(0, max(l.Limit, l.Quantity), l.Quantity)
@@ -274,11 +286,11 @@ func buildCart(lines []cartLine, errs map[int64]string) cartView {
 // handleCart は、カートの画面を出します（GET /cart）。Cookie が無ければ空のカートで、セッションを作りません（SHOP-INV-8）。
 // 不変条件: SHOP-INV-7、SHOP-INV-8
 func (f *Feature) handleCart(w http.ResponseWriter, r *http.Request) {
-	f.showCart(w, r, http.StatusOK, nil, cartMessages.From(r), "")
+	f.showCart(w, r, http.StatusOK, nil, cartMessages.From(r), "", parseChoice(r.URL.Query()))
 }
 
 // showCart は、カートの画面を出します。over は上限を超えた行（あれば、行のエラーとお問い合わせの案内を出す）です。
-func (f *Feature) showCart(w http.ResponseWriter, r *http.Request, status int, over cartLimitError, notice, formError string) {
+func (f *Feature) showCart(w http.ResponseWriter, r *http.Request, status int, over cartLimitError, notice, formError string, choice cartChoice) {
 	var lines []cartLine
 	if owner := web.GetOwnerID(r.Context()); owner != "" {
 		var err error
@@ -297,8 +309,21 @@ func (f *Feature) showCart(w http.ResponseWriter, r *http.Request, status int, o
 			askText = contactAskMixed // 上限の違う行が2つ以上
 		}
 	}
-	v := buildCart(lines, errs)
+	v := buildCart(lines, errs, f.cfg.StockLeadTime)
 	v.CSRFToken = web.GetCSRFToken(r.Context())
+	v.LegalPath = f.cfg.LegalPagePath
+	if len(lines) > 0 {
+		set, err := f.store.ShippingSettings(r.Context())
+		if err != nil {
+			f.cartFail(w, err)
+			return
+		}
+		notes := map[int64]string{}
+		v.Totals = buildTotals(f.cfg, lines, set, choice, notes)
+		for i := range v.Rows {
+			v.Rows[i].ShipNote = notes[v.Rows[i].ItemID]
+		}
+	}
 	var ask *contactAskView
 	if askText != "" {
 		ask = f.contactAsk(askText)
@@ -315,9 +340,10 @@ func (f *Feature) handleUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxCartFormBytes)
 	if err := r.ParseForm(); err != nil {
-		f.showCart(w, r, http.StatusBadRequest, nil, "", cartFormMessage)
+		f.showCart(w, r, http.StatusBadRequest, nil, "", cartFormMessage, cartChoice{})
 		return
 	}
+	choice := parseChoice(r.PostForm)
 	owner := web.GetOwnerID(r.Context())
 	if owner == "" {
 		// カートが無い（Cookie が無いか失効した）。変えるものが無いので、空のカートを開き直させる
@@ -330,20 +356,25 @@ func (f *Feature) handleUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	changes, ok := parseCartForm(r.PostForm)
 	if !ok {
-		f.showCart(w, r, http.StatusBadRequest, nil, "", cartFormMessage)
+		f.showCart(w, r, http.StatusBadRequest, nil, "", cartFormMessage, choice)
 		return
 	}
 	var over cartLimitError
 	switch err := f.store.UpdateCart(r.Context(), string(owner), changes, f.now()); {
 	case errors.As(err, &over):
 		// 上限を超える数量は、今カートにある数を添えて戻す（何も変えない）
-		f.showCart(w, r, http.StatusOK, over, "", "")
+		f.showCart(w, r, http.StatusOK, over, "", "", choice)
 		return
 	case err != nil:
 		f.cartFail(w, err)
 		return
 	}
-	http.Redirect(w, r, notice.URL("/cart", "updated")+"#cart-total", http.StatusSeeOther)
+	// 選んだ受け取り方・都道府県・同意は保存せず、移る先の URL で運ぶ（保存データを増やさない。verification.md の TASK-7）
+	target := notice.URL("/cart", "updated")
+	if q := choice.query(); q != "" {
+		target += "&" + q
+	}
+	http.Redirect(w, r, target+"#cart-total", http.StatusSeeOther)
 }
 
 // parseCartForm は、qty-{項目} と price-{項目} の組を読みます。形の誤りは ok が false です。
@@ -392,6 +423,10 @@ func (f *Feature) renderCartPage(w http.ResponseWriter, r *http.Request, status 
 	if err := f.publicPages[page].ExecuteTemplate(&b, "layout", data); err != nil {
 		f.cartFail(w, err)
 		return
+	}
+	if page == "cart.html" {
+		// 「決済へ進む」の後に Stripe の決済の画面へ 303 で移すため、カートの画面の応答だけ form-action を広げる（DD-10 の G-10）
+		web.AllowFormAction(w, f.cfg.CheckoutOrigins...)
 	}
 	w.Header().Set("Cache-Control", "no-store, max-age=0")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
