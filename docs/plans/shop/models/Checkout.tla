@@ -52,24 +52,37 @@ Start(t) ==
   /\ pc' = [pc EXCEPT ![t] = IF PendingOf = {} THEN "create" ELSE "expire"]
   /\ UNCHANGED <<sStatus, urlGiven, order, events, paidCount, noOrder, cartFull, cur, res, nextS>>
 
-(* 前の決済の画面を終わらせる要求（PS-38）。届かない、届いたが応答が消える、を含む *)
+(* 前の決済の画面を終わらせる要求（PS-38）。開いている画面だけ終わらせられる。
+   開いていない画面（支払い済み・期限切れ）への要求は拒まれる。届かない、届いたが応答が消える、を含む。
+   応答で expired と確かめられなかったら、手順2の後半で画面の状態を読む（D-1 の直し） *)
 Expire(t) ==
   /\ pc[t] = "expire"
   /\ LET s == prev[t] IN
      \/ /\ sStatus[s] = "open"          \* 届いて終わった
         /\ sStatus' = [sStatus EXCEPT ![s] = "expired"]
         /\ events' = events \cup {<<s, "expired">>}
-        /\ \/ res' = [res EXCEPT ![t] = "expired"]
-           \/ res' = [res EXCEPT ![t] = "fail"]   \* 応答が消えた
-     \/ /\ sStatus[s] # "open"          \* 既に終わっている・支払い済み
-        /\ res' = [res EXCEPT ![t] = sStatus[s]]
+        /\ \/ /\ res' = [res EXCEPT ![t] = "expired"]
+              /\ pc' = [pc EXCEPT ![t] = "afterExpire"]
+           \/ /\ res' = [res EXCEPT ![t] = "check"]   \* 応答が消えた
+              /\ pc' = [pc EXCEPT ![t] = "read"]
+     \/ /\ sStatus[s] # "open"          \* 拒まれた（既に終わっている・支払い済み）
+        /\ res' = [res EXCEPT ![t] = "check"]
+        /\ pc' = [pc EXCEPT ![t] = "read"]
         /\ UNCHANGED <<sStatus, events>>
-     \/ /\ res' = [res EXCEPT ![t] = "fail"]  \* 届かない
+     \/ /\ res' = [res EXCEPT ![t] = "check"]  \* 届かない
+        /\ pc' = [pc EXCEPT ![t] = "read"]
         /\ UNCHANGED <<sStatus, events>>
-  /\ pc' = [pc EXCEPT ![t] = "afterExpire"]
   /\ UNCHANGED <<urlGiven, order, paidCount, noOrder, cartFull, lock, prev, cur, nextS>>
 
-(* 応答が expired のときだけ前の注文を消し、作成へ。complete・失敗なら作らない *)
+(* 手順2の後半: GET で前の画面の状態を読む。読めなければ fail *)
+ReadPrev(t) ==
+  /\ pc[t] = "read"
+  /\ \/ res' = [res EXCEPT ![t] = sStatus[prev[t]]]
+     \/ res' = [res EXCEPT ![t] = "fail"]
+  /\ pc' = [pc EXCEPT ![t] = "afterExpire"]
+  /\ UNCHANGED <<sStatus, urlGiven, order, events, paidCount, noOrder, cartFull, lock, prev, cur, nextS>>
+
+(* 応答か読んだ状態が expired のときだけ前の注文を消し、作成へ。complete（checkout_previous_paid）・open・失敗（checkout_previous_open）なら作らない *)
 AfterExpire(t) ==
   /\ pc[t] = "afterExpire"
   /\ IF res[t] = "expired"
@@ -168,7 +181,7 @@ Sweep(s) ==
   /\ UNCHANGED <<sStatus, urlGiven, events, noOrder, lock, pc, prev, cur, res, nextS>>
 
 Next ==
-  \/ \E t \in Tabs : Start(t) \/ Expire(t) \/ AfterExpire(t) \/ Create(t) \/ Store(t) \/ Redirect(t)
+  \/ \E t \in Tabs : Start(t) \/ Expire(t) \/ ReadPrev(t) \/ AfterExpire(t) \/ Create(t) \/ Store(t) \/ Redirect(t)
   \/ \E s \in Sess : Pay(s) \/ TimeOut(s) \/ Sweep(s)
   \/ \E e \in events : Deliver(e)
 
@@ -188,4 +201,5 @@ NoOrphanPayment == noOrder = 0
 \* 到達の確かめ（違反すれば、その状態に到達している）
 NeverPaid == \A s \in Sess : order[s] # "paid"
 NeverRetried == nextS <= 2
+NeverPrevPaid == \A t \in Tabs : ~(pc[t] = "afterExpire" /\ res[t] = "complete")
 =============================================================================

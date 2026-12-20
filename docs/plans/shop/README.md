@@ -33,5 +33,5 @@
 | `wireframe` ワイヤーを作る | 済み（21画面・86状態。キットの style.css と部品で描く。W-1〜W-4 は採用（Q-18）、W-5 は設計へ。レビューと再レビューの指摘を反映して書き出し直した） | [wireframe.md](wireframe.md)、[wireframe/index.html](wireframe/index.html) |
 | `screen-ok` 画面の設計を了承する | 済み（2026-12-20。画面の設計・ワイヤー（21画面・86状態）と SHOP-INV-10 の直しを了承。Q-32） | [questions.md](questions.md) の Q-32 |
 | `acceptance` 受入条件を確かめる | 担当の案（E2E のシナリオ12件、E2E にしない受入条件の置く層と理由、既存の E2E への影響。書き直しの案 A-1〜A-4 は Q-34 で人が採り、AC-82 を足した。形式モデルの検査は Q-33 で依頼を受けた） | [acceptance.md](acceptance.md) |
-| `design` 設計する | 担当の案（DD-1〜DD-13。人の決定待ちは T-9・T-11、DD-6 の表と列、DD-7 の送信の時間切れ、DD-10 の `form-action` の例外。設計を終えるときの検査は合格） | [design.md](design.md) |
+| `design` 設計する | 担当の案（DD-1〜DD-13。T-9・T-11、DD-6 の表と列、DD-7 の送信の時間切れ、DD-10 の `form-action` の例外は Q-35 で人が採った。Fable のレビュー（[review-brief-3.md](review-brief-3.md)）の指摘を直した。人に決めてもらう問いは Q-36。規模の判定の観点「モデルの検査」は、設計の後の判定し直しで「要る」に直す（Q-33）） | [design.md](design.md) |
 | `formal-check` 形式モデルで検査する | 済み（3つの対象を TLA+ で検査。設定した範囲で成り立った。反例から設計に2つ足した） | [models/README.md](models/README.md) |

@@ -1071,7 +1071,8 @@ def scr16():
 {action_bar(a_btn("全国一律に置き換える", "#SCR-18--default"), a_btn("11地域に置き換える", "#SCR-18--default"))}"""
     none = f"""{list_header("地域の管理")}
 {caution("", ["どの地域にも入っていない都道府県があります: 47都道府県すべて"])}
-<p>地域はまだありません。見本から作るか、地域を作成してください。</p>
+<p>地域はまだありません。</p>
+<p>見本から作るか、地域を作成してください。</p>
 {action_bar(a_btn("地域を作成する", "#SCR-17--new", "primary"))}
 <p><a href="#SCR-11--first">送料の設定の一覧へ戻る</a></p>
 <h2>見本から作る</h2>
@@ -1136,7 +1137,7 @@ def scr18():
 <p>今の地域と送料の表を消し、見本「全国一律」で作り直します。置き換えると元に戻せません。</p>
 <p>置き換えた後、送料の表を入れ直すまで、住所の要る受け取り方（宅配便）ではご注文を受けられません。</p>
 <div class="card"><ul class="richtext-list"><li>消える地域（{len(ZONES)}件）: {h("、".join(z["name"] for z in ZONES))}</li><li>消える送料の表: 宅配便（地域{len(ZONES)}件 × 送料区分{len(CLASSES)}件）</li><li>作られる地域: 全国（47都道府県）</li></ul></div>
-{confirm_actions("置き換える", "置き換えずに戻る", "#SCR-16--has")}"""
+{confirm_actions("置き換える", "置き換えずに戻る", "#SCR-16--has", primary=True)}"""
     add("default", "確認", admin_shell(body, ["画面の型: 取り消せない操作の確認（注意は本文の段落）", "SHOP-INV-18"], "送料の管理"))
 
 
