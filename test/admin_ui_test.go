@@ -298,6 +298,19 @@ func setupAdminUI(t *testing.T, full bool) *adminUI {
 		t.Fatal(err)
 	}
 	ui.ids["ship_class_default"] = itoa(defaultClass)
+	// 地域1件（関東の2県。ほかの県はどの地域にも入らず、一覧に不足が出る）と、送料の表の額1件
+	res, err := db.Exec(`INSERT INTO shop_zones (name, sort) VALUES ('関東', 1)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zone, _ := res.LastInsertId()
+	ui.ids["ship_zone"] = itoa(zone)
+	if _, err := db.Exec(`INSERT INTO shop_zone_prefectures (pref_code, zone_id) VALUES (13, ?), (14, ?)`, zone, zone); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO shop_rates (method_id, zone_id, class_id, yen) VALUES (?, ?, ?, 800)`, ui.ids["ship_method"], zone, defaultClass); err != nil {
+		t.Fatal(err)
+	}
 
 	// 業務記録: 自分の日報、全員の備品、削除済みのアカウント（使われたことの無いID）の日報
 	now := time.Now().Unix()
@@ -446,6 +459,12 @@ var adminSamples = []adminSample{
 	{"GET /admin/shop/classes/{id}", "/admin/shop/classes/{ship_class}", "admin", "admin_class.html", kindForm},
 	{"GET /admin/shop/classes/{id}", "/admin/shop/classes/{ship_class_default}", "site_admin", "admin_class.html", kindForm},
 	{"GET /admin/shop/classes/{id}/delete", "/admin/shop/classes/{ship_class}/delete", "admin", "admin_class.html", kindConfirm},
+	{"GET /admin/shop/zones", "/admin/shop/zones", "admin", "admin_zones.html", kindList},
+	{"GET /admin/shop/zones/new", "/admin/shop/zones/new", "site_admin", "admin_zone.html", kindForm},
+	{"GET /admin/shop/zones/{id}", "/admin/shop/zones/{ship_zone}", "admin", "admin_zone.html", kindForm},
+	{"GET /admin/shop/zones/{id}/delete", "/admin/shop/zones/{ship_zone}/delete", "admin", "admin_zone.html", kindConfirm},
+	{"GET /admin/shop/zone-presets/{preset}", "/admin/shop/zone-presets/eleven", "admin", "admin_zone_preset.html", kindAct},
+	{"GET /admin/shop/rates/{id}", "/admin/shop/rates/{ship_method}", "site_admin", "admin_rates.html", kindForm},
 	{"GET /admin/contact", "/admin/contact", "admin", "admin_messages.html", kindList},
 	{"GET /admin/contact/all", "/admin/contact/all", "admin", "admin_messages.html", kindList},
 	{"GET /admin/contact/{id}", "/admin/contact/{msg_unread}", "admin", "admin_message.html", kindDetail},
@@ -557,6 +576,8 @@ var adminFailures = []adminFailure{
 	{"/admin/shop/methods/{ship_method}", url.Values{"name": {""}, "counting": {"per_item"}, "free_from_yen": {"12345"}}, 400, "受け取り方の編集", "method-name", "12345"},
 	{"/admin/shop/classes", url.Values{"name": {"残す名前"}, "per_box": {"0"}}, 400, "送料区分の管理", "class-per-box", "残す名前"},
 	{"/admin/shop/classes/{ship_class}", url.Values{"name": {""}, "per_box": {"5"}}, 400, "送料区分の編集", "class-name", "5"},
+	{"/admin/shop/zones", url.Values{"name": {""}, "pref": {"1"}}, 400, "地域の作成", "zone-name", ""},
+	{"/admin/shop/rates/{ship_method}", url.Values{"rate-{ship_zone}-{ship_class}": {"800円"}}, 400, "送料の表: 宅配便", "", "800円"},
 	{"/admin/catalog/{item_draft}", url.Values{"title": {"残す題名"}, "new_tags": {strings.Repeat("長", 51)}}, 400, "カタログ項目の編集", "item-new-tags", "残す題名"},
 	{"/admin/news", url.Values{"title": {""}, "body": {"残す本文"}}, 400, "お知らせの作成", "post-title", "残す本文"},
 	{"/admin/news", url.Values{"title": {"残す題名"}, "category": {"999999"}}, 400, "お知らせの作成", "post-category", "残す題名"},
@@ -1032,6 +1053,7 @@ func TestAdminUI_AllPagesFollowStandard(t *testing.T) {
 	for _, f := range adminFailures {
 		values := url.Values{}
 		for k, v := range f.Values {
+			k = full.expand(k) // 欄の名前にも識別子が入る（例: 送料の表の枠）
 			values[k] = slices.Clone(v)
 			for i := range values[k] {
 				values[k][i] = full.expand(values[k][i]) // 見本のデータの識別子（例: 選ぶ備品）
@@ -1149,6 +1171,8 @@ func TestAdminUI_NavCurrent(t *testing.T) {
 		{"admin", "/admin/catalog/classifications/categories", `<a href="/admin/catalog" aria-current="true">`},
 		{"admin", "/admin/shop/methods", `<a href="/admin/shop/methods" aria-current="page">`},
 		{"admin", "/admin/shop/classes/{ship_class}", `<a href="/admin/shop/methods" aria-current="true">`},
+		{"admin", "/admin/shop/zones/{ship_zone}", `<a href="/admin/shop/methods" aria-current="true">`},
+		{"site_admin", "/admin/shop/rates/{ship_method}", `<a href="/admin/shop/methods" aria-current="true">`},
 		{"", "/catalog", `<a href="/catalog" aria-current="page">`},
 		{"", "/catalog?q=x", `<a href="/catalog" aria-current="page">`},
 		{"", "/catalog/{item_published}", `<a href="/catalog" aria-current="true">`},

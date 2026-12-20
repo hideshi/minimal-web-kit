@@ -65,7 +65,8 @@ func (*Feature) AdminNavLinks() []web.NavLink {
 
 // SetAdmin は管理者認証を受け取り、管理画面のテンプレートを読みます。
 func (f *Feature) SetAdmin(admin features.Admin) error {
-	pages, err := web.ParsePages(admin.Layout(), adminFS, "admin_shipping.html", "admin_method.html", "admin_classes.html", "admin_class.html")
+	pages, err := web.ParsePages(admin.Layout(), adminFS, "admin_shipping.html", "admin_method.html", "admin_classes.html", "admin_class.html",
+		"admin_zones.html", "admin_zone.html", "admin_zone_preset.html", "admin_rates.html")
 	if err != nil {
 		return err
 	}

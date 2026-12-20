@@ -129,6 +129,7 @@ func TestAdminScreenshots(t *testing.T) {
 	shoot("01-catalog-list-empty", "/admin/catalog")
 	shoot("02-categories-empty", "/admin/catalog/classifications/categories")
 	shoot("90-shop-methods-empty", "/admin/shop/methods")
+	shoot("99-shop-zones-empty", "/admin/shop/zones")
 
 	// データあり
 	ctx := context.Background()
@@ -216,6 +217,22 @@ func TestAdminScreenshots(t *testing.T) {
 	shoot("96-shop-class-default", "/admin/shop/classes/1")
 	shoot("97-shop-class-delete", "/admin/shop/classes/2/delete")
 	shoot("98-catalog-form-shop", fmt.Sprintf("/admin/catalog/%d", item))
+	// 地域2件（関東の2県と沖縄。ほかの県は不足）と、送料の表の額（長物 × 沖縄は空欄）
+	for _, q := range []string{
+		`INSERT INTO shop_zones (name, sort) VALUES ('関東', 1), ('沖縄', 2)`,
+		`INSERT INTO shop_zone_prefectures (pref_code, zone_id) VALUES (13, 1), (14, 1), (47, 2)`,
+		`INSERT INTO shop_rates (method_id, zone_id, class_id, yen) VALUES (1, 1, 1, 800), (1, 1, 2, 2400), (1, 2, 1, 1500)`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	shoot("99b-shop-methods-shortfall", "/admin/shop/methods")
+	shoot("99c-shop-zones", "/admin/shop/zones")
+	shoot("99d-shop-zone-edit", "/admin/shop/zones/1")
+	shoot("99e-shop-zone-delete", "/admin/shop/zones/1/delete")
+	shoot("99f-shop-zone-preset", "/admin/shop/zone-presets/eleven")
+	shoot("99g-shop-rates", "/admin/shop/rates/1")
 	shoot("16-pages-admin", "/admin/pages")
 	shoot("17-page-form", fmt.Sprintf("/admin/pages/%d", page))
 

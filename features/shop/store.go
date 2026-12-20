@@ -270,3 +270,185 @@ func (s *Store) ClassExists(ctx context.Context, id int64) (bool, error) {
 	err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM shop_classes WHERE id = ?`, id).Scan(&n)
 	return n == 1, err
 }
+
+// ---- 送料の設定（地域・送料の表） ----
+
+// ShipZone は地域です。Codes は入っている都道府県のコード（昇順）。
+type ShipZone struct {
+	ID    int64
+	Name  string
+	Codes []int
+}
+
+// prefectureTaken は、ほかの地域に入っている都道府県を足す要求です（prefecture_taken。SHOP-INV-13）。
+type prefectureTaken struct {
+	Code     int
+	ZoneName string
+}
+
+func (e *prefectureTaken) Error() string { return "shop: prefecture taken" }
+
+// rateCell は、送料の表の1枠（地域×送料区分）です。
+type rateCell struct{ ZoneID, ClassID int64 }
+
+// Zones は、地域を作った順に読みます。
+func (s *Store) Zones(ctx context.Context) ([]ShipZone, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT z.id, z.name, COALESCE(p.pref_code, 0)
+		FROM shop_zones z LEFT JOIN shop_zone_prefectures p ON p.zone_id = z.id
+		ORDER BY z.sort, z.id, p.pref_code`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []ShipZone
+	for rows.Next() {
+		var id int64
+		var name string
+		var code int
+		if err := rows.Scan(&id, &name, &code); err != nil {
+			return nil, err
+		}
+		if len(out) == 0 || out[len(out)-1].ID != id {
+			out = append(out, ShipZone{ID: id, Name: name})
+		}
+		if code > 0 {
+			out[len(out)-1].Codes = append(out[len(out)-1].Codes, code)
+		}
+	}
+	return out, rows.Err()
+}
+
+// Zone は、地域を1つ読みます。
+func (s *Store) Zone(ctx context.Context, id int64) (ShipZone, error) {
+	zones, err := s.Zones(ctx)
+	if err != nil {
+		return ShipZone{}, err
+	}
+	for _, z := range zones {
+		if z.ID == id {
+			return z, nil
+		}
+	}
+	return ShipZone{}, errNotFound
+}
+
+// SaveZone は、地域を作るか変え、都道府県を置き換えます。ほかの地域にある都道府県が入っていたら、何も変えずに *prefectureTaken を返します。
+// 不変条件: SHOP-INV-13
+func (s *Store) SaveZone(ctx context.Context, id int64, name string, codes []int) (int64, error) {
+	err := store.Atomic(ctx, s.db, func(c *sql.Conn) error {
+		for _, code := range codes {
+			var other string
+			err := c.QueryRowContext(ctx, `SELECT z.name FROM shop_zone_prefectures p JOIN shop_zones z ON z.id = p.zone_id
+				WHERE p.pref_code = ? AND p.zone_id <> ?`, code, id).Scan(&other)
+			switch {
+			case err == nil:
+				return &prefectureTaken{Code: code, ZoneName: other}
+			case !errors.Is(err, sql.ErrNoRows):
+				return err
+			}
+		}
+		if id == 0 {
+			res, err := c.ExecContext(ctx, `INSERT INTO shop_zones (name, sort) VALUES (?, (SELECT COALESCE(MAX(sort), 0) + 1 FROM shop_zones))`, name)
+			if err != nil {
+				return nameTaken(err)
+			}
+			if id, err = res.LastInsertId(); err != nil {
+				return err
+			}
+		} else {
+			res, err := c.ExecContext(ctx, `UPDATE shop_zones SET name = ? WHERE id = ?`, name, id)
+			if err := store.AffectedOne(res, nameTaken(err), errNotFound); err != nil {
+				return err
+			}
+			if _, err := c.ExecContext(ctx, `DELETE FROM shop_zone_prefectures WHERE zone_id = ?`, id); err != nil {
+				return err
+			}
+		}
+		for _, code := range codes {
+			if _, err := c.ExecContext(ctx, `INSERT INTO shop_zone_prefectures (pref_code, zone_id) VALUES (?, ?)`, code, id); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return id, err
+}
+
+// DeleteZone は、地域を消します。都道府県の割り当てと、送料の表のこの地域の行も消える（参照の CASCADE）。
+func (s *Store) DeleteZone(ctx context.Context, id int64) error {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM shop_zones WHERE id = ?`, id)
+	return store.AffectedOne(res, err, errNotFound)
+}
+
+// ApplyPreset は、今の地域（と送料の表）を全部消して、見本の地域を作ります。
+// 不変条件: SHOP-INV-18（確認を経たかは呼ぶ側が確かめる）
+func (s *Store) ApplyPreset(ctx context.Context, p preset) error {
+	return store.Atomic(ctx, s.db, func(c *sql.Conn) error {
+		if _, err := c.ExecContext(ctx, `DELETE FROM shop_zones`); err != nil {
+			return err
+		}
+		for i, z := range p.Zones {
+			res, err := c.ExecContext(ctx, `INSERT INTO shop_zones (name, sort) VALUES (?, ?)`, z.Name, i+1)
+			if err != nil {
+				return err
+			}
+			id, err := res.LastInsertId()
+			if err != nil {
+				return err
+			}
+			for _, code := range z.Codes {
+				if _, err := c.ExecContext(ctx, `INSERT INTO shop_zone_prefectures (pref_code, zone_id) VALUES (?, ?)`, code, id); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+}
+
+// AllRates は、受け取り方ごとの送料の表です。
+func (s *Store) AllRates(ctx context.Context) (map[int64]map[rateCell]int, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT method_id, zone_id, class_id, yen FROM shop_rates`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]map[rateCell]int{}
+	for rows.Next() {
+		var m int64
+		var cell rateCell
+		var yen int
+		if err := rows.Scan(&m, &cell.ZoneID, &cell.ClassID, &yen); err != nil {
+			return nil, err
+		}
+		if out[m] == nil {
+			out[m] = map[rateCell]int{}
+		}
+		out[m][cell] = yen
+	}
+	return out, rows.Err()
+}
+
+// SaveRates は、1つの受け取り方の送料の表を置き換えます。住所の要らない受け取り方には書かない（errNotFound）。
+// 無い地域・区分の枠は書かない（画面を開いた後に消されたもの）。
+func (s *Store) SaveRates(ctx context.Context, methodID int64, rates map[rateCell]int) error {
+	return store.Atomic(ctx, s.db, func(c *sql.Conn) error {
+		var n int
+		if err := c.QueryRowContext(ctx, `SELECT count(*) FROM shop_methods WHERE id = ? AND needs_address = 1`, methodID).Scan(&n); err != nil {
+			return err
+		}
+		if n != 1 {
+			return errNotFound
+		}
+		if _, err := c.ExecContext(ctx, `DELETE FROM shop_rates WHERE method_id = ?`, methodID); err != nil {
+			return err
+		}
+		for cell, yen := range rates {
+			if _, err := c.ExecContext(ctx, `INSERT INTO shop_rates (method_id, zone_id, class_id, yen)
+				SELECT ?, z.id, k.id, ? FROM shop_zones z, shop_classes k WHERE z.id = ? AND k.id = ?`, methodID, yen, cell.ZoneID, cell.ClassID); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}

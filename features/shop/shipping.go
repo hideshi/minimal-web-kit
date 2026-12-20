@@ -17,7 +17,12 @@ import (
 )
 
 // settingsMessages は、送料の設定の完了の案内です（screens.md の画面の流れ）。
-var settingsMessages = notice.Messages{"saved": "保存しました。", "added": "追加しました。", "deleted": "削除しました。"}
+var settingsMessages = notice.Messages{
+	"saved": "保存しました。", "added": "追加しました。", "deleted": "削除しました。",
+	"method_created": "保存しました。続けて送料の表を入れてください。",
+	"zones_created":  "地域を作りました。続けて送料の表を入れてください。",
+	"replaced":       "置き換えました。送料の表を入れ直してください。",
+}
 
 // 送料の設定の欄の誤りの文。description_required の文は screens.md の SCR-12、ほかは実装で決めた文（verification.md の TASK-4）。
 const (
@@ -210,9 +215,19 @@ func (f *Feature) handleMethods(w http.ResponseWriter, r *http.Request, s featur
 		}
 		rows = append(rows, row)
 	}
+	zones, err := f.store.Zones(r.Context())
+	if !f.result(w, r, err) {
+		return
+	}
+	rates, err := f.store.AllRates(r.Context())
+	if !f.result(w, r, err) {
+		return
+	}
 	data := f.adminData(s, "送料の管理", r)
 	data["Methods"] = rows
 	data["ClassCount"] = len(classes)
+	data["ZoneCount"] = len(zones)
+	data["ShortfallTitle"], data["Shortfall"] = shortfall(zones, classes, methods, rates)
 	f.renderAdmin(w, http.StatusOK, "admin_shipping.html", data)
 }
 
@@ -291,7 +306,11 @@ func (f *Feature) handleSaveMethod(w http.ResponseWriter, r *http.Request, s fea
 		return
 	}
 	f.logSettings(s, "method", action)
-	notice.Redirect(w, r, "/admin/shop/methods", "saved")
+	key := "saved"
+	if saved == nil && m.NeedsAddress {
+		key = "method_created" // 送料の表への道は、不足の案内の行が示す（SCR-11）
+	}
+	notice.Redirect(w, r, "/admin/shop/methods", key)
 }
 
 func (f *Feature) handleDeleteMethod(w http.ResponseWriter, r *http.Request, s features.AdminSession) {

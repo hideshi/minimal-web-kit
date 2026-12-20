@@ -1,0 +1,11 @@
+{{define "content"}}
+<h1>{{.Title}}</h1>
+<p>今の地域と送料の表を消し、見本「{{.Preset.Name}}」で作り直します。置き換えると元に戻せません。</p>
+{{with .AddressMethods}}<p>置き換えた後、送料の表を入れ直すまで、住所の要る受け取り方（{{.}}）ではご注文を受けられません。</p>{{end}}
+<ul class="card richtext-list">
+  <li>{{.OldZones}}</li>
+  <li>{{.OldTables}}</li>
+  <li>{{.NewZones}}</li>
+</ul>
+{{template "confirm-actions" .Confirm}}
+{{end}}

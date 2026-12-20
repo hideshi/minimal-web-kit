@@ -1,5 +1,9 @@
 {{define "content"}}
 {{template "list-header" (listHeader .Title .Notice)}}
+{{if .Shortfall}}<div class="alert alert-warning">
+  <p>{{.ShortfallTitle}}</p>
+  <ul class="richtext-list">{{range .Shortfall}}<li>{{.Text}}{{range $i, $l := .Links}}{{if $i}}、{{end}} <a href="{{$l.Href}}">{{$l.Label}}</a>{{end}}</li>{{end}}</ul>
+</div>{{end}}
 <h2>受け取り方（{{len .Methods}}件）</h2>
 <div class="action-bar"><a href="/admin/shop/methods/new" class="btn btn-primary">受け取り方を作成する</a></div>
 {{if .Methods}}
@@ -24,7 +28,7 @@
         <td>{{.CountingLabel}}</td>
         <td>{{.FlatLabel}}</td>
         <td>{{.FreeLabel}}</td>
-        <td><a href="/admin/shop/methods/{{.ID}}">編集<span class="visually-hidden">（{{.Name}}）</span></a></td>
+        <td><a href="/admin/shop/methods/{{.ID}}">編集<span class="visually-hidden">（{{.Name}}）</span></a>{{if .NeedsAddress}}　<a href="/admin/shop/rates/{{.ID}}">送料の表<span class="visually-hidden">（{{.Name}}）</span></a>{{end}}</td>
       </tr>
       {{end}}
     </tbody>
@@ -33,6 +37,8 @@
 {{else}}
 <p>受け取り方はまだありません。</p>
 {{end}}
+<h2>地域（{{.ZoneCount}}件）</h2>
+<p><a href="/admin/shop/zones">地域の管理</a></p>
 <h2>送料区分（{{.ClassCount}}件）</h2>
 <p><a href="/admin/shop/classes">送料区分の管理</a></p>
 {{end}}

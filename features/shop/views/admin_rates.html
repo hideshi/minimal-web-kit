@@ -1,0 +1,33 @@
+{{define "content"}}
+<h1>{{.Title}}</h1>{{template "error" .RateError}}
+{{if .Rows}}
+<p>{{.Unit}}を円で入れます。空欄の組み合わせへはお送りしません（カートで「お送りできません」と出ます）。0 は無料の意味です。</p>
+<form method="post" action="/admin/shop/rates/{{.Method.ID}}">
+  <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+  <div class="table-container">
+    <table>
+      <caption class="admin-caption">送料（円）: 行は地域、列は送料区分</caption>
+      <thead>
+        <tr>
+          <th scope="col">地域</th>
+          {{range .Classes}}<th scope="col">{{.Name}}</th>{{end}}
+        </tr>
+      </thead>
+      <tbody>
+        {{range .Rows}}
+        <tr>
+          <th scope="row">{{.Zone}}</th>
+          {{range .Cells}}<td>{{template "field" .}}</td>{{end}}
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  <button type="submit" class="btn btn-primary">変更を保存する</button>
+</form>
+{{else}}
+<p>地域がまだありません。先に地域を作ってください。</p>
+<p><a href="/admin/shop/zones">地域の管理</a></p>
+{{end}}
+<p><a href="/admin/shop/methods">送料の設定の一覧へ戻る</a></p>
+{{end}}

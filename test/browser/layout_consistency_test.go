@@ -37,7 +37,7 @@ var listScreens = []string{
 	"/admin/contact", "/admin/contact/all", "/admin/documents", "/admin/documents/approvals", "/admin/documents/mine",
 	"/admin/documents/transfer", "/admin/document-folders", "/admin/mcp", "/admin/media", "/admin/news", "/admin/news-categories", "/admin/pages",
 	"/admin/records", "/admin/records/deleted-owners", "/admin/lending", "/admin/lending-items",
-	"/admin/shop/methods", "/admin/shop/classes",
+	"/admin/shop/methods", "/admin/shop/classes", "/admin/shop/zones",
 }
 
 // listScreenPatterns は、経路に名前の入る一覧の型の画面と、開くURLです（業務記録の種類ごとの一覧）。

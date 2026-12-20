@@ -1,0 +1,25 @@
+{{define "content"}}
+<h1>{{.Title}}</h1>
+{{if .Deleting}}
+<p>次の地域を削除します。削除すると元に戻せません。{{.Prefs}}（{{.PrefCount}}県）は、どの地域にも入らなくなり、ほかの地域に入れるまでお送りできません。送料の表から、この地域の行が消えます。</p>
+<p class="card">{{.Zone.Name}}</p>
+{{template "confirm-actions" (confirm (printf "/admin/shop/zones/%d/delete" .Zone.ID) (printf "/admin/shop/zones/%d" .Zone.ID) .CSRFToken)}}
+{{else if and (not .Zone.ID) (not .Selectable)}}
+<p>どの都道府県も、ほかの地域に入っています。新しい地域を作るには、先にほかの地域から県を外してください。</p>
+<p><a href="/admin/shop/zones">地域の一覧へ戻る</a></p>
+{{else}}
+<form method="post" action="{{if .Zone.ID}}/admin/shop/zones/{{.Zone.ID}}{{else}}/admin/shop/zones{{end}}" class="card">
+  <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+  {{template "field" .Zone.NameField}}
+  <h2>都道府県</h2>
+  <p class="field-hint">どの地域にも入っていない県と、この地域の県を選べます。ほかの地域の県を移すときは、先にその地域から外してください。</p>
+  {{template "error" .PrefError}}
+  {{range .Areas}}
+  {{if .Choices}}{{template "choices" .Field}}{{else}}<div class="form-group"><p><strong>{{.Name}}</strong></p><p class="field-hint">{{.Others}}</p></div>{{end}}
+  {{end}}
+  <button type="submit" class="btn btn-primary">{{if .Zone.ID}}変更を保存する{{else}}地域を作成する{{end}}</button>
+</form>
+{{if .Zone.ID}}<div class="action-bar"><a href="/admin/shop/zones/{{.Zone.ID}}/delete" class="btn btn-danger">削除する</a></div>{{end}}
+<p><a href="/admin/shop/zones">地域の一覧へ戻る</a></p>
+{{end}}
+{{end}}
