@@ -2,7 +2,7 @@
 
 型: 作業の一覧、追跡表（hideshi/agent-skills の `dev-task-breakdown`、`99e361c` の版）。工程 `tasks` の成果物。もとにしたもの: [requirements.md](requirements.md)（REQ-1〜REQ-13、AC-1〜AC-88）、[test-cases.md](test-cases.md)（TC-1〜TC-212）と [acceptance.md](acceptance.md)（E2E-1〜E2E-12）、[design.md](design.md)（DD-1〜DD-13）、[domain-model.md](domain-model.md)（SHOP-INV-1〜69）。
 
-- 作業の識別子は `TASK-` の1つの系列。並びは進める順（TASK-20 はレビューの指摘 TK-8 で TASK-8 から分けたので、TASK-8 の次に置いた）。TASK-1・TASK-2 は「終わり」（時刻の形の問い Q-41 は UNIX 秒で確定）。ほかは「未着手」。
+- 作業の識別子は `TASK-` の1つの系列。並びは進める順（TASK-20 はレビューの指摘 TK-8 で TASK-8 から分けたので、TASK-8 の次に置いた）。TASK-1〜TASK-3 は「終わり」（時刻の形の問い Q-41 は UNIX 秒で確定）。ほかは「未着手」。
 - 既定の終わりの条件: 作業ごとに、結んだケースを先に書いて正しい理由で落ちることを確かめ、最小の実装で通し、整える（`dev-test-first`）。終えたら差分を点検する（`dev-diff-check`）。テストを最後にまとめる作業は作らない。
 - 1つのケースを2つ以上の作業に結んだものは、前の作業がその作業の時点で揃う部分を書いて通し、後の作業が残りの部分を足して全体を通す。どの作業がどの部分かは「終わりの条件」に書いた。
 - 受入条件が満たされたと判定するのは、その受入条件のケースを持つ最後の作業が終わったとき（追跡表の「作業」の欄に、受入条件を主に作る作業と、ケースを持つ作業をすべて並べた）。
@@ -17,7 +17,7 @@
 |---|---|---|---|---|---|---|---|
 | TASK-1 | 物販の土台（有効化・前提の設定・表・保存の骨組み） | AC-44 | なし | TC-172、TC-173、TC-176、TC-189、TC-204 | なし | 終わり | なし |
 | TASK-2 | カタログの拡張の口と、価格・受注生産の欄 | AC-1、AC-2、AC-3、AC-4、AC-46 | なし | TC-1、TC-2、TC-3、TC-4、TC-5、TC-6、TC-7、TC-8、TC-9、TC-10、TC-11、TC-190、TC-206 | TASK-1 | 終わり | なし |
-| TASK-3 | 送料と額の計算（業務の判断） | AC-15、AC-16、AC-60 | なし | TC-36、TC-37、TC-38、TC-39、TC-40、TC-41、TC-42、TC-44、TC-45、TC-188、TC-201、TC-202 | TASK-1 | 未着手 | なし |
+| TASK-3 | 送料と額の計算（業務の判断） | AC-15、AC-16、AC-60 | なし | TC-36、TC-37、TC-38、TC-39、TC-40、TC-41、TC-42、TC-44、TC-45、TC-188、TC-201、TC-202、TC-213、TC-214 | TASK-1 | 終わり | なし |
 | TASK-4 | 受け取り方と送料区分の管理画面 | AC-17、AC-21、AC-23、AC-24、AC-64、AC-67、AC-86 | なし | TC-46、TC-47、TC-54、TC-56、TC-57、TC-58、TC-189 | TASK-2 | 未着手 | なし |
 | TASK-5 | 地域・見本・送料の表の管理画面 | AC-17、AC-18、AC-19、AC-20、AC-22、AC-24 | なし | TC-46、TC-47、TC-48、TC-49、TC-50、TC-51、TC-52、TC-189 | TASK-4 | 未着手 | なし |
 | TASK-6 | カートの操作（入れる・数量・外す・分離・出どころ） | AC-2、AC-5、AC-6、AC-7、AC-8、AC-9、AC-11、AC-12、AC-13、AC-46 | なし | TC-5、TC-6、TC-9、TC-12、TC-13、TC-14、TC-15、TC-17、TC-19、TC-20、TC-25、TC-27、TC-28、TC-193、TC-194 | TASK-2 | 未着手 | なし |
@@ -27,8 +27,8 @@
 | TASK-9 | Stripe の通知の受け口と支払い済みへの反映 | AC-31、AC-32、AC-33、AC-36、AC-43、AC-71、AC-85 | なし | TC-92、TC-93、TC-95、TC-96、TC-97、TC-98、TC-99、TC-105、TC-107、TC-108、TC-109、TC-110、TC-111、TC-181、TC-182 | TASK-8 | 未着手 | なし |
 | TASK-10 | 完了の案内、期限切れの注文、所有者との結びつきを外す | AC-28、AC-34、AC-35、AC-63 | なし | E2E-7、TC-18、TC-59、TC-94、TC-100、TC-101、TC-102、TC-103、TC-104、TC-112、TC-113、TC-182、TC-195、TC-203 | TASK-9 | 未着手 | なし |
 | TASK-11 | 注文の一覧と詳細（届け先の読み取り） | AC-37、AC-38、AC-40、AC-41、AC-65、AC-73 | なし | E2E-11、TC-85、TC-86、TC-92、TC-106、TC-114、TC-115、TC-116、TC-119、TC-120、TC-121、TC-136、TC-181 | TASK-9 | 未着手 | なし |
-| TASK-12 | 注文の編集と状態の遷移 | AC-39、AC-55、AC-66、AC-74、AC-81 | なし | TC-72、TC-91、TC-117、TC-118、TC-122、TC-123、TC-124、TC-126、TC-127、TC-134、TC-135、TC-137、TC-182 | TASK-10、TASK-11 | 未着手 | なし |
-| TASK-13 | 同じ送り状番号の照らし合わせ | AC-75、AC-77、AC-78、AC-87 | なし | E2E-12、TC-128、TC-129、TC-130、TC-131、TC-132、TC-133、TC-181、TC-182、TC-196、TC-197 | TASK-12 | 未着手 | なし |
+| TASK-12 | 注文の編集と状態の遷移 | AC-39、AC-55、AC-66、AC-74、AC-81 | なし | TC-72、TC-91、TC-117、TC-118、TC-122、TC-123、TC-124、TC-126、TC-127、TC-134、TC-135、TC-137、TC-182、TC-188 | TASK-10、TASK-11 | 未着手 | なし |
+| TASK-13 | 同じ送り状番号の照らし合わせ | AC-75、AC-77、AC-78、AC-87 | なし | E2E-12、TC-128、TC-129、TC-130、TC-131、TC-132、TC-133、TC-181、TC-182、TC-196、TC-197、TC-188 | TASK-12 | 未着手 | なし |
 | TASK-14 | メールの送信の基盤と承諾等の通知の文面 | AC-50、AC-51、AC-70 | なし | TC-140、TC-153、TC-154、TC-155、TC-159、TC-160、TC-166、TC-167、TC-168、TC-169、TC-170、TC-171、TC-181、TC-182、TC-211 | TASK-11 | 未着手 | なし |
 | TASK-15 | 承諾等の通知の規則（作る・取り消す・戻す・ひな形） | AC-48、AC-49、AC-69、AC-84、AC-88 | なし | E2E-1、E2E-9、TC-60、TC-95、TC-96、TC-101、TC-138、TC-139、TC-141、TC-142、TC-157、TC-158、TC-164、TC-165、TC-199、TC-209、TC-210、TC-211、TC-212、TC-189 | TASK-7、TASK-10、TASK-12、TASK-14 | 未着手 | なし |
 | TASK-16 | 出荷の知らせ | AC-56、AC-57、AC-58、AC-59、AC-68、AC-72、AC-83 | なし | E2E-2、E2E-3、E2E-10、TC-119、TC-125、TC-143、TC-144、TC-145、TC-146、TC-147、TC-148、TC-149、TC-150、TC-151、TC-152、TC-156、TC-161、TC-162、TC-163、TC-182、TC-198、TC-207 | TASK-10、TASK-12、TASK-14 | 未着手 | なし |
@@ -52,8 +52,8 @@
 | TASK-9 | `features/shop/webhook.go`（大きさ → 署名と時刻 → 種類、出来事の記録、読み直し）と Core の本文の上限つきの登録の口（G-5。`internal/web`）、支払い済みへの反映、要確認の印、運営者への通知（`internal/notify` の表に出来事を足す）、受けた出来事の記録を30日で消す処理（J-5）、全部の流れを通すカナリアの試験の枠（TC-181。届け先を初めて扱う作業） | 承認境界2（受けた出来事の記録）、3（Stripe への読み直し） | 結んだケースを先に書いて落ちることを確かめてから通す。TC-92 の一覧の表示の側は作業11、TC-95・TC-96 の送信の行の側は作業15で通す | 並べない（物販の経路の登録（`admin.go`・`public.go`）と `store.go` を前後の作業と共有する） | 中（受け口1つ。順と冪等が要） | 設計の判断 DD-4、DD-6、DD-7、DD-8、DD-9 |
 | TASK-10 | 完了の案内の画面（SCR-4）、期限切れの通知と J-2 の照会、決済待ちの注文の削除、注文と所有者の結びつきを支払いから1日で外す処理（J-3） | 承認境界3（J-2 の照会） | 結んだケースを先に書いて落ちることを確かめてから通す。E2E-7 を足して通す。TC-101 の送信の行の側は作業15で通す | 並べない（物販の経路の登録（`admin.go`・`public.go`）と `store.go` を前後の作業と共有する） | 中（定期の処理2つと画面1つ） | 設計の判断 DD-3、DD-4、DD-7 |
 | TASK-11 | 注文の一覧と詳細の管理画面（SCR-7・SCR-8）、注文の管理を開く役割の包み（R-7）と設定 S-7、届け先を開いたときに Stripe から読む表示と読めないときの案内、決済待ちの注文は注文の経路のどれでも 404（Q-38）、`test/admin_ui_test.go` と `test/browser/` の見本の表、カナリアの試験に詳細の流れを足す | 承認境界3（届け先の読み取り） | 結んだケースを先に書いて落ちることを確かめてから通す。E2E-11 を足して通す。TC-119 の送り直し・自分で知らせたの経路は作業16で通す | 並べない（物販の経路の登録（`admin.go`・`public.go`）と `store.go` を前後の作業と共有する） | 中（画面2つと役割の確かめ） | 設計の判断 DD-3、DD-5、DD-8 |
-| TASK-12 | 注文の編集（SCR-9）、`order.go` の遷移の可否（R-2）、荷物（送り状番号）の保存、運送会社の選択、要確認を外す、前の状態の照らし合わせ | なし | 結んだケースを先に書いて落ちることを確かめてから通す | 並べない（物販の経路の登録（`admin.go`・`public.go`）と `store.go` を前後の作業と共有する） | 中（遷移の表をそのまま試験にする） | 設計の判断 DD-2、DD-5、DD-6 |
-| TASK-13 | `features/shop/address.go`（R-4 のそろえ方）、同じ送り状番号の照らし合わせ（30日の窓、Stripe から2件読む、読めないときに保存しない）、カナリアの試験に照らし合わせの流れを足す | 承認境界3（届け先の読み取り） | 結んだケースを先に書いて落ちることを確かめてから通す。E2E-12 を足して通す | 並べない（物販の経路の登録（`admin.go`・`public.go`）と `store.go` を前後の作業と共有する） | 中（外部の読み取りと純粋な比べ方） | 設計の判断 DD-2、DD-5、DD-8 |
+| TASK-12 | 注文の編集（SCR-9）、`order.go` の遷移の可否（R-2）、荷物（送り状番号）の保存、運送会社の選択、要確認を外す、前の状態の照らし合わせ | なし | 結んだケースを先に書いて落ちることを確かめてから通す。TC-188 は `order.go` を依存の検査の一覧に足して通す（`calc.go` の部分は TASK-3 で通した） | 並べない（物販の経路の登録（`admin.go`・`public.go`）と `store.go` を前後の作業と共有する） | 中（遷移の表をそのまま試験にする） | 設計の判断 DD-2、DD-5、DD-6 |
+| TASK-13 | `features/shop/address.go`（R-4 のそろえ方）、同じ送り状番号の照らし合わせ（30日の窓、Stripe から2件読む、読めないときに保存しない）、カナリアの試験に照らし合わせの流れを足す | 承認境界3（届け先の読み取り） | 結んだケースを先に書いて落ちることを確かめてから通す。TC-188 は `address.go` を依存の検査の一覧に足して通す。E2E-12 を足して通す | 並べない（物販の経路の登録（`admin.go`・`public.go`）と `store.go` を前後の作業と共有する） | 中（外部の読み取りと純粋な比べ方） | 設計の判断 DD-2、DD-5、DD-8 |
 | TASK-14 | `features/shop/mail.go`（`cloudflare`・`sendgrid` を1つの口の後ろに）と送信の設定（S-9〜S-12）、`shop_mails` の行の拾い出し（実行の権利、回数の上限、Q-39 の放棄の行と注文の状態の条件）、`RunMailOnce`、裏の繰り返し、自分で知らせた、承諾等の通知の文面（MSG-1）、件名と見出しの改行の除去、カナリアの試験に送信の流れを足す | 承認境界3（送信サービスへの通信） | 結んだケースを先に書いて落ちることを確かめてから通す（試験は、送信の行を試験の側で作って拾わせる）。TC-211 のひな形の側は作業15で通す | 並べない（物販の経路の登録（`admin.go`・`public.go`）と `store.go` を前後の作業と共有する） | 大（非同期の実行、外部の2つの API、同時の拾い出し） | 設計の判断 DD-7、DD-8、DD-9、DD-13 |
 | TASK-15 | 承諾等の通知の行を支払い済みと同じトランザクションで作る、送る範囲と同意、ひな形（MSG-5）、キャンセルで取り消し、キャンセルから戻したら待ちに戻す（TR-23） | なし | 結んだケースを先に書いて落ちることを確かめてから通す。E2E-1・E2E-9 を足して通す。TC-189 の部分: TC-95・TC-142 が守る制約（`shop_stripe_events` の主キー、`shop_mails` の (`order_id`, `kind`) の一意）を外した版で、TC-95・TC-142 が落ちることを確かめる。これで TC-189 の全体が通る | 並べない（物販の経路の登録（`admin.go`・`public.go`）と `store.go` を前後の作業と共有する） | 中（基盤の上の規則） | 設計の判断 DD-6（同時の操作）、DD-7、DD-13 |
 | TASK-16 | 出荷の知らせの作成（初めて発送済みにしたとき）、文面 MSG-2、送り直し（SCR-10）、発送済みから戻したら取り消し、送っている最中は戻す保存を受けない | なし | 結んだケースを先に書いて落ちることを確かめてから通す。E2E-2・E2E-3・E2E-10 を足して通す | 並べない（物販の経路の登録（`admin.go`・`public.go`）と `store.go` を前後の作業と共有する） | 大（受入条件7件。編集と送信の重なり） | 設計の判断 DD-6（同時の操作）、DD-7、DD-13 |
@@ -88,7 +88,7 @@
 | REQ-2 | AC-12 | SHOP-INV-12 | TC-27、TC-28 | TASK-6 |
 | REQ-2 | AC-13 | SHOP-INV-21 | TC-29、TC-30、TC-194 | TASK-6、TASK-8 |
 | REQ-3 | AC-14 | SHOP-INV-16、SHOP-INV-51 | E2E-1、E2E-3、TC-31、TC-32、TC-33、TC-34、TC-35 | TASK-7、TASK-8、TASK-15、TASK-16 |
-| REQ-3 | AC-15 | SHOP-INV-14、SHOP-INV-15 | TC-35、TC-36、TC-37、TC-38、TC-39、TC-44、TC-201 | TASK-3、TASK-7、TASK-8 |
+| REQ-3 | AC-15 | SHOP-INV-14、SHOP-INV-15 | TC-35、TC-36、TC-37、TC-38、TC-39、TC-44、TC-201、TC-213、TC-214 | TASK-3、TASK-7、TASK-8 |
 | REQ-3 | AC-16 | SHOP-INV-11、SHOP-INV-14 | TC-41、TC-42、TC-43、TC-202 | TASK-3、TASK-7、TASK-8 |
 | REQ-3 | AC-60 | SHOP-INV-15、SHOP-INV-14 | TC-40、TC-43 | TASK-3、TASK-7、TASK-8 |
 | REQ-3 | AC-64 | SHOP-INV-58 | E2E-3、TC-59 | TASK-4、TASK-10、TASK-16 |
@@ -191,9 +191,9 @@
 | TC-182 | 設計の判断: DD-9 | TASK-8、TASK-9、TASK-10、TASK-12、TASK-13、TASK-14、TASK-16、TASK-17、TASK-19 |
 | TC-186 | 設計の判断: DD-12 | TASK-19 |
 | TC-187 | 設計の判断: DD-12 | TASK-19 |
-| TC-188 | 設計の判断: DD-2 | TASK-3 |
+| TC-188 | 設計の判断: DD-2 | TASK-3、TASK-12、TASK-13 |
 | TC-189 | 設計の判断: DD-6 | TASK-1、TASK-4、TASK-5、TASK-8、TASK-15 |
-| TC-190 | 設計の判断: DD-10 | TASK-2 |
+| TC-190 | 設計の判断: DD-10 | TASK-2、TASK-7 |
 | TC-203 | 設計の判断: DD-4 | TASK-10 |
 | TC-204 | 設計の判断: DD-6 | TASK-1 |
 | TC-205 | 業務規則: SHOP-INV-53 | TASK-8 |
@@ -205,7 +205,7 @@
 
 - すべての受入条件（AC-1〜AC-88。廃止は無い）が、どれかの作業に結ばれている。
 - すべての作業に、受入条件がある（出どころだけの作業は無い）。
-- 新しく足すケース（TC-1〜TC-212、E2E-1〜E2E-12）は、どれも作業に結ばれている。
+- 新しく足すケース（TC-1〜TC-214、E2E-1〜E2E-12）は、どれも作業に結ばれている。
 - 作業の依存に輪は無い。
 - 欠けとして返すもの: 無い。
 
@@ -229,6 +229,8 @@ Fable のレビュー（[review-brief-5.md](review-brief-5.md) の結果。判�
 
 - TC-5・TC-6・TC-9 は期待結果にカートの操作を含むが、カートを作る TASK-6 に結んでいなかった。TASK-2 に入る時に見つけ、TASK-6 にも結び、部分を終わりの条件に書いた（AC-2・AC-46 も TASK-6 に足した）。
 - TC-190 の期待結果のうち、CSP の試験にカートの応答だけの例外を足した版は、CSP の例外を足す TASK-7 の仕事だった。TASK-2 の実装で気づき、TASK-7 にも結び、部分を終わりの条件に書いた。
+- TASK-3 の「R-5 の照らし合わせの型」は、TASK-3 に結んだケースが使わない（照らし合わせの TC-43 は TASK-7）。使わない型を先に作らず、TASK-7 で TC-43 と一緒に作ることにした（TASK-3 の実装で決めた）。
+- 業務の判断のファイルの依存の検査（TC-188、`TestShop_JudgmentFilesArePure`）は、今は `calc.go` だけを見る。`order.go`（R-2・R-3）と `address.go`（R-4）を作る作業で、検査の一覧に足す（TC-188 を TASK-12・TASK-13 にも結び、終わりの条件に書いた）。
 - AC-44 の残り（在庫品の発送の目安 S-6 の起動の検査、TC-174）を持つ TASK-7 の「対応する受入条件」に AC-44 が無かった。TASK-1 を終えた時の検査（道に応じた検査の 19）で見つけ、足した。
 - TC-189 を TASK-1 だけに結んでいたが、期待結果の TC-49・TC-54・TC-58・TC-88・TC-95・TC-142 は後の作業で書く。TASK-1 の実装で気づいたので、TC-189 を TASK-4・TASK-5・TASK-8・TASK-15 にも結び、作業ごとの部分を終わりの条件に書いた（冒頭の「1つのケースを2つ以上の作業に結んだもの」の決まりどおり）。
 
@@ -238,3 +240,4 @@ Fable のレビュー（[review-brief-5.md](review-brief-5.md) の結果。判�
 |---|---|---|---|
 | TASK-1 | `3f0bf93` | `features/shop`（`shop.go`・`config.go`・`store.go`・`migration.sql`）、`features/feature.go` の `CatalogExtension`・`CatalogHost`・`CatalogExtensionFeature`、`internal/app/routes.go` の配り、`features/catalog` の `AddCatalogExtension`、`cmd/kit` の `add-shop`・`remove-shop`（物販が有効な間は `remove-catalog` を拒む）、`Makefile`、`test/shop_test.go`、`cmd/kit/main_test.go`、`docs/domain/shop.md`、`docs/data-inventory.md` の16節、`README.md`、トップのカード | [verification.md](verification.md) の TASK-1 |
 | TASK-2 | `d7048b9` | `features/feature.go` の `CatalogExtension`（欄の組・検査・保存・表示・MCP の読み取りの欄）、`features/catalog`（作成・編集の画面の欄の組、同じトランザクションでの保存、一覧・詳細の表示、MCP の `catalog_list`・`catalog_get` の欄）、`features/shop/catalogext.go`・`views/`・`store.go`、`style.css` の `price`、`docs/components.md`、`docs/domain/shop.md`（SHOP-INV-2〜4）・`catalog.md`（CATALOG-INV-4）、`test/shop_catalog_test.go` | [verification.md](verification.md) の TASK-2 |
+| TASK-3 | TASK-3 のコミット | `features/shop/calc.go`（CALC-1〜CALC-4。`LineSubtotal`・`ItemsTotal`・`Shipping`・`Total`）、`features/shop/calc_test.go`（F-2 の期待値の表と、手順3aで足した入力）、`test/shop_test.go` の依存の検査（TC-188）、`docs/domain/shop.md`（SHOP-INV-13〜16・52）、Q-43 | [verification.md](verification.md) の TASK-3 |

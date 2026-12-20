@@ -4,10 +4,14 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -290,4 +294,54 @@ func shopTable(name string) string {
 		return "shop_methods"
 	}
 	panic("unknown table " + name)
+}
+
+// TestShop_JudgmentFilesArePure は、業務の判断のファイルが、DB・HTTP・今の時刻を参照しないことを確かめます（TC-188、design.md の DD-2）。
+// 業務の判断のファイルを足す作業（注文の遷移、届け先の比べ方）は、この一覧に足す。
+func TestShop_JudgmentFilesArePure(t *testing.T) {
+	for _, name := range []string{"calc.go"} {
+		path := filepath.Join("..", "features", "shop", name)
+		file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if problems := impureReferences(file); len(problems) > 0 {
+			t.Errorf("%s refers to %v", name, problems)
+		}
+	}
+}
+
+// impureReferences は、業務の判断が参照してはいけない import と呼び出しを返します。
+func impureReferences(file *ast.File) []string {
+	var problems []string
+	for _, imp := range file.Imports {
+		switch p := strings.Trim(imp.Path.Value, `"`); p {
+		case "database/sql", "net/http", "os", "math/rand", "math/rand/v2", "crypto/rand":
+			problems = append(problems, p)
+		}
+	}
+	ast.Inspect(file, func(n ast.Node) bool {
+		if sel, ok := n.(*ast.SelectorExpr); ok {
+			if pkg, ok := sel.X.(*ast.Ident); ok && pkg.Name == "time" && sel.Sel.Name == "Now" {
+				problems = append(problems, "time.Now")
+			}
+		}
+		return true
+	})
+	return problems
+}
+
+// TestShop_PurityCheckCatchesReferences は、上の検査が、参照を足した版で落ちることを確かめます（TC-188 の「参照を足すと落ちる」）。
+func TestShop_PurityCheckCatchesReferences(t *testing.T) {
+	src := "package shop\nimport (\n\t\"database/sql\"\n\t\"net/http\"\n\t\"time\"\n)\nvar _ = sql.ErrNoRows\nvar _ = http.MethodGet\nfunc now() time.Time { return time.Now() }\n"
+	file, err := parser.ParseFile(token.NewFileSet(), "x.go", src, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := impureReferences(file)
+	for _, want := range []string{"database/sql", "net/http", "time.Now"} {
+		if !slices.Contains(got, want) {
+			t.Errorf("the check misses %s (got %v)", want, got)
+		}
+	}
 }

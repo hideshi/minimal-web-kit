@@ -161,3 +161,92 @@
 
 - 独立したレビュー（別のセッションのレビューは、作業をいくつか終えてからまとめて頼む）。
 - 価格の欄と購入の節の、キーボードと読み上げソフトでの確かめ（ブラウザの試験は既存のカタログの試験だけ。物販の画面のアクセシビリティの点検は、カートの画面がそろってからまとめて行う）。
+
+## TASK-3 送料と額の計算（業務の判断）
+
+### テストする境界
+
+- 公開の関数 `LineSubtotal`・`ItemsTotal`・`Shipping`・`Total`（`features/shop/calc.go`）で、F-1 の見本を入力にし、F-2 の期待値の表の商品の合計・送料・合計・送れない商品を確かめる。表の1行を1つの部分テストにした。
+- 依存の向きは、`calc.go` の構文木の import と `time.Now` の呼び出しで確かめる（`test/shop_test.go`）。検査そのものが参照を見つけることも、参照を書いた見本で確かめる。
+
+### 実行した検証
+
+<!-- dev-artifact: 検証 v2 -->
+| 対象 | 範囲 | 日時 | 流した版 | コマンドまたは手順 | 結果 |
+|---|---|---|---|---|---|
+| TC-36 | F2-1、F2-5、F2-6、F2-14 | 2026-12-20 10:20 | TASK-3 のコミット | `go test ./features/shop/ -run TestShipping_PerClassByZone -count=1 -v` | 通った（4件。実装の前は「shippable = false … want true」で4件とも落ちた） |
+| TC-37 | F2-2、F2-3、F2-4 | 2026-12-20 10:20 | TASK-3 のコミット | `go test ./features/shop/ -run TestShipping_BoxCount -count=1 -v` | 通った（3件。実装の前は3件とも同じ理由で落ちた） |
+| TC-38 | F2-7、F2-8、F2-9 | 2026-12-20 10:20 | TASK-3 のコミット | `go test ./features/shop/ -run TestShipping_MaxClassAndPerItem -count=1 -v` | 通った（3件。実装の前は3件とも同じ理由で落ちた） |
+| TC-39 | F2-10、F2-11、F2-17 | 2026-12-20 10:20 | TASK-3 のコミット | `go test ./features/shop/ -run TestShipping_FreeLine$ -count=1 -v` | 通った（3件。実装の前は3件とも同じ理由で落ちた） |
+| TC-40 | F2-12（送れない商品 B） | 2026-12-20 10:20 | TASK-3 のコミット | `go test ./features/shop/ -run TestShipping_FreeLineDoesNotShipTheUnshippable -count=1 -v` | 通った（実装の前は「missing = [], want [2]」で落ちた） |
+| TC-41 | F2-13（送れない商品 B） | 2026-12-20 10:20 | TASK-3 のコミット | `go test ./features/shop/ -run TestShipping_NoRateIsUnshippable -count=1 -v` | 通った（実装の前は「missing = [], want [2]」で落ちた） |
+| TC-42 | F2-15（送れない商品 A） | 2026-12-20 10:20 | TASK-3 のコミット | `go test ./features/shop/ -run TestShipping_PrefectureWithoutZone -count=1 -v` | 通った（実装の前は「missing = [], want [1]」で落ちた） |
+| TC-44 | F2-16、F2-17 | 2026-12-20 10:20 | TASK-3 のコミット | `go test ./features/shop/ -run TestShipping_NoAddressMethodIsFlat -count=1 -v` | 通った（2件。実装の前は2件とも「shippable = false」で落ちた） |
+| TC-45 | 行の価格 3000・今の価格 3500 の A×2 と、買えない D×1 | 2026-12-20 10:20 | TASK-3 のコミット | `go test ./features/shop/ -run TestItemsTotal_UsesCurrentPriceAndSkipsUnbuyable -count=1 -v` | 通った（実装の前は「subtotal of A = 0, want 7000」で落ちた） |
+| TC-188 | TASK-3 の部分: `calc.go` が `database/sql`・`net/http` などと `time.Now` を参照しない。検査が参照を見つける | 2026-12-20 10:20 | TASK-3 のコミット | `go test ./test/ -run 'TestShop_JudgmentFilesArePure' -count=1 -v` と `go test ./test/ -run 'TestShop_PurityCheckCatchesReferences' -count=1 -v` | 通った（TASK-3 の部分。無いことを見るケースなので実装の前も通った。`calc.go` に `time.Now` を足した版で「calc.go refers to [time.Now]」で落ちることを確かめた。`order.go`・`address.go` の部分は TASK-12・TASK-13） |
+| TC-201 | F2-18（0 円の枠） | 2026-12-20 10:20 | TASK-3 のコミット | `go test ./features/shop/ -run TestShipping_ZeroYenRateIsShippable -count=1 -v` | 通った（実装の前は「shippable = false」で落ちた） |
+| TC-202 | F2-19（送れない商品 A） | 2026-12-20 10:20 | TASK-3 のコミット | `go test ./features/shop/ -run TestShipping_MaxClassStillNeedsEveryRate -count=1 -v` | 通った（実装の前は「missing = [], want [1]」で落ちた） |
+| TC-213 | `TestShipping_MaxClassTieUsesHigherFee`（Q-43 の案A。並び2通り） | 2026-12-20 10:20 | TASK-3 のコミット | `go test ./features/shop/ -run TestShipping_MaxClassTieUsesHigherFee -count=1 -v` | 通った（実装の後に足したので、RED の代わりに、下の表の誤りで落ちることを確かめた） |
+| TC-214 | `TestShipping_SpecInputsAwayFromBoundaries`（手順3aで足した入力3件） | 2026-12-20 10:20 | TASK-3 のコミット | `go test ./features/shop/ -run TestShipping_SpecInputsAwayFromBoundaries -count=1 -v` | 通った（RED の代わりに、下の表の誤りで落ちることを確かめた） |
+| 当てはまらない | `test/` と、`features`・`cmd`・`internal` の全部 | 2026-12-20 10:25 | TASK-3 のコミット | `go test ./test/ ./features/... ./cmd/... ./internal/... -count=1` | 落ちた（`features/pages/linkpreview` の `TestFetch_RealDialerBlocks` だけ。TASK-1 の記録と同じ、変更の前から落ちるもの） |
+
+- RED の件数: 先に書いた送料の10のテスト（F-2 の組19件）と TC-45 の1つ、合わせて11のテストが落ちた。初めは全部が商品の合計の 0 で止まり、送料の落ち方が見えなかったので、内側の CALC-1・CALC-4 を先に実装して流し直し、送料の10のテストが「送れる・送れない・送れない商品」の食い違いで落ちることを見た。GREEN では部分テスト20件（F2-17 は TC-39 と TC-44 の両方で流す）と TC-45 が通り、件数が書いた数と合った。
+
+### 誤りを入れた版（`dev-test-first` の手順3a）
+
+金額の計算なので対象にした。対象の分岐は、送れないかの判定（地域が無い、額が無い、0 円の枠）、無料のラインとの前後、箱の数、数え方3つ、商品の合計の4つの組。5つを超えるが、どれも1つの関数の中の小さな誤りで流す手間が小さいので、全部流した。仕様からTC-214は、長尺5つ（⌈5÷3⌉=2 箱）、1つずつの数え方で通常3つ、手渡しでラインを大きく超える合計の3件（`TestShipping_SpecInputsAwayFromBoundaries`）。どれも1つずつ入れて `go test ./features/shop/ -run 'Shipping|ItemsTotal'` を流し、写しから戻した。
+
+| 入れた誤り | 落ちたテスト |
+|---|---|
+| 無料のラインを、送れないかの判定より先に見る | TC-40 |
+| 0 円の枠を額なしと扱う | TC-201 |
+| 箱の数を切り捨てる | TC-36、TC-37、TC-38、TC-214 |
+| 1箱に入る数が空の区分を、数量の数だけ箱にする | TC-37 |
+| 無料のラインを「より大きい」にする | TC-39、TC-44 |
+| 無料のラインが無い受け取り方も無料にする | TC-38、TC-213、TC-214 |
+| 同じ額の区分のうち、先に出た区分で数える | TC-213 |
+| いちばん高い区分の数え方で、全体でなくその区分の数量を数える | TC-38、TC-213 |
+| いちばん安い区分を使う | TC-38 |
+| 1つずつの数え方で箱の数を使う | TC-38、TC-214 |
+| 区分ごとに1回の数え方で、全体の数量を数える | TC-39（F2-11） |
+| 地域の無い都道府県へ送れるとする | TC-42 |
+| 住所が要らない受け取り方で無料のラインを見ない | TC-39、TC-44、TC-214 |
+| 買えない行も商品の合計に入れる | TC-45 |
+| 行の価格（カートに入れた時の価格）で小計を出す | TC-45 |
+| 合計に送料を足さない | TC-36〜TC-39、TC-44、TC-214 |
+
+- 数え方が3つのどれでもないときの分岐（送れないとして返す）は試験していない。DB の CHECK（`shop_methods.counting`）で3つ以外を保存できないので、この関数には届かない。
+- テストと実装を同じ担当が書いたので、同じ形で仕様を読み違えることは、この手順では拾えない。独立したレビューに委ねる。
+
+### 差分の点検（実装した側が読んで点検した記録。実行した検証ではない）
+
+- 点検した版: TASK-3 のコミットの差分（`TASK-2` の記録のコミットの後から）。日時: 2026-12-20。手段: 読んだ。
+- 集めた期待: AC-7（小計の部分）・AC-15・AC-16・AC-60、TC-36〜TC-42・TC-44・TC-45・TC-188・TC-201・TC-202、DD-2（R-1a〜R-1c、R-5、純粋な計算の表、依存の向き）、domain-model.md の CALC-1〜CALC-4、SHOP-INV-13〜16・52、test-cases.md の F-1・F-2。
+
+| 観点 | 照らした期待 | 見た・見なかった |
+|---|---|---|
+| 置き場所 | DD-2 の R-1（`features/shop/calc.go`） | 見た |
+| 依存の向き | DD-2「業務の判断から外へは依存しない」 | 見た。`calc.go` は import が無い。TC-188 で機械に見させる |
+| 用語と名前 | DD-2 の署名（予定）、domain-model.md の用語 | 見た。`Method`・`Zone`・`ClassedLine`・`RateTable` は設計の名前。送れない商品は `ItemID` の型を作らず `int64` にした（カタログの項目の識別子の型に合わせた） |
+| 責務 | DD-2 | 見た。計算だけで、読み書き・表示は無い |
+| 共通化 | DD-2「表示用と決済用で別の計算を書かない」 | 見た。カートと決済は TASK-7・TASK-8 でこの関数を呼ぶ |
+| 残り物 | — | 見た。誤りを入れた版はすべて戻した（写しと比べた） |
+| 受入条件 | AC-15・AC-16・AC-60 | 見た。送れない（否定）の経路を TC-40〜TC-42・TC-202 で試す |
+| 業務規則 | SHOP-INV-13〜16・52、CALC-1〜CALC-4 | 見た。指摘 V-1 |
+| 状態遷移・イベント | — | 見なかった（この作業に無い） |
+| 横断の関心事 | — | 見なかった（入口が無い） |
+| 絞り込みのそろい方 | — | 見なかった（一覧・詳細が無い） |
+| 設計の判断 | DD-2 の作業の範囲（R-5 の型） | 見た。指摘 V-2 |
+| 既存の動き | — | 見た。既存のファイルは `test/shop_test.go` に検査を足しただけ |
+| テスト | 結んだケース | 見た。満たすケースと破るケースがある |
+
+| 指摘 | 重大度 | 箇所 | 期待と実際 | 扱い |
+|---|---|---|---|---|
+| V-1 | 中 | `Shipping` のいちばん高い区分の数え方 | 期待: CALC-2。実際: いちばん高い額の区分が2つ以上で1箱に入る数が違うときを、CALC-2 が決めていない。送料が高くなるほうで数えた | 依頼者に戻した（Q-43。未回答。回答までは案A で、試験で固めた） |
+| V-2 | 低 | R-5 の照らし合わせの型 | 期待: 作業の一覧の TASK-3 の中身に「R-5 の照らし合わせの型」。実際: 作っていない。結んだケースが使わない | 残した。照らし合わせを試す TC-43 と一緒に TASK-7 で作る（tasks.md の「実装で直した作業の一覧」） |
+| V-3 | 低 | `TestShop_JudgmentFilesArePure` の一覧 | 期待: TC-188 は「計算と判断のファイル」。実際: 今は `calc.go` だけ | 残した。`order.go`・`address.go` を作る TASK-12・TASK-13 に TC-188 を結んだ |
+
+### 未実施の検証
+
+- 独立したレビュー（同じ形の読み違えを含む）。
+- Q-43 の回答。
