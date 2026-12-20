@@ -6,7 +6,7 @@
 
 置き場所: 実装の前の案なので、ここに置く。実装の時に、キットの正本 `docs/domain/shop.md`（不変条件の表。`test/domain_test.go` がテスト関数のコメントと突き合わせる）へ移す。識別子 `SHOP-INV-n` は移しても変えない。
 
-基準: [requirements.md](requirements.md)、[questions.md](questions.md)（Q-A1〜Q-A6、Q-1〜Q-31 の回答）、[primary-sources.md](primary-sources.md)（PS-n）、キットの規約（`AGENTS.md`）、既存のモデル（`docs/domain/catalog.md`・`docs/domain/notify.md`）。
+基準: [requirements.md](requirements.md)、[questions.md](questions.md)（Q-A1〜Q-A6、Q-1〜Q-32 の回答）、[primary-sources.md](primary-sources.md)（PS-n）、キットの規約（`AGENTS.md`）、既存のモデル（`docs/domain/catalog.md`・`docs/domain/notify.md`）。
 
 ## 範囲
 

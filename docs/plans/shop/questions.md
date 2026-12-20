@@ -342,3 +342,13 @@
 - 状態: 確定
 - 対象: [domain-model.md](domain-model.md) の CL-9、SHOP-INV-68。[requirements.md](requirements.md) の AC-81。[screens.md](screens.md) の SCR-9
 - 回答の戻し先: モデル（CL-9、SHOP-INV-68）、要件（AC-81）、画面
+
+## Q-32
+
+- 質問文: 画面の設計（[screens.md](screens.md)）とワイヤー（21画面・86状態）を了承して、設計の工程に進んでよいですか。了承には、担当に任された SHOP-INV-10 の直し（「今の価格を表示した画面から送ったときだけ、行の価格を今の価格に揃える」）を含みます。
+- 回答: 「承認する。」（2026-12-20）
+- 備考: 工程 `screen-ok`。Q-25 で担当に任された SHOP-INV-10 の直しは、この回答で人が採った
+- 論点の名: 画面の設計の了承
+- 状態: 確定
+- 対象: [screens.md](screens.md)、[wireframe.md](wireframe.md)、[domain-model.md](domain-model.md) の SHOP-INV-10
+- 回答の戻し先: 画面
