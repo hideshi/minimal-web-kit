@@ -338,3 +338,97 @@
 ### 未実施の検証
 
 - 独立したレビュー（同じ形の読み違えを含む）。
+
+## TASK-5 地域・見本・送料の表の管理画面
+
+### テストする境界
+
+- 管理画面の経路（`/admin/shop/zones…`・`/admin/shop/zone-presets/{preset}`・`/admin/shop/rates/{id}`）に、役割ごとのセッションで GET と POST（正しい CSRF の形）を送り、応答と DB の行と記録の出来事を確かめる（`test/shop_zones_test.go`）。送料の表の保存の、住所の要る受け取り方だけという読み書きの層の守りは、`features/shop/store_test.go` で `SaveRates` を直に呼んで確かめる。
+- 画面の形は、キットの `test/admin_ui_test.go`（画面の型）と `test/browser/` の実測で確かめる。
+
+### 実行した検証
+
+<!-- dev-artifact: 検証 v2 -->
+| 対象 | 範囲 | 日時 | 流した版 | コマンドまたは手順 | 結果 |
+|---|---|---|---|---|---|
+| TC-46 | TASK-5 の部分: 2つの役割で地域を作る・変える・消し、送料の表の額を入れて変える。誤った額（-1、全角の数字、10000000、「800円」）は 400 で保存しない。地域を消すと割り当てと表の行も消える。記録の出来事5行 | 2026-12-20 11:20 | `fcad333` | `go test ./test/ -run TestShopZones_AdminsManageZonesAndRates -count=1 -v` | 通った（2件。実装の前は地域の作成が経路の無い 403 で落ちた。カートの送料は TASK-7） |
+| TC-47 | TASK-5 の部分: 一般ユーザーと未ログインで、地域・見本・送料の表の GET 6経路と POST 5経路 | 2026-12-20 11:20 | `fcad333` | `go test ./test/ -run TestShopZones_OthersCannotManage -count=1 -v` | 通った（実装の前は準備の見本が経路の無い 403 で落ちた） |
+| TC-48 | 地域0件で見本「全国一律」と「11地域」（別の DB） | 2026-12-20 11:20 | `fcad333` | `go test ./test/ -run TestShopZones_PresetFillsAllPrefectures -count=1 -v` | 通った（実装の前は落ちた。試験の側が完了の文を移り先でなく一覧から読もうとして落ちたので、移り先の URL を開くように直した） |
+| TC-49 | ほかの地域の県（東京都）を編集と作成で足す。県を選ばない。DB への直接の挿入 | 2026-12-20 11:20 | `fcad333` | `go test ./test/ -run TestShopZones_PrefectureTakenIsRejected -count=1 -v` | 通った（実装の前は落ちた。誤りの文を関東地方の組に結ぶ形は、部品 `choices` に合わせて試験を直した。指摘 V-3） |
+| TC-50 | 地域・受け取り方が無いとき、北海道が無い・長尺 × 沖縄の額が無いとき、不足が無いとき | 2026-12-20 11:20 | `fcad333` | `go test ./test/ -run TestShopZones_ShortfallIsShown -count=1 -v` | 通った（実装の前は案内の文が無く落ちた） |
+| TC-51 | 全国一律と表の額1件がある DB で「11地域」の確認の画面を開き、置き換える | 2026-12-20 11:20 | `fcad333` | `go test ./test/ -run TestShopZones_PresetReplaceNeedsConfirm -count=1 -v` | 通った（実装の前は落ちた） |
+| TC-52 | 確認の画面の「置き換えずに戻る」、`confirm` の無い要求と `confirm=0`、無い見本 | 2026-12-20 11:20 | `fcad333` | `go test ./test/ -run TestShopZones_PresetReplaceWithoutConfirmKeepsAll -count=1 -v` | 通った（実装の前は落ちた） |
+| TC-56 | TASK-5 の部分: 住所の要る受け取り方の行に送料の表のリンクと画面があり、要らない受け取り方には無い（GET・POST とも 404）。読み書きの層でも拒む | 2026-12-20 11:20 | `fcad333` | `go test ./test/ -run TestShopZones_RatesOnlyForAddressMethods -count=1 -v` と `go test ./features/shop/ -run TestSaveRates_OnlyAddressMethods -count=1 -v` | 通った（`TestSaveRates_OnlyAddressMethods` は手順3aの M5 が残ったので足した） |
+| TC-57 | TASK-5 の部分: 要否を変える要求の後、送料の表の行が変わらない | 2026-12-20 11:20 | `fcad333` | `go test ./test/ -run TestShopZones_RatesOnlyForAddressMethods -count=1 -v` | 通った |
+| TC-189 | TASK-5 の部分: `shop_zone_prefectures` の主キー | 2026-12-20 11:17 | `fcad333` の前の作業ツリー | `migration.sql` から主キーを外した版で `go test ./test/ -run 'TestShopZones' -count=1` | 通った（外した版で TC-49 が落ちた。下の M2） |
+| 当てはまらない | 管理画面の画面の型・経路の見本（6画面と入力の失敗2件）・ナビの印・入力欄の部品・規則の突き合わせ | 2026-12-20 11:20 | `fcad333` | `go test ./test/ -count=1` | 通った |
+| 当てはまらない | 一覧の画面の実測と画面の写し（物販の7画面を足した） | 2026-12-20 11:24 | `fcad333` | `test/browser` で `CHROME_PATH=/opt/pw-browsers/chromium go test . -run TestAdminScreenshots -count=1` と `go test . -run TestLayout_ListScreensMatch -count=1` | 通った。写しは手元で見た（送料の表の幅360px は横に動かず収まる、地域の編集の1100px、不足の案内） |
+| 当てはまらない | `test/` と、`features`・`cmd`・`internal` の全部 | 2026-12-20 11:20 | `fcad333` | `go vet ./... && go test ./... -count=1` | 落ちた（`features/pages/linkpreview` の `TestFetch_RealDialerBlocks` だけ。TASK-1 の記録と同じ、変更の前から落ちるもの） |
+
+- RED の件数: 先に書いた8つのテストが8つとも落ちた（経路が無く 403、不足の案内の文が無い）。GREEN では8つ（TC-46 は役割ごとの部分テスト2件）と、手順3aで足した `TestSaveRates_OnlyAddressMethods` が通った。
+- 試験の直し: (1) 完了の文は移り先の URL に載るので、一覧を開き直すのでなく移り先を開く。(2) 都道府県と送料の表の入力欄を、キットの入力欄の検査（`TestTemplate_FormControlsUseComponents`）に合わせて部品 `choices`・`field` に替えたので、`aria-invalid` と `placeholder` を見る所を、誤りの文の結び付き（`aria-describedby`）と説明の文に替えた（指摘 V-3・V-4）。
+
+### 誤りを入れた版（`dev-test-first` の手順3a）
+
+県の重なりの検査と制約、置き換えの確認、送料の表の住所の要否（画面と読み書きの層）、額の検査、不足の案内、記録の出来事を対象にした。1つずつ入れて `go test ./test/ -run 'TestShopZones|TestShopShipping'` と `go test ./features/shop/` を流し、写しから戻した（作れない版は数えない仕組みで流した。M12 は初めの形が作れなかったので、作れる形に替えて流し直した）。初めの回で M5 が残ったので、読み書きの層の試験を足した。認可は経路の登録がキットの `admin.Page`・`admin.Form` を通ることを TC-47 と画面の型の検査で見ており、外した版は作っていない。
+
+| 入れた誤り | 落ちたテスト |
+|---|---|
+| M1 保存の前に、ほかの地域の県を探さない | TC-49 |
+| M2 `shop_zone_prefectures` の主キーを外す（TC-189） | TC-49 |
+| M3 地域があるのに `confirm` を見ずに置き換える | TC-52 |
+| M4 送料の表の画面で、住所の要らない受け取り方を拒まない | TC-56 |
+| M5 `SaveRates` で、住所の要らない受け取り方を拒まない | `TestSaveRates_OnlyAddressMethods`（足した） |
+| M6 額の範囲を -1〜19999998 に広げる | TC-46 |
+| M7 額の無い組み合わせを不足に出さない | TC-50 |
+| M8 どの地域にも入らない県を不足に出さない | TC-48、TC-50 |
+| M9 見本の記録の出来事の対象を `zone` にする | TC-51 |
+| M10 ほかの地域の県もチェックボックスにする | TC-49 |
+| M11 受け取り方が無いことを不足に出さない | TC-50 |
+| M12 地域の削除で消さずに記録だけ残す | TC-46、TC-50 |
+| M13 県の重なりの誤りの文を出さない | TC-49 |
+| M14 県を1つも選ばない保存を拒まない | TC-49 |
+| M15 送料の表の誤った枠に印を付けない | TC-46 |
+
+- テストと実装を同じ担当が書いたので、同じ形で仕様を読み違えることは、この手順では拾えない。独立したレビューに委ねる。
+
+### 差分の点検（実装した側が読んで点検した記録。実行した検証ではない）
+
+- 点検した版: `fcad333`。日時: 2026-12-20。手段: 読んだ。hideshi/agent-skills は点検の前に取り直した（`99e361c` のまま）。
+- 集めた期待: AC-17・AC-18・AC-19・AC-20・AC-22・AC-24・AC-67、TC-46〜TC-52・TC-56・TC-57・TC-189、DD-3（`送料の設定` の操作）、DD-5（`prefecture_taken`・`forbidden`）、DD-6（`shop_zones`・`shop_zone_prefectures`・`shop_rates` と、PK で県の重なりを守ること）、DD-9（L-14 `shop settings changed`）、DD-12（SCR-11・SCR-16〜SCR-19・SCR-21 の画面の型）、SHOP-INV-13・14・18・19・61、screens.md の SCR-11・SCR-12 の作成の後・SCR-16〜SCR-19・SCR-21、tasks.md の TASK-5 の中身、TASK-4 の指摘 V-5（TASK-5 に回した所）。
+
+| 観点 | 照らした期待 | 見た・見なかった |
+|---|---|---|
+| 置き場所 | tasks.md（経路の登録は `admin.go`）、DD-2 | 見た。経路は `admin.go`、画面と検査は `zones.go`、都道府県と見本の値は `prefectures.go`、保存は `store.go` |
+| 依存の向き | DD-2 | 見た。`calc.go` は変えていない |
+| 用語と名前 | domain-model.md の用語（地域、送料の表、見本） | 見た。`docs/domain/shop.md` に用語を足した |
+| 責務 | DD-2 | 見た。不足の判定は `shortfall`（読み込んだ値だけを見る関数） |
+| 共通化 | 既存の部品（`field`・`choices`・`list-header`・`confirm-actions`・`error`） | 見た。初めは県と表の枠を直接書き、キットの検査で落ちたので部品に替えた。新しい部品と CSS は足していない |
+| 残り物 | — | 見た。誤りを入れた版はすべて戻した（`git status` で確かめた） |
+| 受入条件 | AC-17・18・19・20・22・24・67 | 見た。否定の AC-19・20・24 は TC-52・TC-49・TC-47 で拒む経路を試す。AC-17 のカートの部分は TASK-7 |
+| 業務規則 | SHOP-INV-13・14・18・19・61 | 見た。13 は PK と `SaveZone` の二重（`Atomic` が書き込みの権利を先に取るので、同時の保存は後の側が `prefecture_taken` になる）、18 は `confirm=1` の無い要求を確認の画面へ移すだけ、61 は画面と `SaveRates` の二重 |
+| 状態遷移・イベント | DD-9 の L-14 | 見た。地域の作成・更新・削除、見本（地域が無いと `create`、置き換えると `update`）、送料の表の保存（`update`）に1行ずつ。名前と額は残さない |
+| 横断の関心事 | DD-3 の認可、CSRF、入力の検証 | 見た。経路はすべて `admin.Page`・`admin.Form` を通る。見本の名前は決まった2つ以外 404 |
+| 絞り込みのそろい方 | — | 見た。不足の「どの地域にも入らない県」は一覧（SCR-11）と地域の一覧（SCR-16）で同じ関数 |
+| 設計の判断 | DD-5・DD-6・DD-12、screens.md | 見た。指摘 V-1〜V-8 |
+| 既存の動き | TASK-4 の画面、カタログの拡張の口 | 見た。受け取り方の作成の後の完了の文を変えた（指摘 V-5）。`test/admin_ui_test.go` の入力の失敗の見本で、欄の名前にも見本の識別子を入れられるようにした（送料の表の枠の名前が識別子を含むため） |
+| テスト | 結んだケース | 見た。満たすケースと破るケースがある |
+
+| 指摘 | 重大度 | 箇所 | 期待と実際 | 扱い |
+|---|---|---|---|---|
+| V-1 | 低 | 見本の経路 | 期待: 設計は経路の綴りを決めていない。実際: `/admin/shop/zones/preset/{preset}` は Go の経路の照合で `/admin/shop/zones/{id}/delete` と重なるので、`/admin/shop/zone-presets/{preset}` にした | 残した。GET は確認の画面（地域が無ければ一覧へ移す）、POST は当てる |
+| V-2 | 低 | SCR-16 の並びと見出し | 期待: screens.md「表の下に「地域を作成する」」、見本の節の `h2`「見本で作り直す」。実際: 「地域を作成する」は表の前（SCR-11 と同じく主な操作を表の前。screens.md の「決定待ちの所」の並びの問い）。地域が無いときの見本の節の `h2` は「見本から作る」とし、見本ごとの中身（全国一律は1地域、11地域の分け方）を並べた | 残した。地域が無いときに「作り直す」は合わないため |
+| V-3 | 中 | SCR-17 の県の誤り | 期待: screens.md「誤りのもとのチェックに `aria-invalid`」、県を選ばないときは「欄のエラー」。実際: 部品 `choices` は選択肢ごとの `aria-invalid` を持たないので、誤りの文をその県の地方の組（`fieldset`）の `aria-describedby` に結んだ。県を選ばないときは、都道府県の見出しの下に画面の誤り（`role="alert"`）で出す | 残した。部品に選択肢ごとの印を足すのはキットの部品の変更なので、この作業では足さない。部品を直すかは人に聞く |
+| V-4 | 低 | SCR-19 の空欄 | 期待: screens.md「空欄には `placeholder`「送れない」」。実際: 部品 `field` は `placeholder` を持たないので出していない。説明の文「空欄の組み合わせへはお送りしません（カートで「お送りできません」と出ます）。」で伝える | 残した。V-3 と同じく部品の変更になる |
+| V-5 | 低 | SCR-12 の作成の後 | 期待: screens.md「作成で住所が要るときは「続けて送料の表を入れてください。」と SCR-19 へのリンクを添える」。実際: 完了の文は「保存しました。続けて送料の表を入れてください。」で、リンクは添えない（完了の文は文字列だけの部品）。同じ画面の不足の案内に、その受け取り方の送料の表へのリンクが出る | 残した。TASK-4 の V-5 の残りはこれで閉じる |
+| V-6 | 低 | 不足の案内の行 | 期待: screens.md の例「2. 地域に入っていない都道府県があります: 沖縄県 → 地域の管理」。実際: 番号は設定の順（1 地域、2 送料区分、3 受け取り方、4 送料の表）に合わせ、額の無い組み合わせは受け取り方ごとに3件まで並べて「ほかN件」と添える | 残した。例の番号は設定の順と食い違っていたので順に合わせた |
+| V-7 | 低 | 誤りの文と案内の文 | 期待: screens.md の文。実際: 送料の表の画面の誤りの文（「送料は、半角の数字で0から9,999,999までで入れてください。空欄の組み合わせへはお送りしません。直す欄: …」）と枠の短い文（「0〜9999999の半角数字」）、地域の名前の重なりの文、置き換えの確認の消える送料の表の書き方、地域の削除の文、地域が無いときの送料の表の文、不足の案内の各行の文は、画面の設計に無く、実装で決めた | 人に聞く（依頼者の採否を待つ） |
+| V-8 | 低 | 送料の表の枠の長さ | 期待: 額は0〜9,999,999。実際: 枠に `maxlength="7"` を付けた。誤った値（8桁）を送る要求はサーバーが拒む | 残した |
+
+### 方針外の課題
+
+- `test/lint_suppress_test.go`・`test/template_test.go` と `features/pages` のいくつかの試験は、変更の前から `gofmt -l` に出る。この作業では触っていない。
+
+### 未実施の検証
+
+- 独立したレビュー（同じ形の読み違えを含む）。

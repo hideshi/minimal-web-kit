@@ -2,7 +2,7 @@
 
 型: 作業の一覧、追跡表（hideshi/agent-skills の `dev-task-breakdown`、`99e361c` の版）。工程 `tasks` の成果物。もとにしたもの: [requirements.md](requirements.md)（REQ-1〜REQ-13、AC-1〜AC-88）、[test-cases.md](test-cases.md)（TC-1〜TC-215）と [acceptance.md](acceptance.md)（E2E-1〜E2E-12）、[design.md](design.md)（DD-1〜DD-13）、[domain-model.md](domain-model.md)（SHOP-INV-1〜69）。
 
-- 作業の識別子は `TASK-` の1つの系列。並びは進める順（TASK-20 はレビューの指摘 TK-8 で TASK-8 から分けたので、TASK-8 の次に置いた）。TASK-1〜TASK-4 は「終わり」（時刻の形の問い Q-41 は UNIX 秒で確定）。ほかは「未着手」。
+- 作業の識別子は `TASK-` の1つの系列。並びは進める順（TASK-20 はレビューの指摘 TK-8 で TASK-8 から分けたので、TASK-8 の次に置いた）。TASK-1〜TASK-5 は「終わり」（時刻の形の問い Q-41 は UNIX 秒で確定）。ほかは「未着手」。
 - 既定の終わりの条件: 作業ごとに、結んだケースを先に書いて正しい理由で落ちることを確かめ、最小の実装で通し、整える（`dev-test-first`）。終えたら差分を点検する（`dev-diff-check`）。テストを最後にまとめる作業は作らない。
 - 1つのケースを2つ以上の作業に結んだものは、前の作業がその作業の時点で揃う部分を書いて通し、後の作業が残りの部分を足して全体を通す。どの作業がどの部分かは「終わりの条件」に書いた。
 - 受入条件が満たされたと判定するのは、その受入条件のケースを持つ最後の作業が終わったとき（追跡表の「作業」の欄に、受入条件を主に作る作業と、ケースを持つ作業をすべて並べた）。
@@ -19,7 +19,7 @@
 | TASK-2 | カタログの拡張の口と、価格・受注生産の欄 | AC-1、AC-2、AC-3、AC-4、AC-46 | なし | TC-1、TC-2、TC-3、TC-4、TC-5、TC-6、TC-7、TC-8、TC-9、TC-10、TC-11、TC-190、TC-206 | TASK-1 | 終わり | なし |
 | TASK-3 | 送料と額の計算（業務の判断） | AC-15、AC-16、AC-60 | なし | TC-36、TC-37、TC-38、TC-39、TC-40、TC-41、TC-42、TC-44、TC-45、TC-188、TC-201、TC-202、TC-213、TC-214 | TASK-1 | 終わり | なし |
 | TASK-4 | 受け取り方と送料区分の管理画面 | AC-17、AC-21、AC-23、AC-24、AC-64、AC-67、AC-86 | なし | TC-46、TC-47、TC-53、TC-54、TC-55、TC-56、TC-57、TC-58、TC-189、TC-215 | TASK-2 | 終わり | なし |
-| TASK-5 | 地域・見本・送料の表の管理画面 | AC-17、AC-18、AC-19、AC-20、AC-22、AC-24、AC-67 | なし | TC-46、TC-47、TC-48、TC-49、TC-50、TC-51、TC-52、TC-56、TC-57、TC-189 | TASK-4 | 未着手 | なし |
+| TASK-5 | 地域・見本・送料の表の管理画面 | AC-17、AC-18、AC-19、AC-20、AC-22、AC-24、AC-67 | なし | TC-46、TC-47、TC-48、TC-49、TC-50、TC-51、TC-52、TC-56、TC-57、TC-189 | TASK-4 | 終わり | なし |
 | TASK-6 | カートの操作（入れる・数量・外す・分離・出どころ） | AC-2、AC-5、AC-6、AC-7、AC-8、AC-9、AC-11、AC-12、AC-13、AC-46 | なし | TC-5、TC-6、TC-9、TC-12、TC-13、TC-14、TC-15、TC-17、TC-19、TC-20、TC-25、TC-27、TC-28、TC-193、TC-194 | TASK-2 | 未着手 | なし |
 | TASK-7 | カートの送料・注文の条件・同意の欄 | AC-14、AC-15、AC-16、AC-30、AC-44、AC-47、AC-54、AC-60、AC-76 | なし | TC-16、TC-31、TC-33、TC-34、TC-43、TC-46、TC-53、TC-55、TC-68、TC-70、TC-71、TC-75、TC-91、TC-174、TC-190 | TASK-3、TASK-5、TASK-6 | 未着手 | なし |
 | TASK-8 | 決済の開始（偽の Stripe、決済の画面の作成、戻り） | AC-25、AC-26、AC-27、AC-29、AC-62、AC-79 | なし | E2E-4、E2E-5、TC-23、TC-24、TC-26、TC-29、TC-30、TC-32、TC-35、TC-43、TC-61、TC-62、TC-63、TC-64、TC-65、TC-66、TC-67、TC-69、TC-73、TC-74、TC-76、TC-77、TC-83、TC-84、TC-87、TC-88、TC-89、TC-90、TC-182、TC-205、TC-189 | TASK-7 | 未着手 | なし |
@@ -244,3 +244,4 @@ Fable のレビュー（[review-brief-5.md](review-brief-5.md) の結果。判�
 | TASK-2 | `d7048b9` | `features/feature.go` の `CatalogExtension`（欄の組・検査・保存・表示・MCP の読み取りの欄）、`features/catalog`（作成・編集の画面の欄の組、同じトランザクションでの保存、一覧・詳細の表示、MCP の `catalog_list`・`catalog_get` の欄）、`features/shop/catalogext.go`・`views/`・`store.go`、`style.css` の `price`、`docs/components.md`、`docs/domain/shop.md`（SHOP-INV-2〜4）・`catalog.md`（CATALOG-INV-4）、`test/shop_catalog_test.go` | [verification.md](verification.md) の TASK-2 |
 | TASK-3 | `bdab186` | `features/shop/calc.go`（CALC-1〜CALC-4。`LineSubtotal`・`ItemsTotal`・`Shipping`・`Total`）、`features/shop/calc_test.go`（F-2 の期待値の表と、手順3aで足した入力）、`test/shop_test.go` の依存の検査（TC-188）、`docs/domain/shop.md`（SHOP-INV-13〜16・52）、Q-43 | [verification.md](verification.md) の TASK-3 |
 | TASK-4 | `2372c4c`・`75f617d` | `features/shop/admin.go`（経路の登録）・`shipping.go`（受け取り方と送料区分の画面と検査）・`store.go`（受け取り方と区分の読み書き、項目の区分の保存）・`views/admin_*.html`（SCR-11〜SCR-15・SCR-20）・`migration.sql`（既定の区分「通常」）・`catalogext.go`（送料区分の選択）、`features/feature.go` の `ParseItem` に `ctx`、`test/shop_shipping_test.go`、`test/admin_ui_test.go` と `test/browser/` の見本、`docs/domain/shop.md`（SHOP-INV-17・19・58・61）、TC-215 | [verification.md](verification.md) の TASK-4 |
+| TASK-5 | `fcad333` | `features/shop/zones.go`（地域・見本・送料の表の画面と検査、不足の案内）・`prefectures.go`（47都道府県、地方、見本の全国一律と11地域）・`store.go`（地域・県の割り当て・見本・送料の表の読み書き）・`admin.go`（経路）・`shipping.go`（一覧の不足の案内・送料の表のリンク・地域の節、作成の後の完了の文）・`views/admin_zones.html`・`admin_zone.html`・`admin_zone_preset.html`・`admin_rates.html`、`features/shop/store_test.go`、`test/shop_zones_test.go`、`test/admin_ui_test.go` と `test/browser/` の見本、`docs/domain/shop.md`（SHOP-INV-13・18・61、用語） | [verification.md](verification.md) の TASK-5 |
