@@ -80,6 +80,12 @@ def field(fid, label, value="", *, hint="", err="", required=False, optional=Fal
     return f'<div class="form-group"><label for="{fid}"{lc}>{h(label)}{mark}</label>{hp}{ep}{ctl}</div>'
 
 
+def textarea(fid, label, value="", *, hint="", err="", rows=3):
+    hp = f'<p class="field-hint" id="{fid}-hint">{h(hint)}</p>' if hint else ""
+    ep = f'<p class="field-error" id="{fid}-error">{h(err)}</p>' if err else ""
+    return f'<div class="form-group"><label for="{fid}">{h(label)}</label>{hp}{ep}<textarea id="{fid}" name="{fid}" rows="{rows}"{described(fid, hint, err)}>{h(value)}</textarea></div>'
+
+
 def checkbox(fid, label, *, checked=False, hint="", err="", required=False):
     hp = f'<p class="field-hint" id="{fid}-hint">{h(hint)}</p>' if hint else ""
     ep = f'<p class="field-error" id="{fid}-error">{h(err)}</p>' if err else ""
@@ -520,7 +526,7 @@ def scr3():
     add = screen("SCR-3", "カート", "public")
     c = D["cart"]
     L = c["lines"]
-    notes = ["SHOP-INV-10 単価は今の価格。行の価格と違えば前の価格を出す", "SHOP-INV-23 注文の条件をカートに出す", "SHOP-INV-51 JS なし。表・受け取り方・同意・決済へ進むは1つのフォーム", "SHOP-INV-54 在庫品の発送の目安は設定の文", "Q-19 カートの行に代表画像（alt なし）", "SHOP-INV-12 ヘッダーはカートへのリンクだけ（個数を出さない）", "SHOP-INV-38 受付のお知らせを送る注文は同意が必須。方法・送り元・形式を示す", "「計算し直す」は formnovalidate（同意の前でも送れる。指摘 R-1）", "SHOP-INV-56 表示した時の合計・受け取り方・都道府県・数量を hidden で添える", "上の要約の箱（合計・点数・送料の状態・受け取り方へのリンク）。決済ボタンは上に置かない（利用者の依頼の案 A）", "SHOP-INV-15 あと○円で送料無料（案 B。送れないときは出さない）", "行ごとの発送の目安。受注生産を含む注文はまとめて1回で発送（案 C）", "ボタンの直前の合計に点数（案 D）"]
+    notes = ["SHOP-INV-10 単価は今の価格。行の価格と違えば前の価格を出す", "SHOP-INV-23 注文の条件をカートに出す", "SHOP-INV-51 JS なし。表・受け取り方・同意・決済へ進むは1つのフォーム", "SHOP-INV-54 在庫品の発送の目安は設定の文", "Q-19 カートの行に代表画像（alt なし）", "SHOP-INV-12 ヘッダーはカートへのリンクだけ（個数を出さない）", "SHOP-INV-38 受付のお知らせを送る注文は同意が必須。方法・送り元・形式を示す", "「計算し直す」は formnovalidate（同意の前でも送れる。指摘 R-1）", "SHOP-INV-56 表示した時の合計・受け取り方・都道府県・数量を hidden で添える", "上の要約の箱（合計・点数・送料の状態・受け取り方へのリンク）。決済ボタンは上に置かない（利用者の依頼の案 A）", "SHOP-INV-15 あと○円で送料無料（案 B。送れないときは出さない）", "行ごとの発送の目安（案 C）。SHOP-INV-65 受注生産を含む注文はまとめて1回で発送（Q-27）", "ボタンの直前の合計に点数（案 D）"]
     add("default", "送料を計算した", public_shell(cart_page(L, c["method"], c["pref"]), notes, "カート"))
     add("added", "カートに入れた後", public_shell(cart_page(L, None, None, flash="カートに入れました。"), notes + ["SCR-1 の「カートに入れる」の後"], "カート"))
     add("first", "受け取り方を選ぶ前", public_shell(cart_page(L, None, None), notes, "カート"))
@@ -766,7 +772,7 @@ def detail_page(o, *, to_fail=False, flash="", sending=False, manual=False):
     ], hidden=True)
     ship = ""
     if m["address"]:
-        ship = "<h2>発送</h2>" + kv("発送", [("運送会社", h(o["carrier"] or "—")), ("送り状番号", h(o["tracking"] or "—"))], hidden=True)
+        ship = "<h2>発送</h2>" + kv("発送", [("運送会社", h(o["carrier"] or "—")), (parcels_label(o["tracking"]), "<br>".join(h(x) for x in o["tracking"]) or "—")], hidden=True)
     mail = kv("メール", [
         ("お知らせへの同意", f'あり（{dt(o["consent"])}）' if o["consent"] else "なし"),
         ("承諾等の通知", mail_cell("accept", o)), ("出荷の知らせ", mail_cell("ship", o)),
@@ -825,6 +831,11 @@ TRANS = {
 }
 
 
+def parcels_label(nums):
+    # 荷物が複数なら「送り状番号（2個口）」（Q-27）
+    return f"送り状番号（{len(nums)}個口）" if len(nums) > 1 else "送り状番号"
+
+
 def edit_page(o, *, target=None, carrier=None, tracking=None, err=False):
     m = METHODS[o["method"]]
     carrier = o["carrier"] if carrier is None else carrier
@@ -843,7 +854,8 @@ def edit_page(o, *, target=None, carrier=None, tracking=None, err=False):
     if m["address"]:
         ce = "運送会社を入れてください。" if err and not carrier else ""
         te = "送り状番号を入れてください。" if err and not tracking else ""
-        fields = field("order-carrier", "運送会社", carrier, err=ce, datalist=D["carriers"], hint="前に入れた名前を候補に出します。") + field("order-tracking", "送り状番号", tracking, err=te)
+        fields = field("order-carrier", "運送会社", carrier, err=ce, datalist=D["carriers"], hint="前に入れた名前を候補に出します。") + textarea("order-tracking", "送り状番号", "\n".join(tracking), err=te, rows=3,
+                  hint="1行に1つ。荷物が複数のときは、行を分けて入れてください。別の注文とまとめて送るときは、同じ運送会社と送り状番号を入れてください（送料の差額の返金は Stripe の管理画面で行います）。")
     items = "、".join(f'{ITEMS[l["item"]]["name"]} × {l["qty"]}' for l in o["lines"])
     recv = h(m["name"]) + (f"（{h(o['pref'])}）" if m["address"] else "")
     summary = kv("どの注文か", [("注文番号", h(PFX + o["no"])), ("商品と数量", h(items)), ("受け取り方", recv), ("今の状態", h(o["status"]))])
@@ -860,9 +872,10 @@ def edit_page(o, *, target=None, carrier=None, tracking=None, err=False):
 
 def scr9():
     add = screen("SCR-9", "注文の編集", "admin")
-    notes = ["SHOP-INV-32 移れる状態だけ。製作中から支払い済みへ戻せる（TR-17、Q-20 の Q-R5）", "SHOP-INV-33 発送済みには運送会社と送り状番号が必須", "SHOP-INV-34 手渡しは受け渡し済み、住所の要る注文は発送済み", "SHOP-INV-41 保存するとメールを送る注意", "注意は本文の段落（error を使わない）"]
+    notes = ["SHOP-INV-32 移れる状態だけ。製作中から支払い済みへ戻せる（TR-17、Q-20 の Q-R5）", "SHOP-INV-33 発送済みには運送会社と1つ以上の送り状番号が必須", "SHOP-INV-66 送り状番号は荷物ごとに1行。別の注文と同じ番号も入れられる（手でまとめる。Q-27）", "SHOP-INV-34 手渡しは受け渡し済み、住所の要る注文は発送済み", "SHOP-INV-41 保存するとメールを送る注意", "注意は本文の段落（error を使わない）"]
     add("default", "製作中の注文", admin_shell(edit_page(order_by("7K3Q9P2M")), notes, "注文の管理"))
-    add("error", "発送済みで送り状番号が空", admin_shell(edit_page(order_by("7K3Q9P2M"), target="発送済み", carrier="ほくと便", tracking="", err=True), notes + ["空の欄にだけエラー（指摘 F-21）"], "注文の管理"))
+    add("error", "発送済みで送り状番号が空", admin_shell(edit_page(order_by("7K3Q9P2M"), target="発送済み", carrier="ほくと便", tracking=[], err=True), notes + ["空の欄にだけエラー（指摘 F-21）"], "注文の管理"))
+    add("multi", "発送済みにする（荷物が2つ）", admin_shell(edit_page(order_by("7K3Q9P2M"), target="発送済み", carrier="ほくと便", tracking=["4821-1102-3345", "4821-1102-3351"]), notes + ["長物2本で1箱・小物3つで1箱（送料も2箱分）。送り状番号を行ごとに2つ（Q-27、AC-74）"], "注文の管理"))
     add("paid", "支払い済みの注文", admin_shell(edit_page(order_by("Q2ZX7HNC")), notes, "注文の管理"))
     add("shipped", "発送済みの注文（訂正）", admin_shell(edit_page(order_by("RB9MUE3S")), notes + ["TR-8 終わった状態から戻すのは誤りの訂正", "SHOP-INV-64 戻すと待ちの出荷の知らせは取り消す"], "注文の管理"))
     add("hand", "手渡しの注文", admin_shell(edit_page(order_by("2DNF6Y5C")), notes, "注文の管理"))
@@ -876,7 +889,7 @@ def scr10():
 <p>宛先: {h(o["to"]["mail"])}<br>件名: 【{h(SHOP)}】商品を発送しました（ご注文番号 {h(PFX + o["no"])}）</p>
 <p>{h(o["to"]["name"])} 様</p>
 <p>ご注文の商品を発送しました。</p>
-<p>ご注文番号: {h(PFX + o["no"])}{items}<br>運送会社: {h(o["carrier"])}<br>送り状番号: {h(o["tracking"])}</p>
+<p>ご注文番号: {h(PFX + o["no"])}{items}<br>運送会社: {h(o["carrier"])}<br>{parcels_label(o["tracking"])}: {"、".join(h(x) for x in o["tracking"])}</p>
 <p>{h(SHOP)}</p></div></div>"""
     body = f"""<h1>出荷の知らせの送り直しの確認</h1>
 <p>注文 {h(PFX + o["no"])} の出荷の知らせを、今の運送会社と送り状番号で、お客さまにもう一度送ります。送ると取り消せません。宛先と中身を確かめてください。</p>

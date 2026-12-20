@@ -305,7 +305,7 @@
       "ship_mail": null,
       "ship_at": null,
       "carrier": "",
-      "tracking": "",
+      "tracking": [],
       "to": {
         "name": "田野 ひかり",
         "addr": "〒000-0000 宮城県架空市あおば町3-1",
@@ -336,7 +336,7 @@
       "accept_mail": "失敗",
       "ship_mail": null,
       "carrier": "",
-      "tracking": "",
+      "tracking": [],
       "to": null,
       "accept_at": null,
       "ship_at": null
@@ -365,7 +365,7 @@
       "accept_mail": null,
       "ship_mail": null,
       "carrier": "",
-      "tracking": "",
+      "tracking": [],
       "to": {
         "name": "川辺 みのる",
         "addr": "〒000-0000 兵庫県架空市しおかぜ町2-8",
@@ -394,7 +394,7 @@
       "accept_mail": "送信済み",
       "ship_mail": null,
       "carrier": "",
-      "tracking": "",
+      "tracking": [],
       "to": {
         "name": "森下 あおい",
         "addr": null,
@@ -427,7 +427,7 @@
       "accept_mail": null,
       "ship_mail": "送信済み",
       "carrier": "ほくと便",
-      "tracking": "4821-0937-5516",
+      "tracking": ["4821-0937-5516", "4821-0937-5520"],
       "to": {
         "name": "北見 そうた",
         "addr": "〒000-0000 北海道架空市みなと町4-5",
@@ -462,7 +462,7 @@
       "ship_mail": null,
       "ship_at": null,
       "carrier": "",
-      "tracking": "",
+      "tracking": [],
       "to": null
     }
   ],
