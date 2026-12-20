@@ -32,3 +32,4 @@
 | `screen` 画面を設計する | 担当の案（21画面。別のセッションのレビュー（[review-brief-1.md](review-brief-1.md)）の指摘をすべて反映。再レビュー（[review-brief-2.md](review-brief-2.md)）の指摘も反映。了承を得た（Q-32）） | [screens.md](screens.md) |
 | `wireframe` ワイヤーを作る | 済み（21画面・86状態。キットの style.css と部品で描く。W-1〜W-4 は採用（Q-18）、W-5 は設計へ。レビューと再レビューの指摘を反映して書き出し直した） | [wireframe.md](wireframe.md)、[wireframe/index.html](wireframe/index.html) |
 | `screen-ok` 画面の設計を了承する | 済み（2026-12-20。画面の設計・ワイヤー（21画面・86状態）と SHOP-INV-10 の直しを了承。Q-32） | [questions.md](questions.md) の Q-32 |
+| `acceptance` 受入条件を確かめる | 担当の案（E2E のシナリオ12件、E2E にしない受入条件の置く層と理由、既存の E2E への影響。書き直しの案 A-1〜A-4 は Q-34 で人に確かめる。形式モデルの検査は Q-33 で依頼を受けた） | [acceptance.md](acceptance.md) |
