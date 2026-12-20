@@ -540,7 +540,7 @@ SQLite。`PRAGMA foreign_keys = ON` を前提にする（Core の前提と同じ
 ### 中核の原則への適合（J-1）
 
 1. 送信の意図（`shop_mails` の行）は、業務のデータ（支払い済みにする、発送済みにする）と同じトランザクションで作る。
-2. 状態の正本は `shop_mails`。実行の権利は `UPDATE shop_mails SET lease_until = 今+5分, attempts = attempts+1 WHERE id = ? AND status = 'waiting' AND next_at <= 今 AND (lease_until IS NULL OR lease_until < 今)` で取り、1行を更新できた者だけが送る。出荷の知らせは、同じ更新の条件に「注文が発送済み」を入れる（SHOP-INV-64）。承諾等の通知は「注文がキャンセルでない」を入れ、キャンセルなら行を `cancelled` にして送らない（SHOP-INV-69、Q-36 の P-5）。
+2. 状態の正本は `shop_mails`。実行の権利は `UPDATE shop_mails SET lease_until = 今+5分, attempts = attempts+1 WHERE id = ? AND status = 'waiting' AND attempts < 6 AND next_at <= 今 AND (lease_until IS NULL OR lease_until < 今)` で取り、1行を更新できた者だけが送る。権利の時刻を過ぎたのに `attempts` が上限（6）に達した `waiting` の行（上限の回で送り始めた担当が落ちた）は、拾い出しのときに送らずに `failed` にする（`UPDATE ... SET status = 'failed' WHERE status = 'waiting' AND attempts >= 6 AND lease_until < 今`。L-10 の `kind` は `abandoned`、`final` は true。Q-39）。出荷の知らせは、同じ更新の条件に「注文が発送済み」を入れる（SHOP-INV-64）。承諾等の通知は「注文がキャンセルでない」を入れ、キャンセルなら行を `cancelled` にして送らない（SHOP-INV-69、Q-36 の P-5）。
 3. 実行の回数の保証: 少なくとも1回（送信サービスに冪等キーが無い。PS-30・PS-35）。送信サービスが受け付けたのに応答が届かない（時間切れ）と、次の試行で2通目が送られうる。CL-7 は時間切れを一時的な失敗としているので、この保証のまま送り直す（人が採った。Q-35）。
 4. 再試行: 一時的（CL-7）なら、試行の間隔を 1分、5分、30分、2時間、6時間 と広げ、最初の送信と5回の送り直し（計6回）で止める（SHOP-INV-44）。429 で相手が待ち時間を示せば、間隔と比べて長い方。恒久的か上限で `failed`。
 5. 見せる導線: `failed` は注文の一覧と詳細の失敗の印（AC-50・59）。運営者はひな形（MSG-5）で自分で知らせて「自分で知らせた」を記録する（TR-19）。
@@ -548,7 +548,7 @@ SQLite。`PRAGMA foreign_keys = ON` を前提にする（Core の前提と同じ
 
 ### 状態の遷移（J-1）
 
-`waiting` →（送信サービスが受け付けた）`sent`、→（一時的）`waiting`（`next_at` を進める）、→（恒久的・上限）`failed`、→（発送済みから戻した。出荷の知らせ）`cancelled`、→（送る直前に注文がキャンセルだった。承諾等の通知）`cancelled`。`cancelled` →（もう一度発送済みにした。出荷の知らせ）`waiting`（`attempts` を 0 に戻し、新しい1通の意図として出来事に残す。Q-36 の P-4）。`cancelled` →（注文をキャンセルから支払い済みか製作中へ戻した。承諾等の通知）`waiting`（同じく `attempts` を 0 に戻し、新しい1通の意図として出来事に残す。注文の状態の保存と同じトランザクション。TR-23、Q-38 の 1）。`sent`・`failed`・`manual` →（運営者の送り直し。出荷の知らせだけ）`waiting`（`attempts` を 0 に戻し、手での送り直しとして出来事に残す）。`failed` →（自分で知らせた）`manual`。担当が落ちて権利が外れたまま試行の回数を使い切った `waiting` は、次の拾い出しで `failed` にする（権利を取る更新の条件に「回数が上限より小さい」を入れる）。これは domain-model.md の TR-12〜TR-16・TR-19〜TR-22 と同じ。
+`waiting` →（送信サービスが受け付けた）`sent`、→（一時的）`waiting`（`next_at` を進める）、→（恒久的・上限）`failed`、→（発送済みから戻した。出荷の知らせ）`cancelled`、→（送る直前に注文がキャンセルだった。承諾等の通知）`cancelled`。`cancelled` →（もう一度発送済みにした。出荷の知らせ）`waiting`（`attempts` を 0 に戻し、新しい1通の意図として出来事に残す。Q-36 の P-4）。`cancelled` →（注文をキャンセルから支払い済みか製作中へ戻した。承諾等の通知）`waiting`（同じく `attempts` を 0 に戻し、新しい1通の意図として出来事に残す。注文の状態の保存と同じトランザクション。TR-23、Q-38 の 1）。`sent`・`failed`・`manual` →（運営者の送り直し。出荷の知らせだけ）`waiting`（`attempts` を 0 に戻し、手での送り直しとして出来事に残す）。`failed` →（自分で知らせた）`manual`。担当が落ちて権利が外れたまま試行の回数を使い切った `waiting` は、次の拾い出しで送らずに `failed` にする（権利を取る更新の条件に「回数が上限より小さい」を入れ、上限に達した行は別の更新で `failed` にする。上の中核の原則の2、Q-39）。これは domain-model.md の TR-12〜TR-16・TR-19〜TR-23 と同じ。
 
 - 手での送り直しは、自動の再試行の回数を戻すのではなく、新しい1回の明示の試行の始まりとして記録する（出来事 `shop mail resend requested`）。そのあとの自動の送り直しは同じ上限に従う。
 - 送信サービスへの要求の時間切れは10秒。実行の権利（5分）より短くし、送っている間に権利が切れて別の担当が同じ行を拾わないようにする（形式モデルの前提。レビューの D-18）。
@@ -695,7 +695,7 @@ CL-7 のとおり。接続できない・時間切れ・409・429・5xx は一�
 | L-7 | `shop order updated` | 運営者が注文の状態・運送会社・送り状番号・要確認・自分で知らせたを保存した | `order`、`account`（操作した管理者の識別子）、`from`、`to`（状態の語）、`parcels`（荷物の数） |
 | L-8 | `shop order update rejected` | 同じ送り状番号の照らし合わせで保存しなかった | `order`、`account`、`reason`（`shared_mismatch`・`shared_unreadable`・`shared_changed`） |
 | L-9 | `shop mail sent` | 送信サービスが受け付けた | `order`、`mail`（`acceptance`・`shipment`）、`attempt` |
-| L-10 | `shop mail failed` | 送信の失敗（一時的・恒久的） | `order`、`mail`、`attempt`、`kind`（`temporary`・`permanent`・`recipient_unreadable`）、`status`、`final`（`failed` にしたなら true） |
+| L-10 | `shop mail failed` | 送信の失敗（一時的・恒久的） | `order`、`mail`、`attempt`、`kind`（`temporary`・`permanent`・`recipient_unreadable`・`abandoned`（上限の回で送り始めた担当が落ち、送らずに失敗にした。Q-39））、`status`、`final`（`failed` にしたなら true） |
 | L-11 | `shop mail resend requested`・`shop mail cancelled`・`shop mail marked manual` | 運営者の送り直し、発送済みから戻した取り消し、自分で知らせた | `order`、`mail`、`account`（運営者の操作なら） |
 | L-12 | `shop stripe read failed` | 詳細・照らし合わせ・送信の前の届け先の読み取りの失敗 | `order`、`stage`（`detail`・`compare`・`mail`）、`kind`、`status` |
 | L-13 | `shop sweep` | J-2〜J-5 の1回の終わり | `expired`、`paid`、`unbound`、`purged`、`events`、`failed`（件数） |
