@@ -1170,7 +1170,7 @@ select[aria-invalid="true"] {
 }
 
 /* 数量の選択（物販のカート）。閉じた select の幅は一番長い選択肢（「0（カートから外す）」）で決まり、
-   狭い画面ではみ出すため、幅を --table-qty-min に決める。選んだ値は1〜3だけ（0を選んで送ると行が消える）で、開いた一覧は全文を出す */
+   狭い画面ではみ出すため、幅を --table-qty-min に決める。選んだ値は1〜10（項目ごとの上限まで）（0を選んで送ると行が消える）で、開いた一覧は全文を出す */
 .qty-select select {
   width: var(--table-qty-min);
   min-width: var(--table-qty-min);

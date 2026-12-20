@@ -641,3 +641,91 @@ TASK-6 を終えた後の依頼者の決定（Q-44。2026-12-20「カタログ�
 
 - 独立したレビュー。
 - 決済の開始で上限より多い行を拒むこと（TC-222）は、決済の受け口を作る TASK-8 で確かめる。
+
+## TASK-7 カートの送料・注文の条件・同意の欄
+
+TASK-21 を終えた後に、依頼者の「いいよ、TASK-7に進めて」（2026-12-20）で始めた。承認境界5（カートの画面の応答だけの `form-action` の例外）は設計で人が採った G-10（Q-35）の範囲で、`AGENTS.md` の承認済みの例外に書き足した。
+
+### テストする境界
+
+- カートの公開の経路（`GET /cart`・`POST /cart`）に要求を送り、応答の本文と見出し（CSP・`Cache-Control`）を確かめる。送料の設定は F-1 を DB に直接入れ、送料の表の変更と区分の削除は管理画面の経路から送る。起動の検査は物販を有効にしたサーバーの起動で確かめる。
+- Core の `web.AllowFormAction` は `internal/web` の単体で確かめる。画面の形は `test/browser/` の写し（受け取り方を選んだカート、手渡しを選んだカート）で確かめる。
+
+### 実行した検証
+
+<!-- dev-artifact: 検証 v2 -->
+| 対象 | 範囲 | 日時 | 流した版 | コマンドまたは手順 | 結果 |
+|---|---|---|---|---|---|
+| TC-16 | A×3 と B を0にして M1・東京都で計算し直すと、商品の合計 9,000、送料 800（東京都）、合計 9,800、要約に「合計 ¥9,800（税込）・3点」 | 2026-12-20 14:43 | `a937d6f` | `go test ./test/ -run TestShopCartTotal_ChangeAndRecalculate -count=1 -v` | 通った（実装の前は落ちた） |
+| TC-31 | スクリプトを動かさない HTTP の試験で、送料と合計が出る。応答に `<script` が無く、CSP は `script-src 'none'` のまま | 2026-12-20 14:43 | `a937d6f` | `go test ./test/ -run TestShopCartTotal_WorksWithoutScript -count=1 -v` | 通った（実装の前は落ちた） |
+| TC-33 | M4 で都道府県を選ばずに、送料 500、合計 3,500、M4 の説明が出る | 2026-12-20 14:43 | `a937d6f` | `go test ./test/ -run TestShopCartTotal_NoAddressMethodUsesFlatFee -count=1 -v` | 通った（実装の前は落ちた） |
+| TC-34 | M4 に沖縄県を添えても送料 500、「お送りできません」と「（沖縄県）」が出ない | 2026-12-20 14:43 | `a937d6f` | `go test ./test/ -run TestShopCartTotal_NoAddressMethodIgnoresPrefecture -count=1 -v` | 通った（実装の前は落ちた） |
+| TC-43 | TASK-7 の部分（カートの画面）: B×3・A×1、M1・沖縄県で、B の行だけに「この受け取り方では沖縄県へお送りできません。」、送料「お送りできません」、要約「送料: お送りできません（下の表）」、0円と送料無料の文が無い。決済へ進む要求の側は TASK-8 | 2026-12-20 14:43 | `a937d6f` | `go test ./test/ -run TestShopCartTotal_NotShippableIsShown -count=1 -v` | 通った（実装の前は落ちた） |
+| TC-46 | TASK-7 の部分: 管理画面で送料の表の額を 800 から 900 に変えると、カートの送料が 900 になる | 2026-12-20 14:43 | `a937d6f` | `go test ./test/ -run TestShopCartTotal_RateChangeIsUsed -count=1 -v` | 通った（実装の前は落ちた） |
+| TC-53 | TASK-7 の部分: 「長尺」を消すと、B の送料が既定の区分（通常 800）で計算される | 2026-12-20 14:43 | `a937d6f` | `go test ./test/ -run TestShopCartTotal_DeletedClassFallsBackToDefault -count=1 -v` | 通った（実装の前は落ちた） |
+| TC-55 | TASK-7 の部分: A の区分を「長尺」にすると、A×1 の送料が 2,400 | 2026-12-20 14:43 | `a937d6f` | `go test ./test/ -run TestShopCartTotal_ItemClassIsUsed -count=1 -v` | 通った（実装の前は落ちた） |
+| TC-68 | 「決済へ進む」より前に、ご注文の条件（商品・数量・価格、送料、お支払い、発送の時期、返品・キャンセルと表記のページへのリンク）が出て、申込みの期間は出ない | 2026-12-20 14:43 | `a937d6f` | `go test ./test/ -run TestShopCartTotal_OrderTermsBeforeCheckout -count=1 -v` | 通った（実装の前は落ちた） |
+| TC-70 | 在庫品の発送の目安の設定が、カートの行と在庫品の詳細に出る | 2026-12-20 14:43 | `a937d6f` | `go test ./test/ -run TestShopCartTotal_StockLeadTimeIsShown -count=1 -v` | 通った（実装の前は落ちた） |
+| TC-71 | 受注生産と在庫品を一緒に入れると、在庫品の行に「在庫品（受注生産の商品とまとめて発送）」、発送の時期にまとめて1回といちばん遅い目安に合わせる文 | 2026-12-20 14:43 | `a937d6f` | `go test ./test/ -run TestShopCartTotal_MixedCartShipsTogether -count=1 -v` | 通った（実装の前は落ちた） |
+| TC-75 | 送る範囲3つ×カート2つで、同意の欄の出る・出ないと必須、説明（方法・送り元・形式） | 2026-12-20 14:43 | `a937d6f` | `go test ./test/ -run TestShopCartTotal_ConsentByScope -count=1 -v` | 通った（実装の前は落ちた） |
+| TC-91 | TASK-7 の部分: カートの画面の応答だけ `form-action 'self' https://checkout.stripe.com`、カートの上限の画面・カタログの一覧と詳細・管理画面は既定のまま。カートの画面に `no-store`。完了の案内と注文の画面の側は後の作業 | 2026-12-20 14:43 | `a937d6f` | `go test ./test/ -run TestShopCartTotal_ResponseAllowsCheckoutFormAction -count=1 -v` と `go test ./internal/web/ -run TestAllowFormAction -count=1 -v` | 通った（カートの試験は実装の前に落ちた。`TestAllowFormAction` は関数の後に書いたので、落ちる版は見ていない） |
+| TC-174 | 在庫品の発送の目安が空・空白だけで起動しない（エラーが設定の名前を示す） | 2026-12-20 14:43 | `a937d6f` | `go test ./test/ -run TestShopCartTotal_StartNeedsSettings -count=1 -v` | 通った（実装の前は落ちた） |
+| TC-190 | TASK-7 の部分: CSP の試験にカートの応答だけの例外を足した版と、カタログの既存の試験 | 2026-12-20 14:43 | `a937d6f` | `go test ./... -count=1`（`test/` と `features/catalog`）と `CHROME_PATH=/opt/pw-browsers/chromium go test ./test/browser/ -count=1` | 通った（`test/browser` の落ちた2つは下の行のとおり、変更の前からの失敗） |
+| TC-225 | 同意に印を付けて計算し直すと、M1・東京都・同意が選ばれたまま | 2026-12-20 14:43 | `a937d6f` | `go test ./test/ -run TestShopCartTotal_ConsentIsKeptAcrossRecalculation -count=1 -v` | 通った（実装の前は落ちた） |
+| TC-226 | 27,000 で「あと ¥3,000 で送料無料になります（宅配便）。」、30,000 で「送料無料の対象です。」と「¥0（送料無料）」 | 2026-12-20 14:43 | `a937d6f` | `go test ./test/ -run TestShopCartTotal_FreeShippingHint -count=1 -v` | 通った（実装の前は落ちた） |
+| TC-227 | 受け取り方が「手渡し」1つだけなら選ばれていて、送料 500、合計 3,500 | 2026-12-20 14:43 | `a937d6f` | `go test ./test/ -run TestShopCartTotal_SingleMethodIsChosen -count=1 -v` | 通った（手順3aで足した） |
+| TC-228 | 表記のページのパス・送る範囲・出荷の知らせ・決済の画面のホスト・発送の目安（201文字、改行）の形の誤りで起動しない | 2026-12-20 14:43 | `a937d6f` | `go test ./test/ -run TestShopCartTotal_StartNeedsSettings -count=1 -v` | 通った（201文字と改行は手順3aで足した） |
+| 当てはまらない | TC-76・TC-77 のうち、TASK-7 で作ったカートの画面の部分だけ（ケースの全体は TASK-8 で確かめる）: 送る範囲「送らない」・出荷の知らせ on で、M1 に任意の同意の欄、M4 に欄が無い。同意しないで進める部分は TASK-8 | 2026-12-20 14:43 | `a937d6f` | `go test ./test/ -run TestShopCartTotal_ConsentForShipmentOnly -count=1 -v` | 通った（手順3aで足した） |
+| 当てはまらない | 画面の写し（受け取り方を選んだカート、手渡しを選んだカート）と横の動き | 2026-12-20 14:40 | `a937d6f` の前の作業ツリー（同じ内容） | `CHROME_PATH=/opt/pw-browsers/chromium go test ./test/browser/ -run TestAdminScreenshots -count=1`、写し `99k-shop-cart-delivery`・`99l-shop-cart-handover` を幅1100px・360px で見た | 通った。360px でも横に流れない |
+| 当てはまらない | `test/browser` の全部 | 2026-12-20 14:38 | `a937d6f` の前の作業ツリー | `CHROME_PATH=/opt/pw-browsers/chromium go test ./test/browser/ -count=1` | 落ちた（`TestFederatedLogin_PasskeyRoundTripAndStop` と `TestPasskeySignal_CallsOnlyWhereTheServerAllows` だけ。TASK-6 の記録と同じ、変更の前からの失敗） |
+| 当てはまらない | `test/` と、`features`・`cmd`・`internal` の全部 | 2026-12-20 14:43 | `a937d6f` | `go vet ./... && go test ./... -count=1` | 落ちた（`features/pages/linkpreview` の `TestFetch_RealDialerBlocks` だけ。変更の前からの失敗） |
+
+- RED の件数: 先に書いた16のテストが全部落ちた（送料と合計が無い、設定が無くても起動する、CSP が既定のまま、など）。
+- キットの守りの試験（`TestDomain_InvariantsAreTested`・`TestREADME_ListsWhatExists`）が、`docs/domain/shop.md` に無い不変条件の番号と、README に無い設定を見つけた。SHOP-INV-23・37・38・43・51・54・65 を `docs/domain/shop.md` に足し（今の部分だけ）、README の環境変数の表に7つの設定を足して通した。`config.go` の SHOP-INV-41 の参照は、送る部分がまだ無いので外した。
+
+### 誤りを入れた版（`dev-test-first` の手順3a）
+
+| 入れた誤り | 落ちたテスト |
+|---|---|
+| M1 送れない行に文を付けない | TC-43 |
+| M2 「受注生産だけ」で受注生産の無いカートにも同意の欄を出す | TC-75 |
+| M3 出荷の知らせの同意の欄を、住所の要らない受け取り方にも出す | TC-76・TC-77 の部分（最初は生き残った。`ConsentForShipmentOnly` を足した） |
+| M4 同意の欄をいつも必須にする | 同上（最初は生き残った） |
+| M5 無料のラインちょうどを無料にしない | TC-226 |
+| M6 受け取り方が1つでも初めから選ばない | TC-227（最初は生き残った。`SingleMethodIsChosen` を足した） |
+| M7 物販のどの応答にも `form-action` の例外を足す | TC-91（最初は生き残った。上限の画面の CSP を確かめる行を足した） |
+| M8 計算し直した後の URL に選んだものを載せない | TC-16 ほか |
+| M9 受注生産と一緒の在庫品の行に、まとめて発送の文を出さない | TC-71 |
+| M10 発送の目安の長さを検査しない | TC-228（最初は生き残った。201文字と改行の例を足した） |
+
+- 10件とも、最後はどれかのテストが落ちた。テストと実装を同じ担当が書いたので、同じ形の読み違えは、この手順では拾えない。独立したレビューに委ねる。
+
+### 差分の点検（実装した側が読んで点検した記録。実行した検証ではない）
+
+- 点検した版: `a937d6f`。日時: 2026-12-20。手段: 読んだ。hideshi/agent-skills は点検の前に取り直した（`99e361c` のまま）。
+- 集めた期待: AC-7・14・15・16・30・44・47・54・60・76、TASK-7 に結んだケース、SHOP-INV-14〜17・23・37・38・43・51・52・54・65、DD-10（G-10）・DD-12、screens.md の SCR-3、Q-35。
+
+| 観点 | 照らした期待 | 見た・見なかった |
+|---|---|---|
+| 置き場所 | tasks.md の TASK-7 | 見た。送料の計算は `calc.go` の `Shipping` のまま、画面の値は新しい `cart_total.go`、設定は `config.go`、CSP の例外は Core の `web.AllowFormAction` |
+| 業務規則 | SHOP-INV-14・15・16 | 見た。送れない組み合わせは無料のラインより先、住所の要らない受け取り方は都道府県を使わない |
+| 横断の関心事 | 承認境界2・5 | 見た。保存データは増やしていない（選んだものは URL で運ぶ）。CSP は既定のときだけ、`https://` のオリジンだけを足す |
+| テスト | 結んだケース | 見た。満たすケースと破るケースがある |
+
+| 指摘 | 重大度 | 箇所 | 期待と実際 | 扱い |
+|---|---|---|---|---|
+| V-1 | 中 | 選んだものの持ち方 | 期待: SCR-3 は計算し直した後も選んだものが残る。保存先は決めていなかった。実際: 受け取り方・都道府県・同意をセッションや DB に保存せず、計算し直した後に移る URL のクエリ（`method`・`pref`・`consent`。数字と固定の語だけ）で運ぶ。開き直すと消える | 残した（保存データを増やさないため） |
+| V-2 | 低 | TC-33 の期待結果 | 期待: TC-33「都道府県の欄が出ず」。SCR-3 は都道府県の選択をいつも出す。実際: SCR-3 に合わせ、欄は出たまま「住所の要る受け取り方のときだけ使います。」と添える | test-cases.md の TC-33 を直した |
+| V-3 | 低 | 送り元の設定 | 期待: S-11・S-12 の全部の検査はメールの作業。実際: 同意の欄に送り元を書くため、メールを送る設定のとき `SHOP_MAIL_FROM` と `SHOP_SELLER_NAME` が空なら起動しない部分だけを先に入れた | 残した |
+| V-4 | 低 | 文 | 期待: SCR-3 の文。実際: 次は実装で決めた。受け取り方の選択肢の文（名前、送料の決まり方、無料のライン、説明をつなげる）、都道府県の欄の添え書き「住所の要る受け取り方（宅配便など）のときだけ使います。」、住所の要る受け取り方で都道府県が無いときの送料の欄「お届け先の都道府県を選ぶと計算します」、計算できないときの合計の欄「—」、同意の欄の見出し「メールでのお知らせ」 | 依頼者に見せる |
+| V-5 | 低 | 「決済へ進む」 | 期待: TASK-8 で決済の受け口を作る。実際: ボタンは `formaction="/cart/checkout"` で置き、経路は TASK-8 まで無い（押すと 404 か 405） | 残した。TASK-8 で作る |
+| V-6 | 低 | トークン `--table-qty-min` | 期待: TASK-7 の成果物。実際: TASK-6 でカードにしたときに作ってあった。コメントの「1〜3」を「1〜10」に直しただけ | 残した |
+
+### 方針外の課題
+
+- TASK-6 の記録と同じ（`test/browser` の2つのパスキーの試験、`TestFetch_RealDialerBlocks`、いくつかの古い試験の `gofmt -l`）。
+
+### 未実施の検証
+
+- 独立したレビュー。
+- 決済へ進む要求の側（TC-43 の残り、TC-76・TC-77 の残り）と、完了の案内・注文の画面の CSP と `no-store`（TC-91 の残り）は、TASK-8 以後で確かめる。
