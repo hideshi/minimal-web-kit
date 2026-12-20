@@ -248,6 +248,7 @@
     <div class="site-header-inner public-header">
       <div>
         {{block "site-brand" .}}<div class="site-title"><a href="/" class="brand-link">{{siteName}}</a></div>{{end}}
+        {{with .HeaderLinks}}<p class="public-header-extra">{{range .}}<a href="{{.Href}}"{{with navCurrent $.CanonicalPath .Href}} aria-current="{{.}}"{{end}}>{{.Label}}</a>{{end}}</p>{{end}}
       </div>
       {{template "public-menu" .}}
     </div>

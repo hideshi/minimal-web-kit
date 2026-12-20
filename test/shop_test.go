@@ -36,6 +36,7 @@ type shopStart struct {
 	webhookFile    string
 	apiBase        *string
 	siteURL        *string
+	contact        bool // お問い合わせの行き先を申告する機能も登録する
 }
 
 // startShop は、管理者認証・カタログ・物販を登録して、起動と同じ順で Init と BuildRoutes を呼びます。
@@ -96,6 +97,9 @@ func bootShop(t *testing.T, s shopStart, withShop bool) shopRun {
 	}
 	if withShop {
 		reg.Register(shop.NewFeature(logger))
+	}
+	if s.contact {
+		reg.Register(shopFakeContact{})
 	}
 	for _, f := range reg.All() {
 		if err := f.Init(core.DB()); err != nil {

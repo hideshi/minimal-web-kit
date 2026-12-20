@@ -48,6 +48,7 @@
      列の下限の合計が画面より広いときだけ横に動かす */
   --table-col-min: 3.75em; /* 列の下限（「状態」「未読」等が1文字ずつ折れない幅） */
   --table-input-min: 10rem; /* 表の中の入力欄の列の下限 */
+  --table-qty-min: 4.5em; /* 表の中の数量の選択の下限（「3」と開く印が欠けない幅） */
 }
 
 /* 管理画面（admin-shell の <html class="admin-area">）の色。公開ページと見分けられるよう、主色を変える。
@@ -1113,6 +1114,19 @@ select[aria-invalid="true"] {
   margin-top: var(--space-xs);
 }
 
+/* 金額と「（税込）」を折り返さない（物販のカート。SHOP-INV-10） */
+.nowrap {
+  white-space: nowrap;
+}
+
+/* 表の中の数量の選択（物販のカート）。--table-input-min は文字の入力欄のためで、数量には広すぎる。
+   閉じた select の幅は一番長い選択肢（「0（カートから外す）」）で決まり、狭い画面で表が横に動くため、幅を決める。
+   選んだ値は1〜3だけ（0を選んで送ると行が消える）で、開いた一覧は全文を出す */
+.qty-select select {
+  width: var(--table-qty-min);
+  min-width: var(--table-qty-min);
+}
+
 /* hidden属性を、.card や .btn の display 指定より優先する（同じ詳細度のため、ファイルの最後に置く） */
 [hidden] {
   display: none;
@@ -1130,6 +1144,18 @@ select[aria-invalid="true"] {
 }
 .public-header .site-subtitle {
   display: none;
+}
+/* 機能がメニューの外に置くリンク（物販の「カート」）。サイト名の下に置き、メニューの開閉と独立して届く。 */
+.public-header-extra {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-md);
+  margin: var(--space-xs) 0 0;
+}
+.public-header-extra a {
+  display: inline-block;
+  min-height: 2.75rem;
+  padding-block: 0.625rem;
 }
 .public-nav {
   display: block;

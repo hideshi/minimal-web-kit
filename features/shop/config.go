@@ -9,7 +9,11 @@ import (
 
 	"minimal-web-kit/internal/federation"
 	"minimal-web-kit/internal/web"
+	"minimal-web-kit/internal/web/guard"
 )
+
+// defaultOrigin は、AUTH_ORIGIN が未設定のとき（手元の開発）に比べるオリジンです。管理者認証・お問い合わせの既定と同じです。
+const defaultOrigin = "http://localhost:8080"
 
 // defaultStripeAPIBase は Stripe の API の本番の接続先です。
 const defaultStripeAPIBase = "https://api.stripe.com"
@@ -19,7 +23,9 @@ const defaultStripeAPIBase = "https://api.stripe.com"
 type Config struct {
 	StripeAPIBase string
 	SiteURL       string
-	keys          stripeKeys
+	// Origin は、公開の POST（カート）を受け付けるオリジンです。管理者認証と同じ AUTH_ORIGIN を使います（DD-10 の G-1）。
+	Origin string
+	keys   stripeKeys
 }
 
 // stripeKeys は Stripe の秘密鍵と Webhook の署名の秘密です。ログには値を出しません。
@@ -57,6 +63,13 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		return Config{}, configError("SITE_URL", "must be set to the site's http or https URL")
 	}
 	cfg.SiteURL = site
+	raw := getenv("AUTH_ORIGIN")
+	if raw == "" {
+		raw = defaultOrigin
+	}
+	if cfg.Origin, _, err = guard.NormalizeOrigin(raw); err != nil {
+		return Config{}, configError("AUTH_ORIGIN", "must be the site's origin")
+	}
 	return cfg, nil
 }
 

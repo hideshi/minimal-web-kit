@@ -63,6 +63,7 @@ func (f *Feature) handleSave(w http.ResponseWriter, r *http.Request) {
 |---|---|---|
 | `notice` | 文字列 | 完了メッセージ。`role="status"` で読み上げソフトに穏やかに伝える。空なら何も出さない |
 | `error` | 文字列 | 画面全体のエラー。`role="alert"` ですぐに伝える。空なら何も出さない |
+| `public-shell` の `public-header-extra` | 画面のデータの `HeaderLinks` | 機能がメニューの外に置くリンク（物販の「カート」）。サイト名の下に置き、メニューの開閉と独立して Tab で届く。今いるページに `aria-current`。リンクが無いサイトでは枠ごと出さない。利用者ごとの個数や中身は出さない |
 | `public-menu` | 画面のデータ | 公開ページの共通メニュー。ホーム、`NavLinks`、有効な `Contact`、プライバシーポリシーを1組だけ描く。管理画面は対象外 |
 | `pagination` | `page.Page` | 前後のページへのリンクを `<nav aria-label>` で出す。検索の条件を残すときは `Params` に入れる。`rel="prev"`・`rel="next"` 付き。1ページだけなら何も出さない |
 | `field` | `form.Field` | ラベル・説明・エラーを入力欄に関連付ける（`for`、`aria-describedby`、`aria-invalid`）。`Required` なら「（必須）」、`Optional` なら「（任意）」を同じ見た目で表示する（ラベルの文字に直接書かない）。`Rows` が1以上なら複数行、`Options` があれば選択（`select`）、`Type: "checkbox"` なら単独のチェックボックス（`Checked`）。`Type: "file"` と `Accept` でファイルの選択。`LabelHidden` は表の中の欄のようにラベルを読み上げ専用にし、`Readonly` は登録URLのような表示用の値に使う。`Autofocus` は画面を開いたときにその欄へフォーカスを移す（明細の表で「行を足す」で足した行。1画面に1つだけ） |
@@ -83,6 +84,8 @@ func (f *Feature) handleSave(w http.ResponseWriter, r *http.Request) {
 | `static-head` | なし | CSSとアイコンの `<link>`（CSS 1本、アイコン3つ。サイトがテーマ `static/css/theme.css` を置いたときだけ、`style.css` の後にもう1本）。URLは中身の版付き（`?v=`）で、CSSを変えるとすぐ新しい版が読まれる。レイアウトの `<head>` で `{{template "static-head"}}` と書く。予約名で、利用側で同じ名前を定義すると解析でエラーになる |
 
 **CSSとアイコンの読み込み**: 同梱のレイアウトは、枠の部品（`public-shell`・`admin-shell`）の中の `static-head` から読み込みます。共通部品は登録されるだけでレイアウトに自動では入らないため、枠を使わない自作のレイアウトでは `<head>` に `{{template "static-head"}}` を書きます。`/static/...` を直接書いたレイアウトも動きますが、版が付かず、CSSの更新が届くまでキャッシュの期間（10分。前段のCDNが引き上げることがある）だけ遅れます。テーマも読み込まれません。`/static/` の他のファイルは、`{{asset "js/combobox.js"}}` で版付きのURLにします。`asset` の引数は文字列だけで、`/static/` に無いファイルや文字列以外の引数は、実行しない分岐の中でも解析（`web.ParseWithComponents`・`web.ParsePage`）でエラーになります。版はファイルごとの中身のSHA-256の先頭12桁で、CSSを変えてもアイコンのURLは変わりません。
+
+**ヘッダーのリンク**: `features.HeaderLinkFeature` を実装した機能（物販）のリンクを、起動時に Core の画面と `web.PublicNavigation` を埋め込んだ機能（と Site）に配り、`AddNavigation(data)` が `HeaderLinks` に入れます。
 
 **公開メニュー**: 公開レイアウトのヘッダーで `{{template "public-menu" .}}` を呼びます。ヘッダーの内枠は `site-header-inner public-header`、部品のクラスは `public-nav`・`public-menu`・`public-menu-links`・`public-menu-policy` です。機能側は `web.PublicNavigation` を埋め込み、描画前に `AddNavigation(data)` を呼ぶと、起動時に配られた機能のリンクとお問い合わせ先が入ります。外部のお問い合わせには新しいタブの説明と `noopener noreferrer` を付けます。Siteのレイアウトも同じリンクを使い、トップ内の目次（`page-contents`）やGitHubへの案内は本文に置きます。以前の「開く階層がないのでメニューを折りたたまない」方針は、リンクが増えた狭い画面での移動を整理するため変更しました。
 
@@ -112,6 +115,8 @@ func (f *Feature) handleSave(w http.ResponseWriter, r *http.Request) {
 | 押せるカード | `card card-link` | カード全体が1つのリンクになる。リンクは `card-title` の中の `<a>` を1つだけにし、カードの中に別のリンク・ボタンを置かない（`<a>` の `::after` が全体を覆うため）。マウスの反応・フォーカスの枠・右下の矢印はCSSで付く |
 | 補足の文字 | `text-meta` | 日付・分類など。お知らせの公開日、カタログのカテゴリ等 |
 | カード | `card`、`card-title`、`card-content`、`card-badge` | 囲みの枠。角丸は `--radius-card`（ボタン・入力欄は `--radius`）。`<form class="card">` のようにフォームにも使える。直下の `btn` は、幅40rem未満では全幅、それ以上では文字の幅で左寄せになる |
+| 折り返さない | `nowrap` | 金額と「（税込）」の組を途中で折り返さない（カートの表の単価） |
+| 表の中の数量 | `qty-select` | 表の中の数量の `select` を囲む。幅を `--table-qty-min` に決める（閉じた `select` の幅は一番長い選択肢で決まり、狭い画面で表が横に動くため。選んだ値は1〜3で、開いた一覧は全文を出す） |
 | 価格 | `price` | 物販の税込の価格（「¥5,000（税込）」）。太字で、途中で折り返さない。カタログの一覧のカードと詳細ページで使う |
 | タグの並び | `tag-list` | 印の無い横並びの `<ul>`。`role="list"` を付ける |
 | 並べる | `grid-2`、`grid-3` | 狭い画面では1列になる |
@@ -126,7 +131,7 @@ func (f *Feature) handleSave(w http.ResponseWriter, r *http.Request) {
 
 **表の横スクロール**: 表はまず折り返して画面に収め、列の下限の合計が画面より広いときだけ `table-container` の中で横に動かします。CSSだけでは「何px超えたら」と判定できないため、しきい値は列の下限で決めます。
 
-- 列の下限は `--table-col-min`（3.75em）、表の中の入力欄の列は `--table-input-min`（10rem）。どちらも `style.css` の `:root` にあり、値を変えるのはここだけです。列ごとに幅を指定しません。
+- 列の下限は `--table-col-min`（3.75em）、表の中の入力欄の列は `--table-input-min`（10rem）、表の中の数量の選択は `--table-qty-min`（4.5em）。どれも `style.css` の `:root` にあり、値を変えるのはここだけです。列ごとに幅を指定しません。
 - 日時は、日付と時刻の間でだけ折り返します。
 - 幅40rem未満では、セルの左右の余白を詰めます。
 - 目安は、幅600px以上で全部の表、幅360px以上で4列までの表が、横に動かずに収まることです。`make test-ui`（`test/browser/shots_test.go`）が同梱の管理画面の表で確かめます。

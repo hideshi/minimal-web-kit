@@ -1,0 +1,40 @@
+{{define "content"}}
+<h1>カート</h1>
+{{template "notice" .Notice}}
+{{template "error" .FormError}}
+{{with .Cart}}{{if .Rows}}
+<div class="card">
+<p>商品の合計 {{.ItemsTotal}}（税込）・{{.Count}}点</p>
+</div>
+<form method="post" action="/cart">
+<input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+<div class="table-container">
+<table>
+<caption>カートの中身（価格は税込）</caption>
+<thead><tr><th scope="col">商品</th><th scope="col">数量</th><th scope="col">小計</th></tr></thead>
+<tbody>
+{{range .Rows}}<tr>
+<td>{{if .Href}}<a href="{{.Href}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}
+{{if .Buyable}}<br><span class="nowrap">{{.UnitPrice}}（税込）</span>
+{{with .OldPrice}}<br>価格が変わりました（前: {{.}}）{{end}}
+{{with .LeadTime}}<br>受注生産: {{.}}{{end}}
+<input type="hidden" name="price-{{.ItemID}}" value="{{.PriceInput}}">
+{{else}}<br>今はお求めいただけません。数量を0にして外してください。{{end}}</td>
+<td><div class="qty-select">{{template "field" .Quantity}}</div></td>
+<td class="nowrap">{{.Subtotal}}</td>
+</tr>
+{{end}}</tbody>
+</table>
+</div>
+{{with $.Ask}}<p><a href="{{.Href}}"{{if .External}} target="_blank" rel="noopener noreferrer"{{end}}>4つ以上ご希望のときは、お問い合わせください。</a></p>{{end}}
+<p><a href="/catalog">買い物を続ける</a></p>
+<p id="cart-total" tabindex="-1">商品の合計 {{.ItemsTotal}}（税込）・{{.Count}}点</p>
+<div class="action-bar">
+<button type="submit" class="btn btn-secondary">数量と送料を計算し直す</button>
+</div>
+</form>
+{{else}}
+<p>カートに商品はありません。</p>
+<p><a href="/catalog">カタログの一覧へ</a></p>
+{{end}}{{end}}
+{{end}}

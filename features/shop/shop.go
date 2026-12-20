@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"time"
 
 	"minimal-web-kit/features"
 	"minimal-web-kit/internal/web"
@@ -24,6 +25,8 @@ var adminFS embed.FS
 // カート、Stripe の決済、注文の管理、送料の表、注文に関するメールを扱います。
 // 届け先の氏名・住所・メールアドレス・電話番号は保存せず、要るときに Stripe から読みます。
 type Feature struct {
+	// PublicNavigation は、公開の画面（カート）のメニュー・お問い合わせ・ヘッダーのリンクです。
+	web.PublicNavigation
 	logger *slog.Logger
 	cfg    Config
 	store  *Store
@@ -31,9 +34,37 @@ type Feature struct {
 	// admin は管理者認証の口です。管理者認証が無い構成では nil（管理画面の経路を登録しない）。
 	admin      features.Admin
 	adminPages map[string]*template.Template
+	// sm は匿名のセッションです。カートの経路だけが使います（RegisterRoutes で受け取る）。
+	sm          *web.SessionManager
+	layout      web.Layout
+	publicPages map[string]*template.Template
+	// clock は試験で時刻を固定するときだけ設定します。nil なら今の時刻です。
+	clock func() time.Time
 }
 
-func NewFeature(logger *slog.Logger) *Feature { return &Feature{logger: logger} }
+func NewFeature(logger *slog.Logger) *Feature {
+	f := &Feature{logger: logger}
+	if err := f.SetLayout(web.PublicLayout()); err != nil {
+		panic(err)
+	}
+	return f
+}
+
+// SetLayout は、公開の画面（カート）をサイトのレイアウトで描くようにします。
+func (f *Feature) SetLayout(layout web.Layout) error {
+	pages, err := web.ParsePages(layout, viewsFS, "cart.html", "cart_add.html", "cart_message.html")
+	if err != nil {
+		return err
+	}
+	f.publicPages, f.layout = pages, layout
+	return nil
+}
+
+// HeaderLinks は、公開の画面のヘッダーに「カート」のリンクだけを置きます。個数や中身は出しません（SHOP-INV-12）。
+// 不変条件: SHOP-INV-12
+func (*Feature) HeaderLinks() []web.NavLink {
+	return []web.NavLink{{Label: "カート", Href: "/cart"}}
+}
 
 func (f *Feature) Name() string { return "shop" }
 
@@ -55,8 +86,8 @@ func (f *Feature) Init(db *sql.DB) error {
 	return nil
 }
 
-// RegisterRoutes はCoreの経路に何も登録しません。
-func (f *Feature) RegisterRoutes(mux *http.ServeMux, sm *web.SessionManager) {}
+// RegisterRoutes はCoreの経路に何も登録せず、カートの経路が使う匿名のセッションだけを受け取ります。
+func (f *Feature) RegisterRoutes(mux *http.ServeMux, sm *web.SessionManager) { f.sm = sm }
 
 // AdminNavLinks は、管理画面のナビに「送料の管理」を足します（注文の管理は TASK-11 で足す）。
 func (*Feature) AdminNavLinks() []web.NavLink {
@@ -75,8 +106,15 @@ func (f *Feature) SetAdmin(admin features.Admin) error {
 	return nil
 }
 
-// RegisterIsolatedRoutes は、管理画面の経路を独立経路に登録します（公開の経路はカートの作業で足す）。
+// RegisterIsolatedRoutes は、カートと管理画面の経路を独立経路に登録します。
+// カートは Core の CSRF の守りを通らないため、出どころと CSRF を自分で確かめます（DD-10 の G-1）。
+// セッションは Cookie があるときだけ読み、作るのは「カートに入れる」だけです（G-2）。
 func (f *Feature) RegisterIsolatedRoutes(mux *web.IsolatedMux) {
+	if f.sm != nil {
+		mux.Handle("GET /cart", f.sm.ResolveOwner(http.HandlerFunc(f.handleCart)))
+		mux.Handle("POST /cart", f.sm.ResolveOwner(http.HandlerFunc(f.handleUpdate)))
+		mux.Handle("POST /cart/items", f.sm.ResolveOwner(http.HandlerFunc(f.handleAdd)))
+	}
 	if f.admin != nil {
 		f.registerAdmin(mux)
 	}

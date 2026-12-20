@@ -26,6 +26,7 @@ type Handler struct {
 	templates map[string]*template.Template
 	logger    *slog.Logger
 	navLinks  func() []NavLink
+	header    []NavLink
 	layout    *Layout
 	privacy   []PrivacyNotice
 	AnalyticsSlot
@@ -323,6 +324,11 @@ func (h *Handler) SetNavLinks(links func() []NavLink) {
 	h.navLinks = links
 }
 
+// SetHeaderLinks は、公開の画面のヘッダーでメニューの外に置くリンクを設定します。起動時に1回だけ呼びます。
+func (h *Handler) SetHeaderLinks(links []NavLink) {
+	h.header = links
+}
+
 // Layout は、サイト全体のヘッダー・フッターを持つレイアウトです（例: Siteが提供する）。
 // 設定すると、Coreの画面や他の機能の公開ページも、このレイアウトの中に本文を差し込んで描画します。
 type Layout struct {
@@ -436,6 +442,9 @@ func (h *Handler) Render(w http.ResponseWriter, page string, data any) {
 		}
 		if h.navLinks != nil {
 			m["NavLinks"] = h.navLinks()
+		}
+		if len(h.header) > 0 {
+			m["HeaderLinks"] = h.header
 		}
 		if h.layout != nil && h.layout.Data != nil {
 			h.layout.Data(m)

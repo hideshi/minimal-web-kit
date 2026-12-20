@@ -1,0 +1,14 @@
+{{define "content"}}
+<h1>{{.Title}}</h1>
+<section aria-labelledby="buy-heading"><h2 id="buy-heading">購入</h2>
+<p class="price">{{.Price}}（税込）</p>
+<form method="post" action="/cart/items" class="card">
+<input type="hidden" name="item_id" value="{{.ItemID}}">
+{{template "field" .Quantity}}
+{{with .Ask}}<p><a href="{{.Href}}"{{if .External}} target="_blank" rel="noopener noreferrer"{{end}}>4つ以上ご希望のときは、お問い合わせください。</a></p>{{end}}
+<button type="submit" class="btn btn-primary">カートに入れる</button>
+</form>
+</section>
+<p><a href="{{.ItemHref}}">商品の詳細へ戻る</a></p>
+<p><a href="/cart">カートを見る</a></p>
+{{end}}

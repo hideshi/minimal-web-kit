@@ -33,6 +33,7 @@ type Feature struct {
 	contact        *web.ContactLink
 	siteURL        string
 	navLinks       func() []web.NavLink
+	headerLinks    []web.NavLink
 	sitemapSources []features.SitemapFeature
 }
 
@@ -134,6 +135,11 @@ func (f *Feature) SetContactLink(link web.ContactLink) {
 	f.contact = &link
 }
 
+// SetHeaderLinks は、メニューの外のヘッダーに置くリンク（物販の「カート」）を受け取ります。
+func (f *Feature) SetHeaderLinks(links []web.NavLink) {
+	f.headerLinks = links
+}
+
 // HandleRoot はBaseのデフォルトトップ（GET /）をこのLP画面で置き換えます。
 func (f *Feature) HandleRoot(w http.ResponseWriter, r *http.Request) {
 	// LPはCookieも利用者ごとの内容も持たないため、キャッシュしてよい
@@ -164,6 +170,9 @@ func (f *Feature) Layout() web.Layout {
 func (f *Feature) layoutData(data map[string]any) {
 	data["NavLinks"] = f.currentNavLinks()
 	data["Contact"] = f.contactLink()
+	if len(f.headerLinks) > 0 {
+		data["HeaderLinks"] = f.headerLinks
+	}
 	data["SiteURL"] = f.siteURL
 	// OGPの画像は、画面が決めていれば上書きしない（固定ページはページごとの画像を決める）。大きさも一式で決める
 	if _, ok := data["OGImagePath"]; !ok {

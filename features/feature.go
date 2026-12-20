@@ -94,6 +94,20 @@ type NavLinkFeature interface {
 	NavLinks() []web.NavLink
 }
 
+// HeaderLinkFeature は、公開の画面のヘッダーで、メニューの外にリンクを置く機能が実装します（例: 物販の「カート」）。
+// リンクは起動時に決まり、利用者ごとに変えません（個数や中身を出さない。公開の画面をキャッシュできるようにするため）。
+type HeaderLinkFeature interface {
+	Feature
+	HeaderLinks() []web.NavLink
+}
+
+// HeaderLinkConsumer は、公開の画面を描く機能が実装します（web.PublicNavigation を埋め込めば実装になる。Site は自分で持つ）。
+// 申告が無ければ呼ばれず、ヘッダーに枠を出しません。
+type HeaderLinkConsumer interface {
+	Feature
+	SetHeaderLinks(links []web.NavLink)
+}
+
 // PrivacyFeature は、保存する情報を説明する機能が実装します。
 // 外部の人（閲覧者、問い合わせる人等）の情報は、Coreのプライバシーポリシーの画面に表として載ります（例: お問い合わせ）。
 // ログインして使う社内の人の情報は Internal を付け、ログイン後の画面に出します（例: アカウント、社内文書）。

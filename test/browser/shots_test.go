@@ -2,9 +2,12 @@ package browser
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"log/slog"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -233,6 +236,47 @@ func TestAdminScreenshots(t *testing.T) {
 	shoot("99e-shop-zone-delete", "/admin/shop/zones/1/delete")
 	shoot("99f-shop-zone-preset", "/admin/shop/zone-presets/eleven")
 	shoot("99g-shop-rates", "/admin/shop/rates/1")
+	// カート（SCR-3）: 空、価格の変わった行・受注生産の行・長い商品名・買えなくなった行
+	cartToken := "0123456789abcdef0123456789abcdef"
+	sum := sha256.Sum256([]byte(cartToken))
+	for _, q := range []string{
+		`INSERT INTO owners (id, created_at) VALUES ('shots-owner', 0)`,
+		`INSERT INTO sessions (token_hash, owner_id, created_at, last_seen_at) VALUES ('` + hex.EncodeToString(sum[:]) + `', 'shots-owner', strftime('%s','now'), strftime('%s','now'))`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b.do(t, setCookie(srv.URL, &http.Cookie{Name: "session", Value: cartToken}))
+	shoot("99h-shop-cart-empty", "/cart")
+	for i, line := range []struct {
+		title       string
+		price, seen int
+		qty         int
+		lead        string
+		publish     bool
+	}{
+		{"ロングポンプ（青）", 12800, 12000, 1, "", true},
+		{"受注生産のショートソード（フォーム材・グリップの色を選べる長い名前の見本）", 8000, 8000, 2, "入金から3週間以内に発送", true},
+		{"販売を止めたチェーン", 3000, 3000, 1, "", false},
+	} {
+		id, _ := items.Save(ctx, 0, catalog.Input{Title: line.title})
+		_ = items.SetPublished(ctx, id, line.publish)
+		mto := 0
+		if line.lead != "" {
+			mto = 1
+		}
+		if _, err := db.Exec(`INSERT INTO shop_item_terms (item_id, price_yen, made_to_order, lead_time) VALUES (?, ?, ?, ?)`, id, line.price, mto, line.lead); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(`INSERT INTO shop_cart_lines (owner_id, item_id, quantity, seen_price_yen, added_at, updated_at) VALUES ('shots-owner', ?, ?, ?, ?, ?)`, id, line.qty, line.seen, i, i); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.Exec(`INSERT INTO shop_cart_lines (owner_id, item_id, quantity, seen_price_yen, added_at, updated_at) VALUES ('shots-owner', 999999, 1, 500, 9, 9)`); err != nil {
+		t.Fatal(err)
+	}
+	shoot("99i-shop-cart", "/cart")
 	shoot("16-pages-admin", "/admin/pages")
 	shoot("17-page-form", fmt.Sprintf("/admin/pages/%d", page))
 

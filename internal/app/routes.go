@@ -119,6 +119,24 @@ func BuildRoutes(st store.SessionStore, reg *features.Registry, secureCookie boo
 		}
 	}
 
+	// メニューの外のヘッダーのリンク（物販の「カート」）を、公開の画面を描く機能とCoreの画面に配る
+	{
+		var links []web.NavLink
+		for _, f := range reg.All() {
+			if hf, ok := f.(features.HeaderLinkFeature); ok {
+				links = append(links, hf.HeaderLinks()...)
+			}
+		}
+		if len(links) > 0 {
+			handler.SetHeaderLinks(links)
+			for _, f := range reg.All() {
+				if c, ok := f.(features.HeaderLinkConsumer); ok {
+					c.SetHeaderLinks(links)
+				}
+			}
+		}
+	}
+
 	// 公開の記事の新着を、本文にお知らせの一覧を描く機能（固定ページ）に配る。提供は1つまで
 	{
 		var provider features.NewsListFeature
