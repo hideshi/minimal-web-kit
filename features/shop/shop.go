@@ -4,8 +4,8 @@ package shop
 import (
 	"database/sql"
 	"embed"
-	"html/template"
 	"fmt"
+	"html/template"
 	"log/slog"
 	"net/http"
 	"os"

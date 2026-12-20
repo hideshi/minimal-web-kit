@@ -4,7 +4,6 @@ package shop
 // 地域と送料の表（SCR-16〜SCR-19・SCR-21）と、設定の不足の案内は TASK-5 で足す。
 
 import (
-	"bytes"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -12,7 +11,6 @@ import (
 	"strings"
 
 	"minimal-web-kit/features"
-	"minimal-web-kit/internal/store"
 	"minimal-web-kit/internal/web"
 	"minimal-web-kit/internal/web/form"
 	"minimal-web-kit/internal/web/notice"
@@ -37,6 +35,13 @@ const (
 )
 
 var countingLabels = map[Counting]string{CountPerClass: "区分ごとに1回", CountMaxClass: "いちばん高い区分の1回", CountPerItem: "1つずつ"}
+
+// countingExamples は、数え方の選択肢ごとの1行の例です（screens.md の SCR-12）。
+var countingExamples = map[Counting]string{
+	CountPerClass: "例: 小物2つと長物1つ → 小物の送料1回＋長物の送料1回（1箱に入る数を超えると、その箱の数だけ）",
+	CountMaxClass: "例: 小物2つと長物1つ → 長物の送料1回",
+	CountPerItem:  "例: 小物2つと長物1つ → 小物の送料2回＋長物の送料1回",
+}
 
 // settingsAction は、記録の出来事 `shop settings changed` の action の語です（design.md の DD-9 の L-14）。
 type settingsAction string
@@ -159,10 +164,9 @@ func (v methodForm) Fields() map[string]any {
 		Hint: "カート・決済の画面・完了の案内・受付のメールに出します。住所の要らない受け取り方（手渡しなど）では、お渡しの時期として出すので必ず書いてください。日時と場所を後で決める場合は、決め方と、いつまでに渡すかを書いてください。受注生産の商品の目安より早い期限は書かないでください。例: ご注文の後、メールで日時と場所をご相談します。ご入金から1か月以内にお渡しします。"}
 	address := form.Choices{ID: "method-address", Name: "needs_address", Legend: "住所の入力", Required: true, Error: v.Errors["needs_address"], Hint: "作った後は変えられません。",
 		Options: []form.Option{{Value: "1", Label: "要る（宅配便など）", Selected: v.NeedsAddress != "0"}, {Value: "0", Label: "要らない（手渡しなど）", Selected: v.NeedsAddress == "0"}}}
-	counting := form.Choices{ID: "method-counting", Name: "counting", Legend: "数え方", Error: v.Errors["counting"],
-		Hint: "住所の要る受け取り方で使います。例（小物2つと長物1つ）: 区分ごとに1回は小物の送料1回＋長物の送料1回（1箱に入る数を超えると、その箱の数だけ）。いちばん高い区分の1回は長物の送料1回。1つずつは小物の送料2回＋長物の送料1回。"}
+	counting := form.Choices{ID: "method-counting", Name: "counting", Legend: "数え方", Error: v.Errors["counting"], Hint: "住所の要る受け取り方で使います。"}
 	for _, c := range []Counting{CountPerClass, CountMaxClass, CountPerItem} {
-		counting.Options = append(counting.Options, form.Option{Value: string(c), Label: countingLabels[c], Selected: v.Counting == string(c) || (v.Counting == "" && c == CountPerClass)})
+		counting.Options = append(counting.Options, form.Option{Value: string(c), Label: countingLabels[c] + "（" + countingExamples[c] + "）", Selected: v.Counting == string(c) || (v.Counting == "" && c == CountPerClass)})
 	}
 	flat := form.Field{ID: "method-flat", Name: "flat_yen", Label: "定額の送料", Value: v.Flat, MaxLength: 7, Error: v.Errors["flat_yen"], Hint: "円。住所の要らない受け取り方で使います。0 で無料。"}
 	free := form.Field{ID: "method-free", Name: "free_from_yen", Label: "送料無料になる商品の合計", Value: v.Free, Optional: true, MaxLength: 7, Error: v.Errors["free_from_yen"], Hint: "円。この額以上のご注文は送料0円。空なら無料にしません。"}
@@ -181,40 +185,6 @@ func (v methodForm) Fields() map[string]any {
 type methodRow struct {
 	ShipMethod
 	CountingLabel, FlatLabel, FreeLabel string
-}
-
-func (f *Feature) adminData(s features.AdminSession, title string, r *http.Request) map[string]any {
-	data := s.PageData(title, "/admin/shop/methods")
-	data["Notice"] = settingsMessages.From(r)
-	return data
-}
-
-func (f *Feature) renderAdmin(w http.ResponseWriter, status int, name string, data map[string]any) {
-	var b bytes.Buffer
-	if err := f.adminPages[name].ExecuteTemplate(&b, "layout", data); err != nil {
-		f.logger.Error("shop render failed", web.RequestIDAttr(w))
-		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(status)
-	_, _ = b.WriteTo(w)
-}
-
-// result は、読み書きの誤りを応答にします。誤りが無ければ真です。
-func (f *Feature) result(w http.ResponseWriter, r *http.Request, err error) bool {
-	switch {
-	case err == nil:
-		return true
-	case store.Busy(err):
-		web.WriteBusy(w)
-	case errors.Is(err, errNotFound):
-		http.NotFound(w, r)
-	default:
-		f.logger.Error("shop settings failed", web.RequestIDAttr(w))
-		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
-	}
-	return false
 }
 
 // handleMethods は、送料の管理の画面（SCR-11）です。
@@ -496,22 +466,4 @@ func (f *Feature) handleDeleteClass(w http.ResponseWriter, r *http.Request, s fe
 	}
 	f.logSettings(s, "class", actionDelete)
 	notice.Redirect(w, r, "/admin/shop/classes", "deleted")
-}
-
-// registerAdmin は、送料の設定の管理画面を登録します。どれもシステム管理者とサイト管理者だけ（SHOP-INV-19）。
-// 経路は文字列のリテラルで書く（管理画面の検査が、ソースに書いた経路と登録された経路を突き合わせる）。
-func (f *Feature) registerAdmin(mux *web.IsolatedMux) {
-	mux.HandleFunc("GET /admin/shop/methods", f.admin.Page(f.handleMethods))
-	mux.HandleFunc("GET /admin/shop/methods/new", f.admin.Page(f.handleNewMethod))
-	mux.HandleFunc("POST /admin/shop/methods", f.admin.Form(f.handleSaveMethod))
-	mux.HandleFunc("GET /admin/shop/methods/{id}", f.admin.Page(f.handleMethod))
-	mux.HandleFunc("POST /admin/shop/methods/{id}", f.admin.Form(f.handleSaveMethod))
-	mux.HandleFunc("GET /admin/shop/methods/{id}/delete", f.admin.Page(f.handleMethod))
-	mux.HandleFunc("POST /admin/shop/methods/{id}/delete", f.admin.Form(f.handleDeleteMethod))
-	mux.HandleFunc("GET /admin/shop/classes", f.admin.Page(f.handleClasses))
-	mux.HandleFunc("POST /admin/shop/classes", f.admin.Form(f.handleSaveClass))
-	mux.HandleFunc("GET /admin/shop/classes/{id}", f.admin.Page(f.handleClass))
-	mux.HandleFunc("POST /admin/shop/classes/{id}", f.admin.Form(f.handleSaveClass))
-	mux.HandleFunc("GET /admin/shop/classes/{id}/delete", f.admin.Page(f.handleClass))
-	mux.HandleFunc("POST /admin/shop/classes/{id}/delete", f.admin.Form(f.handleDeleteClass))
 }

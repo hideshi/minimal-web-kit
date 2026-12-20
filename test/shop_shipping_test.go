@@ -215,6 +215,9 @@ func TestShopShipping_DefaultClassIsKept(t *testing.T) {
 		t.Error("the default class page links to delete")
 	}
 	mustContain(t, page, "既定の区分です")
+	if w := e.getAs(admin, "/admin/shop/classes/"+def+"/delete"); w.Code != http.StatusNotFound {
+		t.Errorf("the delete page of the default class = %d, want 404", w.Code)
+	}
 	if w := e.postAs(admin, "/admin/shop/classes/"+def+"/delete", url.Values{}); w.Code == http.StatusSeeOther {
 		t.Errorf("delete default = %d, want refused", w.Code)
 	}
@@ -246,6 +249,12 @@ func TestShopShipping_AddressChoiceOnCreate(t *testing.T) {
 		t.Error("the delivery method was not saved as needs-address without a description")
 	}
 	mustContain(t, e.getAs(admin, "/admin/shop/methods").Body.String(), "要らない", "要る", "¥500")
+	// 無料のラインは1円以上（0は「無料にしない」と区別がつかないため受け付けない）
+	w := e.postAs(admin, "/admin/shop/methods", url.Values{"name": {"便"}, "needs_address": {"1"}, "counting": {"per_item"}, "free_from_yen": {"0"}})
+	if w.Code != http.StatusBadRequest {
+		t.Errorf("free line 0: %d, want 400", w.Code)
+	}
+	mustContain(t, w.Body.String(), "送料無料になる商品の合計は、半角の数字で1から9,999,999までで入れてください。")
 }
 
 // TestShopShipping_AddressChoiceIsFixed は、住所の要否を後から変えられないことを確かめます（TC-57）。
@@ -265,6 +274,15 @@ func TestShopShipping_AddressChoiceIsFixed(t *testing.T) {
 	}
 	if e.count("SELECT count(*) FROM shop_methods WHERE id=? AND needs_address=1 AND counting='per_class' AND flat_yen IS NULL", m) != 1 {
 		t.Error("the address choice or the counting changed")
+	}
+	// 逆向き: 住所の要らない受け取り方に、住所が要る値を送っても、要らないまま（数え方を持たない）
+	hand := e.created(e.postAs(admin, "/admin/shop/methods", url.Values{"name": {"手渡し"}, "needs_address": {"0"}, "flat_yen": {"0"}, "description": {"相談して1か月以内に渡します。"}}), "shop_methods", "手渡し", "/admin/shop/methods")
+	w = e.postAs(admin, "/admin/shop/methods/"+hand, url.Values{"name": {"手渡し"}, "needs_address": {"1"}, "counting": {"per_item"}, "flat_yen": {"300"}, "description": {"相談して1か月以内に渡します。"}})
+	if w.Code != http.StatusSeeOther {
+		t.Fatalf("update hand: %d %s", w.Code, w.Body.String())
+	}
+	if e.count("SELECT count(*) FROM shop_methods WHERE id=? AND needs_address=0 AND counting IS NULL AND flat_yen=300", hand) != 1 {
+		t.Error("the hand-over method became needs-address or lost the flat fee")
 	}
 }
 
@@ -289,7 +307,8 @@ func TestShopShipping_NoAddressMethodNeedsDescription(t *testing.T) {
 }
 
 // TestShopShipping_ItemClassIsChosen は、カタログの項目の作成・編集の画面で送料区分を選んで保存すると、開き直したときに
-// その区分が選ばれていて、MCP の読み取りに区分の名前が出ることを確かめます（TC-215。AC-23 の画面の部分。カートの送料は TASK-7）。
+// その区分が選ばれていて、MCP の読み取りに区分の名前が出ること（TC-55 の画面の部分）、無い区分は受け付けないこと（TC-215）、
+// 区分を消すとその項目が既定の区分になること（TC-53 の区分の部分）を確かめます。カートの送料に効く部分は TASK-7。
 // 不変条件: SHOP-INV-17
 func TestShopShipping_ItemClassIsChosen(t *testing.T) {
 	e := newShopCatalog(t, true)
@@ -301,6 +320,19 @@ func TestShopShipping_ItemClassIsChosen(t *testing.T) {
 	mustContain(t, e.get("/admin/catalog/"+id, true).Body.String(), `<option value="`+c+`" selected>長尺</option>`)
 	if got := e.mcpGet(id)["shipping_class"]; got != "長尺" {
 		t.Errorf("shipping_class = %v, want 長尺", got)
+	}
+	// 編集で区分を変えられる（既定へ戻し、もう一度選ぶ）
+	var def string
+	if err := e.run.db.QueryRow("SELECT id FROM shop_classes WHERE is_default=1").Scan(&def); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{def, c} {
+		if w := e.post("/admin/catalog/"+id, url.Values{"title": {"試験の棒"}, "body": {"本文"}, "price": {"9000"}, "class_id": {want}}); w.Code != http.StatusSeeOther {
+			t.Fatalf("change class to %s: %d", want, w.Code)
+		}
+		if e.count("SELECT count(*) FROM shop_item_terms WHERE item_id=? AND class_id=?", id, want) != 1 {
+			t.Errorf("the class was not changed to %s", want)
+		}
 	}
 	if w := e.post("/admin/catalog/"+id, url.Values{"title": {"試験の棒"}, "body": {"本文"}, "price": {"9000"}, "class_id": {"999999"}}); w.Code != http.StatusBadRequest {
 		t.Errorf("unknown class: %d, want 400", w.Code)
