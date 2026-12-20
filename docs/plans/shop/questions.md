@@ -390,3 +390,13 @@
 - 状態: 確定
 - 対象: [design.md](design.md) の DD-2（P-1・P-2・P-3）、DD-7（P-4・P-5）、DD-13（P-6）、DD-4・DD-9（P-7）、DD-6（P-8・P-10）、DD-8・DD-2・DD-10（P-9）、[screens.md](screens.md) の SCR-3・SCR-12、[models/ShipMail.tla](models/ShipMail.tla)（P-4）
 - 回答の戻し先: 業務規則（SHOP-INV-50・58・63・64・66 を直し、SHOP-INV-69 と TR-21・TR-22 を足した）、完了条件の一覧（AC-64・AC-71 を直し、AC-83〜AC-87 と保存の項目「発送済みにした時刻」を足した）、設計、画面の設計（SCR-3・SCR-4・SCR-5・SCR-12）、形式モデル（ShipMail.tla）
+
+## Q-37
+
+- 質問文: 設計（[design.md](design.md)）を承認して、テストケースの工程に進んでよいですか。承認には、担当の案の DD-2〜DD-5、DD-8、DD-9、DD-11〜DD-13 と、Q-36 の反映で足した保存の変更（`shop_orders.shipped_at` の列、`shop_methods` の説明の必須の CHECK。承認境界2）を含みます。
+- 回答: 「承認する、テストケースに進めて」（2026-12-20）
+- 備考: 工程 `design-ok`。承認境界2・3・5の承認は、この承認でまとめて受けた（README の進め方）
+- 論点の名: 設計の承認
+- 状態: 確定
+- 対象: [design.md](design.md) の DD-1〜DD-13
+- 回答の戻し先: 設計
