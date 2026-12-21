@@ -21,4 +21,5 @@ const (
 	kindUnexpected  = "unexpected"   // 応答の形・額・URL が合わない
 	kindConflict    = "conflict"     // 保存の時に、カートか番号が見積もりと違った
 	kindDB          = "db"           // DB の失敗
+	kindInternal    = "internal"     // 乱数を読めないなど、プロセスの中の失敗
 )

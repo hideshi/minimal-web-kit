@@ -62,7 +62,7 @@
 | SHOP-INV-24 | 決済の画面から支払わずに戻っても（`cancel_url` はカートの画面）、カートも注文も変わらない（今はこの部分だけ） | `checkoutForm`（`cancel_url`）・`handleCart` |
 | SHOP-INV-47 | Stripe の鍵と Webhook の署名の秘密は、所有者だけが読めるファイルから読む。物販を有効にして鍵のファイルに不備があると起動しない。値とパスをログに出さない | `LoadConfig`・`secretSetting` |
 | SHOP-INV-52 | 行の小計は項目の今の価格×数量、商品の合計は買える行の小計の和、合計は商品の合計＋送料。カートに入れた時の価格は計算に使わない | `LineSubtotal`・`ItemsTotal`・`Total` |
-| SHOP-INV-55 | 1つのカート（匿名の所有者）に、決済待ちの注文は1つだけ。同じ所有者の「決済へ進む」は1つずつ処理し、決済待ちの注文があれば新しい決済の画面を作らない（今はこの部分だけ） | `idx_shop_orders_pending_owner`・`checkoutLock`・`HasPendingOrder` |
+| SHOP-INV-55 | 1つのカート（匿名の所有者）に、決済待ちの注文は1つだけ。同じ所有者の「決済へ進む」は1つずつ処理し、決済待ちの注文があれば新しい決済の画面を作らない（今はこの部分だけ） | `idx_shop_orders_pending_owner`・`lockCheckout`・`HasPendingOrder` |
 | SHOP-INV-53 | 注文番号は、設定の接頭辞に、暗号の乱数で選んだ8文字（数字と英大文字から 0・O・1・I を除いた32種）を付けたものとし、注文ごとに一意にする。連番にしない。ぶつかったら作り直し、3回までにする（決済の画面を作る前に確かめる） | `newOrderNumber`・`freshOrderNumber`・`shop_orders.number` の一意 |
 | SHOP-INV-56 | 決済へ進む要求には、カートの画面を表示した時の合計・受け取り方・都道府県・行ごとの数量と、同意の欄の版を添える（htmx で差し替える節の中に置く）。送られた受け取り方・都道府県・数量・単価が添えた値と違うか、送られた行の集まりが今のカートの行の集まりと違うか、サーバーが計算し直した合計が添えた合計と違えば、決済を始めず、計算し直したカートの画面を出す。送られた同意の欄の版が今の版と違えば、同意を受けずに、同じく決済を始めない。添えた値は比べるだけで、決済の額には使わない | `shownMatches`・`checkoutFailures`・`views/cart.html` |
 | SHOP-INV-67 | 決済の画面の作成の要求では、支払い方法をカードだけに明示する。物販の設定で Stripe Link を有効にしていなければ、Link を出さない指定を付ける（既定は出さない） | `checkoutForm`・`loadCheckoutSettings` |

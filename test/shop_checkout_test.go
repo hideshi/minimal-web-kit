@@ -1065,3 +1065,107 @@ func TestShopCartHTMX_ErrorReopensWhenLinesDiffer(t *testing.T) {
 		t.Errorf("lines = %v", lines)
 	}
 }
+
+// TestShopCheckout_DoubleClickMakesOne は、同じブラウザから「決済へ進む」を同時に2回送っても、作成の要求が1回、
+// 決済待ちが1件で、片方は決済の画面へ、もう片方は前の画面の文になることを確かめます（review-brief-10 の結果。始め直しの TC-81 は TASK-20 で足す）。
+// 不変条件: SHOP-INV-55
+func TestShopCheckout_DoubleClickMakesOne(t *testing.T) {
+	e := newCheckoutShop(t, checkoutOpts{timeout: 2 * time.Second})
+	e.stripe.set(func(f *fakeStripe) { f.delay = 200 * time.Millisecond })
+	b := e.browser()
+	b.add(e.it.A, "1")
+	_, form := b.ready("1", "13")
+	other := *b
+	var wg sync.WaitGroup
+	codes := make([]*httptest.ResponseRecorder, 2)
+	for i, br := range []*shopBrowser{b, &other} {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			codes[i] = br.checkout(form)
+		}()
+	}
+	wg.Wait()
+	var moved, stopped int
+	for _, w := range codes {
+		switch {
+		case w.Code == http.StatusSeeOther:
+			moved++
+		case w.Code == http.StatusOK && strings.Contains(w.Body.String(), "さきほど開いた決済の画面を閉じられませんでした。"):
+			stopped++
+		}
+	}
+	if moved != 1 || stopped != 1 {
+		t.Errorf("moved %d, stopped %d (codes %d %d)", moved, stopped, codes[0].Code, codes[1].Code)
+	}
+	if c, _ := e.stripe.counts(); c != 1 || e.pending() != 1 {
+		t.Errorf("creates %d, pending %d", c, e.pending())
+	}
+}
+
+// TestShopCheckout_OtherOwnersDoNotWait は、ある人の決済の画面の作成を待っている間も、別の人の「決済へ進む」は
+// 待たずに進むことを確かめます（review-brief-10 の R5-4）。
+// 不変条件: SHOP-INV-55
+func TestShopCheckout_OtherOwnersDoNotWait(t *testing.T) {
+	e := newCheckoutShop(t, checkoutOpts{timeout: 3 * time.Second})
+	first, second := e.browser(), e.browser()
+	first.add(e.it.A, "1")
+	second.add(e.it.A, "1")
+	_, f1 := first.ready("1", "13")
+	_, f2 := second.ready("1", "13")
+
+	release := make(chan struct{})
+	entered := make(chan struct{}, 1)
+	var once sync.Once
+	e.stripe.set(func(f *fakeStripe) {
+		f.onCreate = func() {
+			held := false
+			once.Do(func() { held = true })
+			if held {
+				entered <- struct{}{}
+				<-release
+			}
+		}
+	})
+	done := make(chan *httptest.ResponseRecorder, 1)
+	go func() { done <- first.checkout(f1) }()
+	<-entered
+	start := time.Now()
+	w := second.checkout(f2)
+	waited := time.Since(start)
+	close(release)
+	if w.Code != http.StatusSeeOther {
+		t.Fatalf("second checkout = %d", w.Code)
+	}
+	if waited > time.Second {
+		t.Errorf("the second owner waited %v for the first", waited)
+	}
+	if w1 := <-done; w1.Code != http.StatusSeeOther {
+		t.Errorf("first checkout = %d", w1.Code)
+	}
+	if e.pending() != 2 {
+		t.Errorf("pending = %d", e.pending())
+	}
+}
+
+// TestShopCheckout_RandomFailureIsInternal は、注文番号の乱数を読めないとき、決済の画面を作らずに開けなかった文を出し、
+// 記録の種類を internal にすることを確かめます（review-brief-10 の R5-5 の (b)）。
+// 不変条件: SHOP-INV-22
+func TestShopCheckout_RandomFailureIsInternal(t *testing.T) {
+	e := newCheckoutShop(t, checkoutOpts{random: bytes.NewReader(nil)})
+	b := e.browser()
+	b.add(e.it.A, "1")
+	_, form := b.ready("1", "13")
+	w := b.checkout(form)
+	if w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("checkout = %d", w.Code)
+	}
+	mustContain(t, w.Body.String(), checkoutUnavailable)
+	if c, _ := e.stripe.counts(); c != 0 || e.orders() != 0 {
+		t.Errorf("creates %d, orders %d", c, e.orders())
+	}
+	failed := e.logLines("shop checkout failed")
+	if len(failed) != 1 || !strings.Contains(failed[0], "stage=store") || !strings.Contains(failed[0], "kind=internal") {
+		t.Errorf("L-2 = %q", failed)
+	}
+}

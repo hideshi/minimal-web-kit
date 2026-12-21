@@ -5,7 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"errors"
-	"hash/fnv"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -88,9 +88,8 @@ func (f *Feature) handleCheckout(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 同じ所有者の決済の開始は1つずつ（SHOP-INV-55。DD-8 の手順1）
-	lock := f.checkoutLock(owner)
-	lock.Lock()
-	defer lock.Unlock()
+	unlock := f.lockCheckout(owner)
+	defer unlock()
 
 	ctx := r.Context()
 	now := f.now()
@@ -263,11 +262,40 @@ func checkoutFailures(lines []cartLine, t cartTotals, notes map[int64]string, ov
 	return out, fe
 }
 
-// checkoutLock は、所有者の決済の開始の排他です。
-func (f *Feature) checkoutLock(owner string) *sync.Mutex {
-	h := fnv.New32a()
-	_, _ = h.Write([]byte(owner))
-	return &f.checkoutLocks[h.Sum32()%uint32(len(f.checkoutLocks))]
+// errRandom は、注文番号の乱数を読めなかったことです（記録の種類は internal）。
+var errRandom = errors.New("shop random read failed")
+
+// ownerLock は、1人の所有者の決済の開始の排他と、それを待っている要求の数です。
+type ownerLock struct {
+	mu    sync.Mutex
+	users int
+}
+
+// lockCheckout は、所有者の決済の開始の排他を取り、外す関数を返します。
+// 違う所有者は待たせない。待つ者がいなくなったら所有者の欄を消す。
+func (f *Feature) lockCheckout(owner string) func() {
+	f.checkoutMu.Lock()
+	if f.checkoutLocks == nil {
+		f.checkoutLocks = map[string]*ownerLock{}
+	}
+	l := f.checkoutLocks[owner]
+	if l == nil {
+		l = &ownerLock{}
+		f.checkoutLocks[owner] = l
+	}
+	l.users++
+	f.checkoutMu.Unlock()
+
+	l.mu.Lock()
+	return func() {
+		l.mu.Unlock()
+		f.checkoutMu.Lock()
+		l.users--
+		if l.users == 0 {
+			delete(f.checkoutLocks, owner)
+		}
+		f.checkoutMu.Unlock()
+	}
 }
 
 // freshOrderNumber は、まだ使っていない注文番号を作ります。ぶつかったら作り直し、numberTries 回までにします（SHOP-INV-53）。
@@ -280,7 +308,7 @@ func (f *Feature) freshOrderNumber(ctx context.Context) (string, error) {
 	for range numberTries {
 		n, err := newOrderNumber(f.cfg.OrderPrefix, random)
 		if err != nil {
-			return "", err
+			return "", fmt.Errorf("%w: %w", errRandom, err)
 		}
 		taken, err := f.store.OrderNumberTaken(ctx, n)
 		if err != nil {
@@ -416,6 +444,8 @@ func (f *Feature) logCheckoutFailed(w http.ResponseWriter, number, stage string,
 		}
 	case errors.Is(err, errCartMoved), errors.Is(err, errNumberTaken):
 		attrs = append(attrs, slog.String("kind", kindConflict))
+	case errors.Is(err, errRandom):
+		attrs = append(attrs, slog.String("kind", kindInternal))
 	case errors.Is(err, io.ErrUnexpectedEOF), errors.Is(err, io.EOF):
 		attrs = append(attrs, slog.String("kind", kindUnexpected))
 	default:

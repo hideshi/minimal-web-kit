@@ -48,8 +48,9 @@ type Feature struct {
 	stripe        *stripeClient
 	stripeTimeout time.Duration
 	// checkoutLocks は、所有者ごとに決済の開始を1つずつにする排他です（SHOP-INV-55。プロセスの中だけ）。
-	// 所有者の識別子の hash で分けた決まった数の排他にする（所有者ごとに作ると、数が増え続ける）
-	checkoutLocks [64]sync.Mutex
+	// 使っている間だけ所有者の欄を持ち、使い終えたら消す（数が増え続けず、違う所有者どうしは待たない）
+	checkoutMu    sync.Mutex
+	checkoutLocks map[string]*ownerLock
 }
 
 // TestHooks は、試験が差し替える時刻・乱数・Stripe の時間切れです（design.md の DD-2 の R-12 と「試験のための入口」）。
