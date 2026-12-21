@@ -356,7 +356,8 @@
 
 ### 未確認
 
-- 読み直しの `GET` の応答で届け先の都道府県が入る欄の名前（`collected_information.shipping_details` か `shipping_details` か）を、PS-20 の版の仕様で実装の時に確かめる（版を見出しで固定するので、確かめた名前は版を上げるまで変わらない）。読めない形なら、都道府県の照らし合わせ（SHOP-INV-28）は詳細を開いた時に Stripe から読む形に替える（要確認の印を付ける時点が遅れる）。
+- 解消（TASK-9、2026-12-21）: 届け先の都道府県は、PS-20 の版の仕様で `collected_information.shipping_details.address.state` に入る（PS-47）。書き方は仕様が決めていないので、日本語・ローマ字・ISO 3166-2 の番号を読み、読めない値は要確認の印を付ける（見落とさない側）。
+- 本物の Stripe の日本の届け先の `state` の書き方は、人が Stripe のテスト環境で確かめる。読めない書き方だと、住所の要る注文の全部に要確認の印が付く。
 
 ## DD-5 エラー
 
@@ -713,6 +714,7 @@ CL-7 のとおり。接続できない・時間切れ・409・429・5xx は一�
 | L-13 | `shop sweep` | J-2〜J-5 の1回の終わり | `expired`、`paid`、`unbound`、`purged`、`events`、`failed`（件数） |
 | L-14 | `shop settings changed` | 送料の設定の保存・削除・見本での置き換え | `account`、`target`（`method`・`class`・`zone`・`rate`・`preset`）、`action` |
 | L-15 | `shop request rejected` | 公開の POST の出どころの違い | `route`（経路の型の文字列） |
+| L-16 | `shop webhook failed` | 通知の受け口が、読み直しか保存の失敗で 500 を返した（TASK-9 で足した。これが無いと、再送が続く原因を調べられない） | `stage`（`stripe_read`・`store`）、`kind`、`status`、`code`（L-2 と同じ） |
 
 - 段と種類の語の正本は、コードの定義（`features/shop/logging.go` の定数の一覧）。この表は名前の案で、実装の後はコードを正とする。一覧に無い値は出さない。
 - 成功は1件ごとに出すが、どれも業務の操作1回に1行（決済、支払い、更新、送信）。定期の処理は L-13 に集約する。

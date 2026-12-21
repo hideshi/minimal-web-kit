@@ -1281,3 +1281,55 @@ Fable のレビュー（[review-brief-13.md](review-brief-13.md)、読んだ版 
 
 - 残作業: 別の課題として切り出し済み: R7-3（TASK-9 の終わりの条件）。残したもの: R7-4（TASK-9 まで単独で公開しない）、R8-1、始めのカートの読み込みが期限で失敗したときの 500。OOP-CKO-1 は `TestShopRestart_TestHooksOnlyFromTests` で閉じた。
 - 実施しなかったこと: 本物の Stripe での確認、規模の判定のやり直し。
+
+## TASK-9 Stripe の通知の受け口と支払い済みへの反映
+
+依頼者の「いいよ、TASK-9の実装に進めて」（2026-12-21）で始めた。使ったスキルは `dev-test-first`・`dev-diff-check`（`99e361c`。取り直した）。承認境界2（受けた出来事の記録 `shop_stripe_events`）と3（Stripe からの読み直し）は、設計で人が採ったもの（DD-4、DD-6、DD-8）。表は TASK-1 で作ってあり、`go.mod`・保存の表と列・CSS/JS・セキュリティヘッダーは変えていない。
+
+### テストする境界
+
+- HTTP の試験（`test/shop_webhook_test.go`）: 署名を付けた `POST /shop/stripe/webhook` の応答、偽の Stripe が受けた読み直しの要求、DB の注文・カート・出来事の記録、ログの行、偽の運営者への通知の送り先が受けた本文、`backup` の複製。
+- 単体の試験: 都道府県の読み取りと要確認の判断（`features/shop/order_test.go`）、Core の本文の上限つきの登録（`internal/web/maxbytes_test.go`）。
+
+### 実行した検証
+
+| 区分 | ケース | 日時 | 版 | コマンド | 結果 |
+|---|---|---|---|---|---|
+| 当てはまらない | TC-92・TC-93・TC-95〜TC-99・TC-105・TC-107〜TC-111・TC-181・TC-182 の TASK-9 の部分 | 2026-12-21 20:32 | `76923bd` | `go test ./test/ -run 'TestShopWebhook｜TestShopCanary' -count=1`（全体の実行の中） | 通った。実装の前は、経路が無く 403 が返って落ちた |
+| 当てはまらない | R7-3 | 2026-12-21 20:32 | `76923bd` | `go test ./test/ -run TestShopRestart_PaidAfterExpire -count=1`（同上） | 通った。受け口だけを作って始め直しを直す前は、決済の画面を2つ作り、確認中の文が出ずに落ちた |
+| 当てはまらない | J-5（出来事の記録の削除） | 2026-12-21 20:32 | `76923bd` | `go test ./test/ -run TestShopPurge -count=1`（同上） | 通った |
+| 当てはまらない | 同時の要求の競合 | 2026-12-21 | `76923bd` の前（受け口と始め直しは同じ。後から、記録に出す出来事の識別子の形の制限を足した） | `go test -race ./test/ -run 'TestShopWebhook｜PaidAfterExpire' -count=2` | 通った |
+| 当てはまらない | 全体 | 2026-12-21 20:32 | `76923bd` | `go vet ./...` と `go test ./... -count=1`（`test/` は2つに分けて同時に流した） | `TestFetch_RealDialerBlocks` だけ落ちた（前から） |
+| 当てはまらない | ブラウザ | 2026-12-21 | `76923bd` | `cd test/browser && CHROME_PATH=/opt/pw-browsers/chromium go test ./ -run 'TestCheckout｜TestCartHTMX' -count=1` | 通った |
+
+- テストケース表にまだ無い: `TestShopWebhook_AcceptsFiveMinutesAhead`（TC-93 の先の側の境界）、`TestShopWebhook_StrangeMarkIsNotLogged`、`TestShopRestart_PaidAfterExpire`（R7-3）、`TestShopPurge_StripeEvents`（J-5）、`TestPrefectureCode`、`TestIsolatedMux_HandleLimited`。
+- 後の作業で通す部分: TC-92・TC-106 の一覧と詳細の表示（TASK-11）、TC-95・TC-96 の承諾等の通知の行（TASK-15）、TC-181・TC-182 の残りの流れと出来事。
+- TC-97 の「運営者への通知2件」は、1分の間に続いたので「2件」と書いた1通で確かめた（MSG-3 の決まり）。
+
+### 誤りを入れた版（`dev-test-first` の手順3a）
+
+`76923bd` の前の版の写しで、1つずつ入れて確かめた。
+
+| 入れた誤り | 落ちた試験 |
+|---|---|
+| 署名を長さだけで比べる | `TestShopWebhook_RejectsBadSignature` |
+| 先の時刻を拒まない | 同上 |
+| 読み直した `payment_status` を見ない | `TestShopWebhook_TrustsOnlyTheRead` |
+| 決済待ちでない注文も支払い済みにする | `TestShopWebhook_SameSessionOtherEvent`・`TestShopWebhook_ConcurrentDeliveries` |
+| 届け先の都道府県を読めないときに要確認にしない | `TestShopWebhook_ReviewMark` |
+
+### 差分の点検（実装した側が読んで点検した記録。実行した検証ではない）
+
+| 番号 | 重大度 | 所在 | 期待と実際 | 扱い |
+|---|---|---|---|---|
+| V-1 | 中 | `webhook.go` の 500 の道 | 期待: DD-9 で失敗の段と種類が分かる。実際: DD-9 に 500 の出来事が無い | L-16 `shop webhook failed` を足した。人に採ってもらう（Q-56） |
+| V-2 | 低 | `prefectures` と Stripe の `state` | 期待: 都道府県を照らし合わせる。実際: 日本の書き方が仕様に無い（PS-47） | 3つの書き方を読み、読めなければ要確認にする。本物で確かめる（下の「未実施の検証」） |
+| V-3 | 低 | 始め直しで、反映が間に入ったときの画面 | 文は「確認できると、このカートは空になります」だが、カートは既に空 | 残した。まれな並びで、支払いが済んだことは正しく伝わる |
+| V-4 | 低 | `shop order paid` の `mail` | いつも false | 承諾等の通知を作る TASK-15 で値を入れる |
+
+### 未実施の検証
+
+- 独立したレビュー。TASK-20 の監査の手順1（`ceab2ee`・`ca52ef2`）もこのレビューに含める（依頼者が採った）。
+- 人が Stripe のテスト環境で確かめる項目に足す: 支払い完了の通知が届いて支払い済みになること、日本の届け先の `state` の書き方（読めないと、住所の要る注文の全部に要確認の印が付く）。
+- `checkout.session.expired` の通知と、受け口が止まっていた間の支払いの拾い直し（J-2）は TASK-10。それまでは、Stripe の再送（本番で3日まで）が終わるまで受け口が止まると、支払いが反映されない。
+
