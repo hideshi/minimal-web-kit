@@ -1,0 +1,41 @@
+package shop
+
+import (
+	"net/http"
+
+	"minimal-web-kit/internal/web"
+)
+
+// thanksView は、完了の案内（SCR-4）で、始めたブラウザの注文について出す中身です。
+type thanksView struct {
+	ownOrder
+	AcceptanceMail bool // ご注文受付のお知らせを送る注文で、同意がある
+	ShipmentMail   bool // 発送のお知らせを送る注文で、同意がある
+}
+
+// handleThanks は、決済の画面から戻る完了の案内を出します（GET /shop/thanks?session_id=…）。
+// 注文は、URL の識別子とこのブラウザの所有者の両方が合うときだけ出します。DB を読むだけで、Stripe は呼ばず、何も変えず、Cookie も作りません。
+// 不変条件: SHOP-INV-24、SHOP-INV-27、SHOP-INV-58、SHOP-INV-59
+func (f *Feature) handleThanks(w http.ResponseWriter, r *http.Request) {
+	data := map[string]any{"Title": "ご注文の完了の案内", "CanonicalPath": "/shop/thanks"}
+	owner, sessionID := string(web.GetOwnerID(r.Context())), r.URL.Query().Get("session_id")
+	if owner != "" && stripeObjectID.MatchString(sessionID) {
+		o, found, err := f.store.OwnOrder(r.Context(), owner, sessionID, f.now()-ownerLinkSeconds)
+		if err != nil {
+			f.cartFail(w, err)
+			return
+		}
+		if found {
+			mto := false
+			for _, l := range o.Lines {
+				mto = mto || l.MadeToOrder
+			}
+			data["Order"] = thanksView{ownOrder: o, AcceptanceMail: o.Consent && f.cfg.sendsAcceptance(mto), ShipmentMail: o.Consent && o.NeedsAddress && f.cfg.ShipmentMail}
+			data["Title"] = "ご注文ありがとうございます"
+			if o.Pending {
+				data["Title"] = "お支払いを確認しています"
+			}
+		}
+	}
+	f.renderCartPage(w, r, http.StatusOK, "thanks.html", data)
+}

@@ -72,6 +72,8 @@ type fakeStripe struct {
 	paymentStatus string            // 空でなければ、状態を読む応答の payment_status
 	shipping      map[string]any    // 状態を読む応答の届け先（nil なら届け先なし）
 	customer      map[string]any    // 状態を読む応答のお客さんの連絡先
+	readFail      map[string]int    // 決済の画面ごとに、状態を読む要求に返す失敗の状態コード
+	readDelay     time.Duration     // 状態を読む応答を返すまで待つ
 }
 
 func newFakeStripe(t *testing.T) *fakeStripe {
@@ -156,9 +158,19 @@ func (f *fakeStripe) serve(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/checkout/sessions/"):
 		f.reads = append(f.reads, call)
 		id := strings.TrimPrefix(r.URL.Path, "/v1/checkout/sessions/")
-		status, state, body := f.readStatus, f.states[id], f.readBody
+		status, state, body, delay := f.readStatus, f.states[id], f.readBody, f.readDelay
+		if n := f.readFail[id]; n != 0 {
+			status = n
+		}
 		full := f.sessionBody(id)
 		f.mu.Unlock()
+		if delay > 0 {
+			select {
+			case <-time.After(delay):
+			case <-r.Context().Done():
+				return
+			}
+		}
 		if body != "" {
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = io.WriteString(w, body)
@@ -267,7 +279,7 @@ type checkoutShop struct {
 	*shopCatalog
 	stripe *fakeStripe
 	it     f1Items
-	now    time.Time
+	now    time.Time // 物販の時計。試験が進めてよい（要求を同時に送る間は変えない）
 }
 
 // checkoutOpts は、決済の試験の起動の選択肢です。
@@ -295,13 +307,14 @@ func newCheckoutShopHooks(t *testing.T, o checkoutOpts, more func(*shop.TestHook
 	if o.timeout == 0 {
 		o.timeout = 500 * time.Millisecond
 	}
-	now := time.Now().Truncate(time.Second)
-	hooks := &shop.TestHooks{Now: func() time.Time { return now }, Random: o.random, StripeTimeout: o.timeout}
+	out := &checkoutShop{stripe: fake, now: time.Now().Truncate(time.Second)}
+	hooks := &shop.TestHooks{Now: func() time.Time { return out.now }, Random: o.random, StripeTimeout: o.timeout}
 	if more != nil {
 		more(hooks)
 	}
 	e := newShopCatalogWith(t, shopStart{apiBase: &base, env: o.env, hooks: hooks, wrapLog: o.wrapLog})
-	return &checkoutShop{shopCatalog: e, stripe: fake, it: e.seedF1(), now: now}
+	out.shopCatalog, out.it = e, e.seedF1()
+	return out
 }
 
 func (e *checkoutShop) pending() int {

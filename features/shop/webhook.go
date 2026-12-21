@@ -23,8 +23,11 @@ const maxStripeEventBytes = 64 << 10
 // stripeEventTolerance は、通知の署名の時刻と今の時刻のずれを許す秒数です（PS-24。前後とも、ちょうどまで受ける）。
 const stripeEventTolerance = 300
 
-// eventCheckoutCompleted は、決済の画面が支払われた出来事の種類です（PS-24）。
-const eventCheckoutCompleted = "checkout.session.completed"
+// 受ける出来事の種類です（PS-24）。決済の画面が支払われた、期限が切れた。ほかの種類は何もせず 200 を返します。
+const (
+	eventCheckoutCompleted = "checkout.session.completed"
+	eventCheckoutExpired   = "checkout.session.expired"
+)
 
 // loggableEventID は、記録に出してよい出来事の識別子の形です（DD-9 の欄の値の制限）。
 var loggableEventID = regexp.MustCompile(`^evt_[A-Za-z0-9_]{1,251}$`)
@@ -42,7 +45,7 @@ type stripeEvent struct {
 
 // handleStripeWebhook は、Stripe の通知を受けます（POST /shop/stripe/webhook）。セッション・CSRF・出どころは見ず、署名だけで信じます。
 // 応答は状態コードだけです。200 は受け終えたこと、500 は Stripe に送り直させることを表します（DD-4）。
-// 不変条件: SHOP-INV-24、SHOP-INV-25、SHOP-INV-27、SHOP-INV-28、SHOP-INV-29、SHOP-INV-36、SHOP-INV-63
+// 不変条件: SHOP-INV-24、SHOP-INV-25、SHOP-INV-26、SHOP-INV-27、SHOP-INV-28、SHOP-INV-29、SHOP-INV-36、SHOP-INV-63
 func (f *Feature) handleStripeWebhook(w http.ResponseWriter, r *http.Request) {
 	reject := func(status int, reason string) {
 		f.logger.Warn("shop webhook rejected", web.RequestIDAttr(w), slog.String("reason", reason))
@@ -73,50 +76,78 @@ func (f *Feature) handleStripeWebhook(w http.ResponseWriter, r *http.Request) {
 		reject(http.StatusBadRequest, reasonParse)
 		return
 	}
-	if ev.Type != eventCheckoutCompleted {
+	if ev.Type != eventCheckoutCompleted && ev.Type != eventCheckoutExpired {
 		return
 	}
 	if !stripeObjectID.MatchString(ev.Data.Object.ID) {
 		reject(http.StatusBadRequest, reasonParse)
 		return
 	}
-	if stage, err := f.applyCompleted(r.Context(), w, ev.ID, ev.Data.Object.ID, now); err != nil {
+	if stage, err := f.applyEvent(r.Context(), web.RequestIDAttr(w), ev, now); err != nil {
 		f.logger.Error("shop webhook failed", append([]any{web.RequestIDAttr(w), slog.String("stage", stage)}, failureAttrs(err)...)...)
 		w.WriteHeader(http.StatusInternalServerError)
 	}
 }
 
-// applyCompleted は、決済の画面を Stripe から読み直し、支払われていれば注文を支払い済みにします。失敗したときは段を返します。
-func (f *Feature) applyCompleted(ctx context.Context, w http.ResponseWriter, eventID, sessionID string, now int64) (stage string, err error) {
-	s, err := f.stripe.readPayment(ctx, sessionID)
+// applyEvent は、出来事の決済の画面を Stripe から読み直し、読んだ状態に従って反映します。出来事の種類では決めません
+// （期限切れの通知でも、支払われていれば支払い済みにする）。失敗したときは段を返します。
+// 不変条件: SHOP-INV-24、SHOP-INV-26
+func (f *Feature) applyEvent(ctx context.Context, requestID slog.Attr, ev stripeEvent, now int64) (stage string, err error) {
+	s, err := f.stripe.readPayment(ctx, ev.Data.Object.ID)
 	if err != nil {
 		return stageStripeRead, err
 	}
-	number := s.Metadata["order_number"]
-	if number == "" || s.PaymentStatus != "paid" {
-		// このサイトの決済ではないか、まだ支払われていない。何も書かない（同じ出来事が後でもう一度届いても反映できる）
-		return "", nil
+	if s.Metadata["order_number"] == "" {
+		return "", nil // このサイトの決済ではない
 	}
-	res, err := f.store.MarkPaid(ctx, paidEvent{EventID: eventID, SessionID: sessionID, PaymentIntentID: s.PaymentIntent, DeliveredPref: prefectureCode(s.state())}, now)
+	base := []any{requestID}
+	switch {
+	case s.PaymentStatus == "paid":
+		if err := f.applyPaid(ctx, base, ev.ID, s, now); err != nil {
+			return stageStore, err
+		}
+	case ev.Type == eventCheckoutExpired && s.Status == "expired":
+		if _, err := f.applyExpired(ctx, base, ev.ID, s.ID, viaWebhook, now); err != nil {
+			return stageStore, err
+		}
+	}
+	// ほかは、まだ支払われても終わってもいない。何も書かない（同じ出来事が後でもう一度届いても反映できる）
+	return "", nil
+}
+
+// applyPaid は、支払われたと読めた決済の画面の注文を支払い済みにし、結果を記録に出します。
+// eventID は通知の出来事の識別子で、定期の片づけの照会では空です。
+func (f *Feature) applyPaid(ctx context.Context, base []any, eventID string, s sessionPayment, now int64) error {
+	res, err := f.store.MarkPaid(ctx, paidEvent{EventID: eventID, SessionID: s.ID, PaymentIntentID: s.PaymentIntent, DeliveredPref: prefectureCode(s.state())}, now)
 	if err != nil {
-		return stageStore, err
+		return err
 	}
 	switch res.Outcome {
 	case paidNow:
 		// mail は、承諾等の通知を作ったかです（送信の行は TASK-15 で足す）
-		f.logger.Info("shop order paid", web.RequestIDAttr(w), slog.String("order", res.Number), slog.Bool("review", res.Review), slog.Bool("mail", false))
+		f.logger.Info("shop order paid", append(base, slog.String("order", res.Number), slog.Bool("review", res.Review), slog.Bool("mail", false))...)
 	case paidNoOrder:
-		attrs := []any{web.RequestIDAttr(w)}
+		attrs := base
 		if loggableEventID.MatchString(eventID) {
 			attrs = append(attrs, slog.String("event", eventID))
 		}
-		attrs = append(attrs, slog.String("session", sessionID))
-		if validOrderNumber(f.cfg.OrderPrefix, number) {
+		attrs = append(attrs, slog.String("session", s.ID))
+		if number := s.Metadata["order_number"]; validOrderNumber(f.cfg.OrderPrefix, number) {
 			attrs = append(attrs, slog.String("order", number))
 		}
 		f.logger.Error("shop payment without order", attrs...)
 	}
-	return "", nil
+	return nil
+}
+
+// applyExpired は、期限が切れたと読めた決済の画面の決済待ちの注文を消し、消したら記録に出します。
+func (f *Feature) applyExpired(ctx context.Context, base []any, eventID, sessionID, via string, now int64) (removed bool, err error) {
+	number, err := f.store.ExpirePending(ctx, eventID, sessionID, now)
+	if err != nil || number == "" {
+		return false, err
+	}
+	f.logger.Info("shop order expired", append(base, slog.String("order", number), slog.String("via", via))...)
+	return true, nil
 }
 
 // verifyStripeSignature は、Stripe-Signature の見出し（t=時刻,v1=署名,...）を確かめ、署名の時刻を返します（PS-24）。

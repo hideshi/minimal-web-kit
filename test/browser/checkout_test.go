@@ -29,6 +29,7 @@ type checkoutStripe struct {
 	mu      sync.Mutex
 	creates int
 	cancel  map[string]string // 決済の画面の識別子 → cancel_url
+	success map[string]string // 決済の画面の識別子 → success_url（識別子を入れたもの）
 	status  int               // 0 でなければ、作成の要求にこの状態コードを返す
 	delay   time.Duration     // 作成の応答を返すまで待つ
 	states  map[string]string // 決済の画面の状態（open・expired・complete。TASK-20 の E2E-6）
@@ -38,7 +39,7 @@ type checkoutStripe struct {
 
 func newCheckoutStripe(t *testing.T) *checkoutStripe {
 	t.Helper()
-	s := &checkoutStripe{cancel: map[string]string{}, states: map[string]string{}}
+	s := &checkoutStripe{cancel: map[string]string{}, success: map[string]string{}, states: map[string]string{}}
 	s.srv = httptest.NewTLSServer(http.HandlerFunc(s.serve))
 	t.Cleanup(s.srv.Close)
 	return s
@@ -54,6 +55,7 @@ func (s *checkoutStripe) serve(w http.ResponseWriter, r *http.Request) {
 		status, delay := s.status, s.delay
 		if status == 0 && delay == 0 {
 			s.cancel[id] = r.PostForm.Get("cancel_url")
+			s.success[id] = strings.Replace(r.PostForm.Get("success_url"), "{CHECKOUT_SESSION_ID}", id, 1)
 			s.states[id] = "open"
 		}
 		s.mu.Unlock()
@@ -101,12 +103,14 @@ func (s *checkoutStripe) serve(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"id": id, "status": state})
 	case r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/c/pay/"):
-		// 支払う（偽）。通知の受け口は後の作業なので、状態だけを支払い済みにする
+		// 支払う（偽）。通知は送らず、状態だけを支払い済みにする
 		s.mu.Lock()
-		s.states[strings.TrimPrefix(r.URL.Path, "/c/pay/")] = "complete"
+		id := strings.TrimPrefix(r.URL.Path, "/c/pay/")
+		s.states[id] = "complete"
+		done := s.success[id]
 		s.mu.Unlock()
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		fmt.Fprint(w, `<!DOCTYPE html><html lang="ja"><title>支払いました</title><h1 id="paid">支払いました</h1></html>`)
+		fmt.Fprintf(w, `<!DOCTYPE html><html lang="ja"><title>支払いました</title><h1 id="paid">支払いました</h1><a id="done" href="%s">サイトへ戻る</a></html>`, html.EscapeString(done))
 	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/c/pay/"):
 		id := strings.TrimPrefix(r.URL.Path, "/c/pay/")
 		s.mu.Lock()
@@ -269,4 +273,32 @@ func TestCheckout_RestartExpiresThePrevious(t *testing.T) {
 	if creates != 2 || expired != 1 || expires != 2 || f.orders("pending") != 1 {
 		t.Errorf("creates %d, expired %d, expire requests %d, pending %d", creates, expired, expires, f.orders("pending"))
 	}
+}
+
+// TestCheckout_ReturnShowsThanks は、偽の Stripe で支払って戻ると、セッションの Cookie が送られて完了の案内に注文番号が出て、
+// 通知の前は確認中、支払い済みになった後に開き直すとお礼を出し、別のブラウザの Cookie では番号を出さないことを確かめます（AC-28・AC-63）。
+func TestCheckout_ReturnShowsThanks(t *testing.T) {
+	s := newCheckoutStripe(t)
+	f := newCartFixture(t, "SHOP_STRIPE_API_BASE", s.srv.URL)
+	b := newCheckoutBrowser(t, s)
+	b.do(t, siteCookie(f.origin, f.cookie), chromedp.Navigate(f.origin+"/cart"))
+	readyToPay(t, b)
+	_ = evaluate[any](t, b, pressCheckout)
+	b.waitFor(t, `location.href === "https://checkout.stripe.com/c/pay/cs_test_1"`)
+	b.do(t, chromedp.Click("#pay"))
+	b.waitFor(t, `document.getElementById("done") !== null`)
+	b.do(t, chromedp.Click("#done"))
+	back := f.origin + "/shop/thanks?session_id=cs_test_1"
+	b.waitFor(t, `location.href === "`+back+`" && document.querySelector("h1").textContent === "お支払いを確認しています"`)
+	number := evaluate[string](t, b, `document.querySelector("main .card strong").textContent`)
+	if !strings.HasPrefix(number, "ORD-") {
+		t.Errorf("order number = %q", number)
+	}
+	if _, err := f.db.Exec(`UPDATE shop_orders SET status = 'paid', paid_at = ?`, time.Now().Unix()); err != nil {
+		t.Fatal(err)
+	}
+	b.do(t, chromedp.Navigate(back))
+	b.waitFor(t, `document.querySelector("h1").textContent === "ご注文ありがとうございます" && document.querySelector("main").textContent.includes("`+number+`")`)
+	b.do(t, siteCookie(f.origin, &http.Cookie{Name: f.cookie.Name, Value: strings.Repeat("0", 32)}), chromedp.Navigate(back))
+	b.waitFor(t, `document.querySelector("h1").textContent === "ご注文の完了の案内" && !document.querySelector("main").textContent.includes("`+number+`")`)
 }

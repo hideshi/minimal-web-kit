@@ -570,17 +570,15 @@ def scr4():
     def paid(o):
         m = METHODS[o["method"]]
         mto = any(ITEMS[l["item"]]["mto"] for l in o["lines"])
-        flow = ""
+        flow = f'<p>受け取り方: {h(m["name"])}</p>' + (f'<p>{h(m["desc"])}</p>' if m["desc"] else "")
         if m["address"]:
-            flow = "<p>ご入金を確かめた後、発送します。"
+            flow += "<p>ご入金を確かめた後、発送します。"
             if SITE["ship_notice"] and o["consent"]:
                 flow += "発送したら、運送会社と送り状番号をメールでお知らせします。"
             flow += "</p>"
             leads = [f'{ITEMS[l["item"]]["name"]}は{ITEMS[l["item"]]["lead"]}' for l in o["lines"] if ITEMS[l["item"]]["mto"]]
             if leads:  # 注文の行に写した目安（指摘 R-14）
                 flow += '<ul class="richtext-list">' + "".join(f"<li>発送までの目安: {h(x)}</li>" for x in leads) + "</ul>"
-        else:
-            flow = f'<p>受け取り方: {h(m["name"])}</p><p>{h(m["desc"])}</p>'
         mail = "<p>ご注文受付のお知らせを、決済の画面で入力したメールアドレスへお送りします。</p>" if (mto or SITE["scope"] == "全注文") and o["consent"] else ""
         return f"""<h1>ご注文ありがとうございます</h1>
 <div class="card"><p>ご注文番号: <strong>{h(PFX + o["no"])}</strong></p><p>この番号を控えてください。お問い合わせのときにお伝えください。</p></div>

@@ -59,6 +59,11 @@ const (
 // sendsMail は、承諾等の通知か出荷の知らせのどちらかを送る設定かです。
 func (c Config) sendsMail() bool { return c.AcceptanceMail != acceptanceNone || c.ShipmentMail }
 
+// sendsAcceptance は、注文に承諾等の通知を送るかです（madeToOrder は、受注生産の行があるか）。
+func (c Config) sendsAcceptance(madeToOrder bool) bool {
+	return c.AcceptanceMail == acceptanceAll || (c.AcceptanceMail == acceptanceMadeToOrder && madeToOrder)
+}
+
 // stripeKeys は Stripe の秘密鍵と Webhook の署名の秘密です。ログには値を出しません。
 // 不変条件: SHOP-INV-47
 type stripeKeys struct {

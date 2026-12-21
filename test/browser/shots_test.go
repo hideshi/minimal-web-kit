@@ -288,6 +288,32 @@ func TestAdminScreenshots(t *testing.T) {
 	// 受け取り方と都道府県を選んだ後（計算し直した後に移る URL と同じ形）
 	shoot("99k-shop-cart-delivery", "/cart?method=1&pref=13")
 	shoot("99l-shop-cart-handover", "/cart?method=2")
+	// 完了の案内（SCR-4）: 支払い済み（宅配便・受注生産）、支払い済み（手渡し）、確認中、番号を出せない
+	for i, o := range []struct {
+		status, method, desc string
+		address              int
+		paid                 any
+	}{
+		{"paid", "宅配便", "", 1, time.Now().Unix()},
+		{"paid", "手渡し", "ご注文の後、メールで日時と場所をご相談します。ご入金から1か月以内にお渡しします。", 0, time.Now().Unix()},
+		{"pending", "宅配便", "", 1, nil},
+	} {
+		res, err := db.Exec(`INSERT INTO shop_orders (number, owner_id, status, method_name, method_description, needs_address, items_total_yen, shipping_yen, total_yen,
+			stripe_session_id, stripe_expires_at, consent, created_at, paid_at, updated_at) VALUES (?, 'shots-owner', ?, ?, ?, ?, 8000, 0, 8000, ?, 0, 1, 0, ?, 0)`,
+			fmt.Sprintf("ORD-2222222%d", i+2), o.status, o.method, o.desc, o.address, fmt.Sprintf("cs_shot_%d", i), o.paid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		id, _ := res.LastInsertId()
+		if _, err := db.Exec(`INSERT INTO shop_order_lines (order_id, line_no, item_id, name, unit_price_yen, quantity, made_to_order, lead_time)
+			VALUES (?, 1, ?, '受注生産のショートソード（フォーム材・グリップの色を選べる長い名前の見本）', 8000, 1, 1, '入金から3週間以内に発送')`, id, lastItem); err != nil {
+			t.Fatal(err)
+		}
+	}
+	shoot("99m-shop-thanks-delivery", "/shop/thanks?session_id=cs_shot_0")
+	shoot("99n-shop-thanks-handover", "/shop/thanks?session_id=cs_shot_1")
+	shoot("99o-shop-thanks-confirming", "/shop/thanks?session_id=cs_shot_2")
+	shoot("99p-shop-thanks-unknown", "/shop/thanks?session_id=cs_none")
 	shoot("99j-shop-detail-limit-2", fmt.Sprintf("/catalog/%d", lastItem))
 	shoot("16-pages-admin", "/admin/pages")
 	shoot("17-page-form", fmt.Sprintf("/admin/pages/%d", page))

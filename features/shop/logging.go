@@ -18,7 +18,7 @@ const (
 	stageStripeCompensate = "stripe_compensate"
 )
 
-// 失敗の種類（L-2・L-16 の kind）。
+// 失敗の種類（L-2・L-13・L-16 の kind）。
 const (
 	kindNetwork     = "network"          // 接続できない、名前を引けない、接続が切れた
 	kindTimeout     = "timeout"          // 時間切れ
@@ -41,7 +41,13 @@ const (
 	reasonParse     = "parse"     // 本文を読めないか、形が合わない
 )
 
-// failureAttrs は、失敗を記録の欄（kind と、相手の失敗なら status・code）にします。エラーの文は出しません（L-2・L-16）。
+// 期限切れの注文を消したきっかけ（L-6 の via）。
+const (
+	viaWebhook = "webhook" // 期限切れの通知
+	viaSweep   = "sweep"   // 定期の片づけの照会
+)
+
+// failureAttrs は、失敗を記録の欄（kind と、相手の失敗なら status・code）にします。エラーの文は出しません（L-2・L-13・L-16）。
 func failureAttrs(err error) []any {
 	var se *stripeError
 	if errors.As(err, &se) {

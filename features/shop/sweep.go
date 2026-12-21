@@ -1,0 +1,117 @@
+package shop
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"time"
+)
+
+// 定期の片づけ（起動時と1時間ごと。DD-7 の J-2・J-3・J-5）の範囲です。残りは次の回に回します。
+const (
+	purgeRows           = 500              // 1回に消す・外す行の数（J-3・J-5）
+	stripeEventKeepDays = 30               // 受けた出来事の記録を残す日数（J-5）
+	ownerLinkSeconds    = 24 * 3600        // 注文と匿名の所有者の結びつきを、支払いから残す秒数（SHOP-INV-27）
+	sweepQueries        = 20               // 1回に Stripe へ照会する注文の数（J-2）
+	sweepDeadline       = 30 * time.Second // 照会の全体の期限（J-2。起動を長く止めない）
+)
+
+// sweepCount は、片づけ1回の件数と、最初の失敗です（L-13）。
+type sweepCount struct {
+	expired, paid, failed int
+	unbound, events       int64
+	firstErr              error
+}
+
+func (c *sweepCount) fail(err error) {
+	c.failed++
+	if c.firstErr == nil {
+		c.firstErr = err
+	}
+}
+
+// Purge は、起動時と1時間ごとに Core から呼ばれ、注文と所有者の結びつきを外し、受けた出来事の記録と期限切れの注文を消します。
+// 1つが失敗してもほかを続けます。返すのは DB の失敗だけで、Stripe に照会できなかったことは数えて次の回に照会し直します。
+// 不変条件: SHOP-INV-26、SHOP-INV-27
+func (f *Feature) Purge(ctx context.Context) error {
+	if f.store == nil {
+		return nil
+	}
+	now := f.now()
+	var c sweepCount
+	var unlinkErr, eventsErr error
+	if c.unbound, unlinkErr = f.store.UnlinkOwners(ctx, now-ownerLinkSeconds, purgeRows); unlinkErr != nil {
+		c.fail(unlinkErr)
+	}
+	if c.events, eventsErr = f.store.PurgeStripeEvents(ctx, now-stripeEventKeepDays*24*3600, purgeRows); eventsErr != nil {
+		c.fail(eventsErr)
+	}
+	// Stripe を待つものは最後にする
+	sweepErr := f.sweepOverdue(ctx, now, &c)
+	if c != (sweepCount{}) {
+		// 消したものも失敗も無い回は出さない（Core の放置セッションの片づけと同じ）
+		attrs := []any{slog.Int("expired", c.expired), slog.Int("paid", c.paid), slog.Int64("unbound", c.unbound), slog.Int64("events", c.events), slog.Int("failed", c.failed)}
+		if c.failed > 0 {
+			f.logger.Warn("shop sweep", append(attrs, failureAttrs(c.firstErr)...)...)
+		} else {
+			f.logger.Info("shop sweep", attrs...)
+		}
+	}
+	return errors.Join(unlinkErr, eventsErr, sweepErr)
+}
+
+// sweepOverdue は、期限を過ぎた決済待ちの注文を1件ずつ Stripe に照会し、期限切れなら消し、支払われていれば通知の受け口と同じ反映をします
+// （通知が届かなかったときの備え）。どちらとも読めないものは残します。返すのは DB の失敗だけです。
+// 不変条件: SHOP-INV-26
+func (f *Feature) sweepOverdue(ctx context.Context, now int64, c *sweepCount) error {
+	sessions, err := f.store.OverduePending(ctx, now, sweepQueries)
+	if err != nil {
+		c.fail(err)
+		return err
+	}
+	limit := f.sweepDeadline
+	if limit <= 0 {
+		limit = sweepDeadline
+	}
+	// 期限は照会にだけ掛ける。読めた結果の保存は、期限が来ても終わらせる
+	asking, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	var dbErrs []error
+	for _, id := range sessions {
+		if asking.Err() != nil {
+			break
+		}
+		s, err := f.stripe.readPayment(asking, id)
+		if err == nil {
+			switch {
+			case s.PaymentStatus == "paid":
+				if err := f.applyPaid(ctx, nil, "", s, now); err != nil {
+					c.fail(err)
+					dbErrs = append(dbErrs, err)
+				} else {
+					c.paid++
+				}
+				continue
+			case s.Status == "expired":
+				removed, err := f.applyExpired(ctx, nil, "", id, viaSweep, now)
+				if err != nil {
+					c.fail(err)
+					dbErrs = append(dbErrs, err)
+				} else if removed {
+					c.expired++
+				}
+				continue
+			}
+			err = &stripeError{Kind: kindUnexpected} // 期限を過ぎたのに、終わっていないか、終わったのに未払い
+		}
+		c.fail(err)
+		if err := f.store.PostponePending(ctx, id, now); err != nil {
+			dbErrs = append(dbErrs, err)
+		}
+		var se *stripeError
+		if errors.As(err, &se) && (se.Kind == kindAuth || se.Kind == kindRateLimited) {
+			break // 鍵の誤りと回数の制限は、残りの注文でも同じになる
+		}
+	}
+	return errors.Join(dbErrs...)
+}

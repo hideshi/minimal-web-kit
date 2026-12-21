@@ -86,6 +86,7 @@ func (c *stripeClient) readSession(ctx context.Context, id string) (checkoutSess
 // 氏名・ほかの住所・メールアドレス・電話番号は欄を持ちません（SHOP-INV-29）。
 type sessionPayment struct {
 	ID            string            `json:"id"`
+	Status        string            `json:"status"`
 	PaymentStatus string            `json:"payment_status"`
 	PaymentIntent string            `json:"payment_intent"`
 	Metadata      map[string]string `json:"metadata"`

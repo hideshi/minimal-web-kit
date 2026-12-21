@@ -666,8 +666,9 @@ func TestShopPurge_StripeEvents(t *testing.T) {
 	if n := e.count("SELECT count(*) FROM shop_stripe_events WHERE event_id = 'evt_kept'"); n != 1 {
 		t.Error("removed a record exactly 30 days old")
 	}
+	// 消したものも失敗も無い3回目は出さない
 	sweeps := e.logLines("shop sweep")
-	if len(sweeps) != 3 || !strings.Contains(sweeps[0], "events=500") || !strings.Contains(sweeps[1], "events=1") || !strings.Contains(sweeps[2], "events=0") {
+	if len(sweeps) != 2 || !strings.Contains(sweeps[0], "events=500") || !strings.Contains(sweeps[1], "events=1") {
 		t.Errorf("L-13 = %q", sweeps)
 	}
 }

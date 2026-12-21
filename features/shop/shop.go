@@ -2,7 +2,6 @@
 package shop
 
 import (
-	"context"
 	"database/sql"
 	"embed"
 	"fmt"
@@ -55,6 +54,8 @@ type Feature struct {
 	// checkoutDeadline は、試験が差し替えた「決済へ進む」全体の期限（0 なら既定）
 	checkoutDeadline time.Duration
 	checkoutLocks    map[string]*ownerLock
+	// sweepDeadline は、試験が差し替えた、期限切れの注文の照会の全体の期限（0 なら既定）
+	sweepDeadline time.Duration
 }
 
 // TestHooks は、試験が差し替える時刻・乱数・Stripe の時間切れです（design.md の DD-2 の R-12 と「試験のための入口」）。
@@ -67,6 +68,8 @@ type TestHooks struct {
 	LockWait time.Duration
 	// CheckoutDeadline は、「決済へ進む」全体の期限です（0 なら既定）。
 	CheckoutDeadline time.Duration
+	// SweepDeadline は、期限切れの注文の照会（定期の片づけ）の全体の期限です（0 なら既定）。
+	SweepDeadline time.Duration
 }
 
 // SetTestHooks は、試験のための差し替えを入れます。Init の前でも後でも呼べます。
@@ -82,6 +85,9 @@ func (f *Feature) SetTestHooks(h TestHooks) {
 	}
 	if h.CheckoutDeadline > 0 {
 		f.checkoutDeadline = h.CheckoutDeadline
+	}
+	if h.SweepDeadline > 0 {
+		f.sweepDeadline = h.SweepDeadline
 	}
 	if h.StripeTimeout > 0 {
 		f.stripeTimeout = h.StripeTimeout
@@ -101,7 +107,7 @@ func NewFeature(logger *slog.Logger) *Feature {
 
 // SetLayout は、公開の画面（カート）をサイトのレイアウトで描くようにします。
 func (f *Feature) SetLayout(layout web.Layout) error {
-	pages, err := web.ParsePages(layout, viewsFS, "cart.html", "cart_add.html", "cart_message.html")
+	pages, err := web.ParsePages(layout, viewsFS, "cart.html", "cart_add.html", "cart_message.html", "thanks.html")
 	if err != nil {
 		return err
 	}
@@ -173,6 +179,7 @@ func (f *Feature) RegisterIsolatedRoutes(mux *web.IsolatedMux) {
 		mux.Handle("POST /cart", f.sm.ResolveOwner(http.HandlerFunc(f.handleUpdate)))
 		mux.Handle("POST /cart/items", f.sm.ResolveOwner(http.HandlerFunc(f.handleAdd)))
 		mux.Handle("POST /cart/checkout", f.sm.ResolveOwner(http.HandlerFunc(f.handleCheckout)))
+		mux.Handle("GET /shop/thanks", f.sm.ResolveOwner(http.HandlerFunc(f.handleThanks)))
 	}
 	// Stripe の通知の受け口。セッションも Cookie も使わず、署名だけで信じる（G-5）
 	mux.HandleLimited("POST /shop/stripe/webhook", maxStripeEventBytes, f.handleStripeWebhook)
@@ -186,23 +193,3 @@ func (f *Feature) CatalogExtension() features.CatalogExtension { return f.ext }
 
 // MissingCatalog は、カタログが無い構成で起動を止めるエラーです。
 func (f *Feature) MissingCatalog() error { return errNoCatalog }
-
-// 受けた出来事の記録（shop_stripe_events）を残す日数と、1回に消す数です（DD-7 の J-5）。
-const (
-	stripeEventKeepDays  = 30
-	stripeEventPurgeRows = 500
-)
-
-// Purge は、起動時と1時間ごとに Core から呼ばれ、30日より前に受けた出来事の記録を消します（DD-7 の J-5）。
-func (f *Feature) Purge(ctx context.Context) error {
-	if f.store == nil {
-		return nil
-	}
-	failed := 0
-	n, err := f.store.PurgeStripeEvents(ctx, f.now()-stripeEventKeepDays*24*3600, stripeEventPurgeRows)
-	if err != nil {
-		failed = 1
-	}
-	f.logger.Info("shop sweep", slog.Int64("events", n), slog.Int("failed", failed))
-	return err
-}

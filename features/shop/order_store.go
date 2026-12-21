@@ -62,7 +62,7 @@ func (s *Store) DeletePendingOrder(ctx context.Context, owner, number string) (g
 	return !taken, err
 }
 
-// paidEvent は、読み直して支払い済みと分かった完了の出来事です。DeliveredPref は届け先の都道府県のコード（読めなければ0）で、保存しません。
+// paidEvent は、読み直して支払い済みと分かった決済の画面です。EventID は通知の出来事の識別子で、定期の片づけの照会では空です。DeliveredPref は届け先の都道府県のコード（読めなければ0）で、保存しません。
 type paidEvent struct {
 	EventID         string
 	SessionID       string
@@ -91,11 +91,7 @@ func (s *Store) MarkPaid(ctx context.Context, e paidEvent, now int64) (paidResul
 	var out paidResult
 	err := store.Atomic(ctx, s.db, func(c *sql.Conn) error {
 		out = paidResult{Outcome: paidAlready}
-		res, err := c.ExecContext(ctx, `INSERT INTO shop_stripe_events (event_id, received_at) VALUES (?, ?) ON CONFLICT (event_id) DO NOTHING`, e.EventID, now)
-		if err != nil {
-			return err
-		}
-		if n, err := res.RowsAffected(); err != nil || n == 0 {
+		if fresh, err := recordEvent(ctx, c, e.EventID, now); err != nil || !fresh {
 			return err
 		}
 		var id int64
@@ -103,7 +99,7 @@ func (s *Store) MarkPaid(ctx context.Context, e paidEvent, now int64) (paidResul
 		var needsAddress bool
 		var owner sql.NullString
 		var pref sql.NullInt64
-		err = c.QueryRowContext(ctx, `SELECT id, number, status, needs_address, owner_id, pref_code FROM shop_orders WHERE stripe_session_id = ?`, e.SessionID).
+		err := c.QueryRowContext(ctx, `SELECT id, number, status, needs_address, owner_id, pref_code FROM shop_orders WHERE stripe_session_id = ?`, e.SessionID).
 			Scan(&id, &number, &status, &needsAddress, &owner, &pref)
 		if errors.Is(err, sql.ErrNoRows) {
 			out.Outcome = paidNoOrder
@@ -126,6 +122,118 @@ func (s *Store) MarkPaid(ctx context.Context, e paidEvent, now int64) (paidResul
 		return nil
 	})
 	return out, err
+}
+
+// recordEvent は、通知の出来事の識別子を記録し、初めて受けたかを返します。識別子が空（定期の片づけの照会）なら何も記録せず真です。
+// 不変条件: SHOP-INV-25
+func recordEvent(ctx context.Context, c *sql.Conn, eventID string, now int64) (fresh bool, err error) {
+	if eventID == "" {
+		return true, nil
+	}
+	res, err := c.ExecContext(ctx, `INSERT INTO shop_stripe_events (event_id, received_at) VALUES (?, ?) ON CONFLICT (event_id) DO NOTHING`, eventID, now)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
+// ExpirePending は、出来事の記録と、期限の切れた決済の画面の決済待ちの注文を消すことを、1つのトランザクションで行い、
+// 消した注文の番号を返します（消さなければ空）。決済待ちでない注文は消しません。
+// 不変条件: SHOP-INV-25、SHOP-INV-26
+func (s *Store) ExpirePending(ctx context.Context, eventID, sessionID string, now int64) (number string, err error) {
+	err = store.Atomic(ctx, s.db, func(c *sql.Conn) error {
+		number = ""
+		if fresh, err := recordEvent(ctx, c, eventID, now); err != nil || !fresh {
+			return err
+		}
+		err := c.QueryRowContext(ctx, `DELETE FROM shop_orders WHERE stripe_session_id = ? AND status = 'pending' RETURNING number`, sessionID).Scan(&number)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		return err
+	})
+	if err != nil {
+		return "", err
+	}
+	return number, nil
+}
+
+// OverduePending は、期限を過ぎた決済待ちの注文の決済の画面の識別子を、最後に照会した（無ければ作った）のが古い順に limit 件まで返します。
+func (s *Store) OverduePending(ctx context.Context, now int64, limit int) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT stripe_session_id FROM shop_orders WHERE status = 'pending' AND stripe_expires_at < ? ORDER BY updated_at, id LIMIT ?`, now, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+// PostponePending は、照会しても終わったと分からなかった決済待ちの注文の更新時刻を進めます。次の回はほかの注文の後に照会され、
+// 照会できない注文が続いても、後ろの注文に順番が回ります。
+func (s *Store) PostponePending(ctx context.Context, sessionID string, now int64) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE shop_orders SET updated_at = ? WHERE stripe_session_id = ? AND status = 'pending'`, now, sessionID)
+	return err
+}
+
+// UnlinkOwners は、before までに支払われた注文から、匿名の所有者との結びつきを古い順に limit 件まで外し、外した数を返します（DD-7 の J-3）。
+// 更新時刻は変えません（保持の日数は、注文の最後の更新から数える）。
+// 不変条件: SHOP-INV-27
+func (s *Store) UnlinkOwners(ctx context.Context, before int64, limit int) (int64, error) {
+	res, err := s.db.ExecContext(ctx, `UPDATE shop_orders SET owner_id = NULL WHERE id IN (
+			SELECT id FROM shop_orders WHERE owner_id IS NOT NULL AND paid_at <= ? ORDER BY paid_at LIMIT ?)`, before, limit)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
+// ownOrder は、完了の案内に出す、始めたブラウザの注文です。
+type ownOrder struct {
+	Number            string
+	Pending           bool
+	MethodName        string
+	MethodDescription string
+	NeedsAddress      bool
+	Consent           bool
+	Lines             []orderLine // 名前と受注生産の印と目安だけ
+}
+
+// OwnOrder は、決済の画面の識別子の注文を、その所有者が始めたもので、支払いが paidAfter より後（か、まだ決済待ち）のときだけ返します。
+// 無いものと、ほかの人のものと、1日を過ぎたものは、どれも found が偽です。
+// 不変条件: SHOP-INV-59
+func (s *Store) OwnOrder(ctx context.Context, owner, sessionID string, paidAfter int64) (o ownOrder, found bool, err error) {
+	var id int64
+	err = s.db.QueryRowContext(ctx, `SELECT id, number, status = 'pending', method_name, method_description, needs_address, consent FROM shop_orders
+		WHERE stripe_session_id = ? AND owner_id = ? AND (paid_at IS NULL OR paid_at > ?)`, sessionID, owner, paidAfter).
+		Scan(&id, &o.Number, &o.Pending, &o.MethodName, &o.MethodDescription, &o.NeedsAddress, &o.Consent)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ownOrder{}, false, nil
+	}
+	if err != nil {
+		return ownOrder{}, false, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT name, made_to_order, lead_time FROM shop_order_lines WHERE order_id = ? ORDER BY line_no`, id)
+	if err != nil {
+		return ownOrder{}, false, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var l orderLine
+		if err := rows.Scan(&l.Name, &l.MadeToOrder, &l.LeadTime); err != nil {
+			return ownOrder{}, false, err
+		}
+		o.Lines = append(o.Lines, l)
+	}
+	return o, true, rows.Err()
 }
 
 // takeOrderedFromCart は、所有者のカートから、注文した商品と数量の分だけを減らします。決済の画面を開いた後に足した商品と、

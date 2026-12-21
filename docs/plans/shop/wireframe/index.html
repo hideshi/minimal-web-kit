@@ -1175,7 +1175,7 @@ select[aria-invalid="true"] {
 }
 
 /* 数量の選択（物販のカート）。閉じた select の幅は一番長い選択肢（「0（カートから外す）」）で決まり、
-   狭い画面ではみ出すため、幅を --table-qty-min に決める。選んだ値は1〜3だけ（0を選んで送ると行が消える）で、開いた一覧は全文を出す */
+   狭い画面ではみ出すため、幅を --table-qty-min に決める。選んだ値は1〜10（項目ごとの上限まで）（0を選んで送ると行が消える）で、開いた一覧は全文を出す */
 .qty-select select {
   width: var(--table-qty-min);
   min-width: var(--table-qty-min);
@@ -2323,7 +2323,7 @@ html:has(.wf:not(#top):target, .wf:not(#top) :target) #top { display: none; }
 <!-- 注記: SHOP-INV-53 注文番号 -->
 <h1>ご注文ありがとうございます</h1>
 <div class="card"><p>ご注文番号: <strong>KZM-Q2ZX7HNC</strong></p><p>この番号を控えてください。お問い合わせのときにお伝えください。</p></div>
-<h2>この後の流れ</h2><p>ご入金を確かめた後、発送します。発送したら、運送会社と送り状番号をメールでお知らせします。</p><ul class="richtext-list"><li>発送までの目安: Qティップは入金から3週間以内に発送</li></ul><p>ご注文受付のお知らせを、決済の画面で入力したメールアドレスへお送りします。</p><p>ご不明な点は<a href="#top">お問い合わせ</a>からご連絡ください。</p><p><a href="#SCR-2--default">カタログの一覧へ戻る</a></p>
+<h2>この後の流れ</h2><p>受け取り方: 宅配便</p><p>ご入金を確かめた後、発送します。発送したら、運送会社と送り状番号をメールでお知らせします。</p><ul class="richtext-list"><li>発送までの目安: Qティップは入金から3週間以内に発送</li></ul><p>ご注文受付のお知らせを、決済の画面で入力したメールアドレスへお送りします。</p><p>ご不明な点は<a href="#top">お問い合わせ</a>からご連絡ください。</p><p><a href="#SCR-2--default">カタログの一覧へ戻る</a></p>
 </main>
 <footer><div class="footer-inner"><p>&copy; 2026 風見ギア工房</p><p><a href="#SCR-5--default">プライバシーポリシー（保存データについて）</a></p><p><a href="#top">特定商取引法に基づく表記</a></p></div></footer>
 </div></div>

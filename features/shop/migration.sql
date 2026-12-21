@@ -108,6 +108,8 @@ CREATE TABLE IF NOT EXISTS shop_orders (
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_shop_orders_pending_owner ON shop_orders(owner_id) WHERE status = 'pending';
 CREATE INDEX IF NOT EXISTS idx_shop_orders_status ON shop_orders(status, updated_at);
+-- 支払いから1日で所有者との結びつきを外す片づけ（DD-7 の J-3）。結びつきの残る注文だけを持つ
+CREATE INDEX IF NOT EXISTS idx_shop_orders_linked ON shop_orders(paid_at) WHERE owner_id IS NOT NULL;
 
 -- 注文の行。決済の作成の時に写す。項目が消えても行は残す（item_id に参照の制約を付けない）。
 CREATE TABLE IF NOT EXISTS shop_order_lines (

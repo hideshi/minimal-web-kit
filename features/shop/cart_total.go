@@ -290,7 +290,7 @@ func buildTotals(cfg Config, lines []cartLine, set shippingSettings, choice cart
 	}
 
 	// 同意の欄（SHOP-INV-37・38・43）
-	acceptance := cfg.AcceptanceMail == acceptanceAll || (cfg.AcceptanceMail == acceptanceMadeToOrder && hasMTO)
+	acceptance := cfg.sendsAcceptance(hasMTO)
 	shipment := cfg.ShipmentMail && chosen != nil && chosen.NeedsAddress
 	if acceptance || shipment {
 		text, label := consentAcceptance, consentLabelPrefix+"（必須）"

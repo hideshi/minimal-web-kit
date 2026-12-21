@@ -1,0 +1,18 @@
+{{define "content"}}
+<h1>{{.Title}}</h1>
+{{with .Order}}
+<div class="card"><p>ご注文番号: <strong>{{.Number}}</strong></p>{{if not .Pending}}<p>この番号を控えてください。お問い合わせのときにお伝えください。</p>{{end}}</div>
+{{if .Pending}}<p>お支払いの手続きは終わっています。確認には少し時間がかかることがあります。少し待ってから、この画面を開き直してください。</p>
+{{else}}<h2>この後の流れ</h2>
+<p>受け取り方: {{.MethodName}}</p>
+{{with .MethodDescription}}<p>{{.}}</p>{{end}}
+{{if .NeedsAddress}}<p>ご入金を確かめた後、発送します。{{if .ShipmentMail}}発送したら、運送会社と送り状番号をメールでお知らせします。{{end}}</p>
+{{range .Lines}}{{if .MadeToOrder}}<p>発送までの目安: {{.Name}}は{{.LeadTime}}</p>{{end}}{{end}}{{end}}
+{{if .AcceptanceMail}}<p>ご注文受付のお知らせを、決済の画面で入力したメールアドレスへお送りします。</p>{{end}}
+{{end}}{{else}}
+<p>この画面では、ご注文の内容を表示できません。決済を終えた時と同じブラウザで開いてください。</p>
+<p>ご注文番号は、ご注文受付のお知らせのメール（同意いただいた方）にも書いてあります。</p>
+{{end}}
+{{with .Contact}}<p>ご不明な点は<a href="{{.Href}}"{{if .External}} target="_blank" rel="noopener noreferrer"{{end}}>お問い合わせ{{if .External}}（新しいタブ）{{end}}</a>からご連絡ください。</p>{{end}}
+<p><a href="/catalog">カタログの一覧へ戻る</a></p>
+{{end}}

@@ -558,10 +558,12 @@ func (f *Feature) renderMessage(w http.ResponseWriter, r *http.Request, status i
 	f.renderCartPage(w, r, status, "cart_message.html", map[string]any{"Title": title, "Message": message})
 }
 
-// renderCartPage は、カートの画面を、サイトのレイアウトで描きます。応答は保存させません（DD-10 の G-8）。
+// renderCartPage は、カートと完了の案内の画面を、サイトのレイアウトで描きます。応答は保存させません（DD-10 の G-8）。
 func (f *Feature) renderCartPage(w http.ResponseWriter, r *http.Request, status int, page string, data map[string]any) {
 	data["NoIndex"] = true
-	data["CanonicalPath"] = "/cart"
+	if data["CanonicalPath"] == nil {
+		data["CanonicalPath"] = "/cart"
+	}
 	f.AddNavigation(data)
 	if f.layout.Data != nil {
 		f.layout.Data(data)
