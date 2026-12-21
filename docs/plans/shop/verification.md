@@ -1161,7 +1161,7 @@ Fable のレビュー（[review-brief-11.md](review-brief-11.md)、読んだ版 
 
 | 識別子 | 見つけた所 | 方針との関係 | 影響 | 状態 | 担当 | 追跡先 | 回収の時期 | 成功条件 | 見直すきっかけ |
 |---|---|---|---|---|---|---|---|---|---|
-| OOP-CKO-1 | review-brief-10 の結果の「試験（観点5・6）」 | 改善の候補 | 試験の差し替えの口 `TestHooks` が書き出されているので、製品のコードから呼ぶ変更が入っても試験が気づかない | 未着手 | TASK-20 の実装の担当 | TASK-20 | TASK-20 の実装の時 | `SetTestHooks` を呼ぶ所が `_test.go` だけであることを確かめる検査が `test/` にあり、通る | `TestHooks` の欄を足すとき |
+| OOP-CKO-1 | review-brief-10 の結果の「試験（観点5・6）」 | 改善の候補 | 試験の差し替えの口 `TestHooks` が書き出されているので、製品のコードから呼ぶ変更が入っても試験が気づかない | 終わり（`ca800ed`。`TestShopRestart_TestHooksOnlyFromTests`） | TASK-20 の実装の担当 | TASK-20 | TASK-20 の実装の時 | `SetTestHooks` を呼ぶ所が `_test.go` だけであることを確かめる検査が `test/` にあり、通る | `TestHooks` の欄を足すとき |
 
 ### 完了前の監査のやり直し（TASK-8。2026-12-21）
 
@@ -1250,3 +1250,34 @@ Fable のレビュー（[review-brief-13.md](review-brief-13.md)、読んだ版 
 - 残った一時のもの: レビュー担当の Go のモジュールのキャッシュ（`/root/go/pkg/mod`）だけ。OOP-CART-1 と同じ扱い。
 - 全体の試験（`go vet ./... && go test ./... -count=1`、2026-12-21 20:05）は `TestFetch_RealDialerBlocks` だけ落ちた（前から）。
 
+### E2E-6 の数え方（Q-55）
+
+依頼者が期待結果の直しを採った（「いいよ」、2026-12-21）。[acceptance.md](acceptance.md) の E2E-6 を直し、ブラウザの試験に終了の要求の数（2回）の確認を足した。
+
+| 区分 | ケース | 日時 | 版 | コマンド | 結果 |
+|---|---|---|---|---|---|
+| 当てはまらない | E2E-6 | 2026-12-21 20:07 | `ca52ef2` | `cd test/browser && CHROME_PATH=/opt/pw-browsers/chromium go test ./ -run TestCheckout -count=3` | 通った |
+| 当てはまらない | 全体 | 2026-12-21 20:08 | `ca52ef2` | `go vet ./... && go test ./... -count=1` | `TestFetch_RealDialerBlocks` だけ落ちた（前から） |
+
+### 完了前の監査（TASK-20。2026-12-21）
+
+`dev-completion-audit`（`99e361c`。監査の前に取り直した）で、レビューの一巡（review-brief-12・13）を終えた TASK-20 を監査した。実装した側が監査した（独立した監査ではない）。開始と終了の控え: どちらも `ca52ef2` と、作業ツリーに変更なし（この記録を書く前）。監視した範囲: `features/shop/`、`internal/web/`、`test/`（`test/browser/` を含む）、`docs/domain/shop.md`、`docs/plans/shop/`。道: 通常の道。
+
+判定: **条件付き**。次の手順の後に、監査をやり直す。
+
+1. 最後のレビュー（`6e26127`）の後のコードの変更を、独立した担当が読む。対象は `ceab2ee`（失敗の記録の種類に `timeout` の場合分けを足した3行と、試験）と `ca52ef2`（E2E-6 の試験）。差分の安全の点検が最後の変更より古いため。
+2. 人が Stripe のテスト環境で、支払い済みの画面への終了の要求の拒否と、終了の応答の形を確かめる（TASK-8 の確認と一緒に行う）。
+
+| 完了条件の項目 | 証拠 | 段 |
+|---|---|---|
+| 結んだケース TC-78〜TC-82・TC-191・TC-192・TC-200 | `go test ./test/ -run 'TestShopRestart｜TestShopCheckout｜TestDomain' -count=1`（2026-12-21 20:07、`b2171b7`。その後コードは変わっていない）で全部通った | 1 |
+| E2E-6 | 上の表 | 1 |
+| 期限を過ぎた決済待ちで詰まらない（R5-3） | TC-80 の (1) の試験と、review-brief-12 の結果でふさがったとされたこと | 1 |
+| 2つ目の要求が待ち続けない（R6-1） | `TestShopRestart_BusyOwnerDoesNotWait`。終わりの条件の文は「待たずに」だが、TC-81 と両立させるため、待つ時間に3秒の上限を付けた（依頼者に伝えた） | 1 |
+| 受入条件 AC-61 の4つの文 | 2回押す・戻って押す: TC-78・E2E-6。支払い済み: TC-79・E2E-6。確かめられない: TC-80。2つのタブ: TC-81 | 1（偽の Stripe。本物との差は手順2） |
+| 差分の安全の点検 | review-brief-12・13 の結果。高・中の指摘は残っていない。`ceab2ee`・`ca52ef2` は読まれていない | 3（手順1） |
+| 人の決定待ち | `questions.md` に回答待ちは無い | 1 |
+| 残った一時のもの | Go のモジュールのキャッシュだけ。OOP-CART-1 の行 | 2 |
+
+- 残作業: 別の課題として切り出し済み: R7-3（TASK-9 の終わりの条件）。残したもの: R7-4（TASK-9 まで単独で公開しない）、R8-1、始めのカートの読み込みが期限で失敗したときの 500。OOP-CKO-1 は `TestShopRestart_TestHooksOnlyFromTests` で閉じた。
+- 実施しなかったこと: 本物の Stripe での確認、規模の判定のやり直し。
