@@ -95,6 +95,12 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 	if cfg.Origin, _, err = guard.NormalizeOrigin(raw); err != nil {
 		return Config{}, configError("AUTH_ORIGIN", "must be the site's origin")
 	}
+	// 決めた AUTH_ORIGIN が SITE_URL と違うオリジンだと、カートへの送信が全部「出どころが違う」で拒まれる（CR-11）
+	if getenv("AUTH_ORIGIN") != "" {
+		if u, perr := url.Parse(site); perr != nil || !strings.EqualFold(u.Scheme+"://"+u.Host, cfg.Origin) {
+			return Config{}, configError("AUTH_ORIGIN", "must be the same origin as SITE_URL")
+		}
+	}
 	if err := cfg.loadCartSettings(getenv); err != nil {
 		return Config{}, err
 	}

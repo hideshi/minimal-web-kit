@@ -23,6 +23,7 @@ import (
 // 実装で決めた文（verification.md の TASK-6・TASK-21）。
 const (
 	crossOriginMessage   = "お使いのブラウザでは購入できません。新しいブラウザでお試しください。"
+	staleCartMessage     = "カートの画面が古くなっています。カートを開き直してから、もう一度お試しください。"
 	unavailableMessage   = "この商品は、今はお求めいただけません。"
 	lineUnavailableNote  = "今はお求めいただけません。数量を0にして外してください。"
 	goneItemTitle        = "取り扱いを終えた商品"
@@ -87,8 +88,13 @@ func (f *Feature) rejectForeign(w http.ResponseWriter, r *http.Request, route st
 }
 
 func (f *Feature) forbid(w http.ResponseWriter, r *http.Request, route string) {
+	f.reject(w, r, route, "購入できません", crossOriginMessage)
+}
+
+// reject は、公開の POST を 403 で拒み、記録を1行残します。
+func (f *Feature) reject(w http.ResponseWriter, r *http.Request, route, title, message string) {
 	f.logger.Info("shop request rejected", web.RequestIDAttr(w), slog.String("route", route))
-	f.renderMessage(w, r, http.StatusForbidden, "購入できません", crossOriginMessage)
+	f.renderMessage(w, r, http.StatusForbidden, title, message)
 }
 
 // handleAdd は、カタログの詳細の「カートに入れる」を受けます（POST /cart/items）。
@@ -215,6 +221,7 @@ type cartRow struct {
 	OldPrice   string // 価格が変わったとき、前の単価
 	LeadNote   string // 行ごとの発送の目安（受注生産の目安か、在庫品の目安。SHOP-INV-54・65）
 	ShipNote   string // 選んだ受け取り方と都道府県では送れない行の文（SHOP-INV-14）
+	NoteID     string // 行の誤りの文の id の頭（数量の欄の aria-describedby に結ぶ。CR-3）
 	Quantity   form.Field
 	PriceInput int    // 今の単価（見せた価格として送り返す）。0なら送らない
 	OverNote   string // 上限を下げた後に上限より多い行の案内（SHOP-INV-70）
@@ -249,6 +256,7 @@ func buildCart(lines []cartLine, errs map[int64]string, stockLead string) cartVi
 		if l.Exists && l.Published {
 			row.Href = "/catalog/" + id
 		}
+		row.NoteID = "qty-" + id + "-note"
 		field := form.Field{ID: "qty-" + id, Name: "qty-" + id, Label: "数量（" + row.Title + "）", LabelHidden: true, Error: row.Error}
 		if l.Buyable {
 			row.UnitPrice = yen(l.PriceYen)
@@ -269,11 +277,13 @@ func buildCart(lines []cartLine, errs map[int64]string, stockLead string) cartVi
 			field.Options = quantityOptions(0, max(l.Limit, l.Quantity), l.Quantity)
 			if l.Quantity > l.Limit {
 				row.OverNote = overLimitNote(l.Limit)
+				field.DescribedBy = row.NoteID + "-over"
 			}
 			v.Count += l.Quantity
 		} else {
 			row.Subtotal = "—"
 			field.Options = []form.Option{{Value: strconv.Itoa(l.Quantity), Label: strconv.Itoa(l.Quantity), Selected: true}, {Value: "0", Label: "0（カートから外す）"}}
+			field.DescribedBy = row.NoteID + "-unavailable"
 		}
 		row.Quantity = field
 		v.Rows = append(v.Rows, row)
@@ -286,7 +296,7 @@ func buildCart(lines []cartLine, errs map[int64]string, stockLead string) cartVi
 // handleCart は、カートの画面を出します（GET /cart）。Cookie が無ければ空のカートで、セッションを作りません（SHOP-INV-8）。
 // 不変条件: SHOP-INV-7、SHOP-INV-8
 func (f *Feature) handleCart(w http.ResponseWriter, r *http.Request) {
-	f.showCart(w, r, http.StatusOK, nil, cartMessages.From(r), "", parseChoice(r.URL.Query()))
+	f.showCart(w, r, http.StatusOK, nil, cartMessages.From(r), "", choiceFromQuery(r.URL.Query()))
 }
 
 // showCart は、カートの画面を出します。over は上限を超えた行（あれば、行のエラーとお問い合わせの案内を出す）です。
@@ -321,14 +331,22 @@ func (f *Feature) showCart(w http.ResponseWriter, r *http.Request, status int, o
 		notes := map[int64]string{}
 		v.Totals = buildTotals(f.cfg, lines, set, choice, notes)
 		for i := range v.Rows {
-			v.Rows[i].ShipNote = notes[v.Rows[i].ItemID]
+			row := &v.Rows[i]
+			if row.ShipNote = notes[row.ItemID]; row.ShipNote != "" {
+				row.Quantity.DescribedBy = strings.TrimSpace(row.Quantity.DescribedBy + " " + row.NoteID + "-ship")
+			}
 		}
 	}
 	var ask *contactAskView
 	if askText != "" {
 		ask = f.contactAsk(askText)
 	}
-	f.renderCartPage(w, r, status, "cart.html", map[string]any{"Title": "カート", "Cart": v, "Notice": notice, "FormError": formError, "Ask": ask})
+	data := map[string]any{"Title": "カート", "Cart": v, "Notice": notice, "FormError": formError, "Ask": ask}
+	if status == http.StatusOK && len(v.Rows) > 0 {
+		// 「決済へ進む」の後に Stripe の決済の画面へ 303 で移すため、決済へ進むフォームのある応答だけ form-action を広げる（DD-10 の G-10。CR-16）
+		data["checkoutForm"] = true
+	}
+	f.renderCartPage(w, r, status, "cart.html", data)
 }
 
 // handleUpdate は、カートの画面の数量を受けます（POST /cart）。0 の行は外します。所有者のカートにある行だけを変えます。
@@ -351,7 +369,8 @@ func (f *Feature) handleUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if token := r.PostForm.Get("csrf_token"); token == "" || subtle.ConstantTimeCompare([]byte(token), []byte(web.GetCSRFToken(r.Context()))) != 1 {
-		f.forbid(w, r, route)
+		// 出どころは同じ。前のセッションの画面からの送信などなので、開き直させる（CR-11）
+		f.reject(w, r, route, "カートを更新できませんでした", staleCartMessage)
 		return
 	}
 	changes, ok := parseCartForm(r.PostForm)
@@ -424,8 +443,7 @@ func (f *Feature) renderCartPage(w http.ResponseWriter, r *http.Request, status 
 		f.cartFail(w, err)
 		return
 	}
-	if page == "cart.html" {
-		// 「決済へ進む」の後に Stripe の決済の画面へ 303 で移すため、カートの画面の応答だけ form-action を広げる（DD-10 の G-10）
+	if page == "cart.html" && data["checkoutForm"] == true {
 		web.AllowFormAction(w, f.cfg.CheckoutOrigins...)
 	}
 	w.Header().Set("Cache-Control", "no-store, max-age=0")
@@ -440,7 +458,8 @@ func (f *Feature) cartFail(w http.ResponseWriter, err error) {
 		web.WriteBusy(w)
 		return
 	}
-	f.logger.Error("shop cart failed", web.RequestIDAttr(w))
+	// 値を含まないエラーの種類（型の名前）だけを出す（CR-12）
+	f.logger.Error("shop cart failed", web.RequestIDAttr(w), slog.String("error_kind", fmt.Sprintf("%T", err)))
 	http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 }
 

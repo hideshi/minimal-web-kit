@@ -5,7 +5,7 @@
 {{with .Cart}}{{if .Rows}}
 <div class="card">
 <p>{{.Totals.SummaryLine}}</p>
-<p>{{.Totals.SummaryShip}}</p>
+{{with .Totals.SummaryShip}}<p>{{.}}</p>{{end}}
 <p><a href="#cart-checkout">受け取り方と決済へ</a></p>
 </div>
 <form method="post" action="/cart">
@@ -18,10 +18,10 @@
 {{if .Buyable}}<p class="nowrap">{{.UnitPrice}}（税込）</p>
 {{with .OldPrice}}<p>価格が変わりました（前: {{.}}）</p>{{end}}
 {{with .LeadNote}}<p>{{.}}</p>{{end}}
-{{with .ShipNote}}<p class="field-error">{{.}}</p>{{end}}
-{{with .OverNote}}<p>{{.}}</p>{{end}}
+{{if .ShipNote}}<p class="field-error" id="{{.NoteID}}-ship">{{.ShipNote}}</p>{{end}}
+{{if .OverNote}}<p id="{{.NoteID}}-over">{{.OverNote}}</p>{{end}}
 <input type="hidden" name="price-{{.ItemID}}" value="{{.PriceInput}}">
-{{else}}<p>今はお求めいただけません。数量を0にして外してください。</p>{{end}}
+{{else}}<p id="{{.NoteID}}-unavailable">今はお求めいただけません。数量を0にして外してください。</p>{{end}}
 </div>
 <div class="cart-line-qty qty-select"><p class="cart-line-label" aria-hidden="true">数量</p>{{template "field" .Quantity}}</div>
 <p class="cart-line-subtotal">小計 <span class="nowrap">{{.Subtotal}}</span></p>
@@ -29,7 +29,7 @@
 {{end}}</ul>
 {{with $.Ask}}<p><a href="{{.Href}}"{{if .External}} target="_blank" rel="noopener noreferrer"{{end}}>{{.Text}}</a></p>{{end}}
 <p><a href="/catalog">買い物を続ける</a></p>
-<h2 id="cart-checkout" tabindex="-1">受け取り方と決済</h2>
+<h2 id="cart-checkout" tabindex="-1">受け取り方と送料</h2>
 {{template "choices" .Totals.Methods}}
 {{template "field" .Totals.Pref}}
 <div class="table-container" id="cart-total" tabindex="-1">
@@ -55,7 +55,7 @@
 <h3>返品・キャンセル</h3>
 <p>{{if .LegalPath}}<a href="{{.LegalPath}}">特定商取引法に基づく表記</a>のとおり。{{else}}特定商取引法に基づく表記のとおり。{{end}}</p>
 {{with .Totals.Consent}}<h2>メールでのお知らせ</h2>
-<p>{{$.Cart.Totals.ConsentText}}</p>
+<p>{{$.Cart.Totals.ConsentText}}（<a href="/privacy">プライバシーポリシー</a>）。</p>
 {{template "field" .}}{{end}}
 <p>{{.Totals.RepeatLine}}</p>
 <div class="action-bar">

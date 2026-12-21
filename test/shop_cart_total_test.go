@@ -253,7 +253,7 @@ func TestShopCartTotal_MixedCartShipsTogether(t *testing.T) {
 	b.add(it.A, "1")
 	body := b.calc(choose("1", "13", nil))
 	mustContain(t, body, "在庫品（受注生産の商品とまとめて発送）", "受注生産: 入金から3週間以内に発送", "受注生産: 入金から2か月以内に発送",
-		"上の表の商品ごとの目安のとおり。ご注文の商品は、まとめて1回で発送します（受注生産の商品を含むときは、いちばん遅い目安に合わせます）。")
+		"上の「カートの中身」の商品ごとの目安のとおり。ご注文の商品は、まとめて1回で発送します（受注生産の商品を含むときは、いちばん遅い目安に合わせます）。")
 }
 
 // TestShopCartTotal_ConsentByScope は、送る範囲ごとに、どのカートに同意の欄が出て要るかを確かめます（TC-75）。
@@ -328,14 +328,18 @@ func TestShopCartTotal_SingleMethodIsChosen(t *testing.T) {
 	mustContain(t, body, `name="method" value="1" checked`, totalRow("送料", "¥500"), totalRow("合計", "¥3,500"))
 }
 
-// TestShopCartTotal_ConsentIsKeptAcrossRecalculation は、計算し直しても選んだ受け取り方・都道府県・同意が残ることを確かめます（テストケース表にまだ無い）。
+// TestShopCartTotal_ConsentIsKeptAcrossRecalculation は、ボタンで計算し直しても選んだ受け取り方・都道府県が残り、同意の印は外れることを確かめます（TC-225）。
 func TestShopCartTotal_ConsentIsKeptAcrossRecalculation(t *testing.T) {
 	e := newShopCatalogWith(t, shopStart{env: map[string]string{"SHOP_ACCEPTANCE_MAIL": "all"}})
 	it := e.seedF1()
 	b := e.browser()
 	b.add(it.A, "1")
 	body := b.calc(choose("1", "13", url.Values{"consent": {"1"}}))
-	mustContain(t, body, `name="method" value="1" checked`, `<option value="13" selected>`, `name="consent" value="1" checked`)
+	mustContain(t, body, `name="method" value="1" checked`, `<option value="13" selected>`)
+	// 同意の印は URL で運ばないので、ボタンで計算し直すと外れる（Q-45 の案A。CR-1）
+	if strings.Contains(body, `name="consent" value="1" checked`) {
+		t.Error("the consent is kept through the URL")
+	}
 }
 
 // TestShopCartTotal_FreeShippingHint は、無料のラインに届かないときの残りの額と、届いたときの文を確かめます（テストケース表にまだ無い。SCR-3 の合計）。

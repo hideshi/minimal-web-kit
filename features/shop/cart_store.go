@@ -137,6 +137,7 @@ type cartChange struct {
 func (s *Store) UpdateCart(ctx context.Context, owner string, changes []cartChange, now int64) error {
 	return store.Atomic(ctx, s.db, func(c *sql.Conn) error {
 		over := cartLimitError{}
+		fixed := map[int64]bool{}
 		for _, ch := range changes {
 			var inCart, limit int
 			err := c.QueryRowContext(ctx, `SELECT l.quantity, COALESCE(t.max_quantity, 0) FROM shop_cart_lines l
@@ -148,6 +149,15 @@ func (s *Store) UpdateCart(ctx context.Context, owner string, changes []cartChan
 			if err != nil {
 				return err
 			}
+			// 買えない行は、今の数か0だけを受ける。ほかの数は変えずに残す（SCR-3 の選択肢。CR-5）
+			if ch.Quantity != 0 && ch.Quantity != inCart {
+				if _, _, perr := purchasable(ctx, c, ch.ItemID, now); errors.Is(perr, errUnavailable) {
+					fixed[ch.ItemID] = true
+					continue
+				} else if perr != nil {
+					return perr
+				}
+			}
 			if limit = limitOf(limit); ch.Quantity > limit && ch.Quantity > inCart {
 				over[ch.ItemID] = limitError{InCart: inCart, Limit: limit}
 			}
@@ -156,6 +166,9 @@ func (s *Store) UpdateCart(ctx context.Context, owner string, changes []cartChan
 			return over
 		}
 		for _, ch := range changes {
+			if fixed[ch.ItemID] {
+				continue
+			}
 			if ch.Quantity == 0 {
 				if _, err := c.ExecContext(ctx, `DELETE FROM shop_cart_lines WHERE owner_id = ? AND item_id = ?`, owner, ch.ItemID); err != nil {
 					return err

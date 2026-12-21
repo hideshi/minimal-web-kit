@@ -88,6 +88,8 @@ type Field struct {
 	Checked     bool   // Type が "checkbox" のとき、選んだ状態にする（Value の既定は "1"）
 	// Autofocus は、画面を開いたときにこの欄へフォーカスを移す（例: 明細の表で「行を足す」で足した行の最初の欄）。1画面に1つだけ使う
 	Autofocus bool
+	// DescribedBy は、欄の外にある説明の id（空白区切り）です。aria-describedby に Hint・Error の後に足す（例: カードの行の誤りの文）
+	DescribedBy string
 }
 
 // ImageChoices は、共通の画面部品 "image-choices"（縮小表示つきのラジオの組）と "image-pager" に渡す値です。

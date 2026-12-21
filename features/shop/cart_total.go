@@ -17,22 +17,27 @@ const (
 	shipNotShippable   = "お送りできません"
 	freeReachedText    = "送料無料の対象です。"
 	stockWithMTOText   = "在庫品（受注生産の商品とまとめて発送）"
-	shipTermsAddress   = "上の表の商品ごとの目安のとおり。ご注文の商品は、まとめて1回で発送します（受注生産の商品を含むときは、いちばん遅い目安に合わせます）。"
+	shipTermsAddress   = "上の「カートの中身」の商品ごとの目安のとおり。ご注文の商品は、まとめて1回で発送します（受注生産の商品を含むときは、いちばん遅い目安に合わせます）。"
 	shipTermsUnchosen  = "受け取り方を選ぶと、ここに出ます。"
 	consentAcceptance  = "ご注文受付のお知らせ（承諾等の通知）を、電子メールでお送りします。"
 	consentBoth        = "ご注文受付のお知らせ（承諾等の通知）と、発送のお知らせ（運送会社と送り状番号）を、電子メールでお送りします。"
 	consentShipment    = "発送のお知らせ（運送会社と送り状番号）を、電子メールでお送りします。同意しなくても、ご注文いただけます。"
 	consentLabelPrefix = "上のお知らせを電子メールで受け取ることに同意します"
+	noMethodsText      = "受け取り方が設定されていないため、今はご注文いただけません。"
+	noTotalText        = "—"
+	nothingBuyableText = "今お求めいただける商品はありません。"
 )
 
-// cartChoice は、カートの画面で選んだ受け取り方・都道府県・同意です。保存せず、フォームと、計算し直した後に移る URL のクエリで運ぶ。
+// cartChoice は、カートの画面で選んだ受け取り方・都道府県・同意です。保存しない。受け取り方と都道府県は、
+// 計算し直した後に移る URL のクエリでも運ぶが、同意は本人がその画面で付けた印だけを使い、URL では運ばない（Q-45 の案A。CR-1）。
 type cartChoice struct {
 	MethodID int64
 	Pref     int // 1〜47。0は選んでいない
 	Consent  bool
 }
 
-// parseChoice は、フォームかクエリの値から選んだものを読みます。形の誤った値は、選んでいないものとして扱います。
+// parseChoice は、フォームの値から選んだものを読みます。形の誤った値は、選んでいないものとして扱います。
+// URL のクエリから読むときは choiceFromQuery を使います（同意を読まない）。
 func parseChoice(v url.Values) cartChoice {
 	var c cartChoice
 	if id, ok := form.ID(v.Get("method")); ok {
@@ -45,7 +50,14 @@ func parseChoice(v url.Values) cartChoice {
 	return c
 }
 
-// query は、選んだものを、計算し直した後に移る URL のクエリにします（数字と固定の語だけ）。
+// choiceFromQuery は、URL のクエリから受け取り方と都道府県だけを読みます。同意の印は URL から受けません（CR-1）。
+func choiceFromQuery(v url.Values) cartChoice {
+	c := parseChoice(v)
+	c.Consent = false
+	return c
+}
+
+// query は、受け取り方と都道府県を、計算し直した後に移る URL のクエリにします（数字だけ。同意は載せない）。
 func (c cartChoice) query() string {
 	v := url.Values{}
 	if c.MethodID > 0 {
@@ -53,9 +65,6 @@ func (c cartChoice) query() string {
 	}
 	if c.Pref > 0 {
 		v.Set("pref", strconv.Itoa(c.Pref))
-	}
-	if c.Consent {
-		v.Set("consent", "1")
 	}
 	return v.Encode()
 }
@@ -140,9 +149,10 @@ func buildTotals(cfg Config, lines []cartLine, set shippingSettings, choice cart
 
 	// 受け取り方の選択。1つだけなら初めから選ぶ（指摘 V-5）
 	var chosen *ShipMethod
-	t.Methods = form.Choices{ID: "cart-method", Name: "method", Legend: "受け取り方", Required: true}
+	t.Methods = form.Choices{ID: "cart-method", Name: "method", Legend: "受け取り方", Required: true, Empty: noMethodsText}
 	for i, m := range set.methods {
-		selected := m.ID == choice.MethodID || (len(set.methods) == 1 && choice.MethodID == 0)
+		// 1つだけなら、URL に残った番号によらず選ぶ（指摘 V-5、CR-6）
+		selected := m.ID == choice.MethodID || len(set.methods) == 1
 		if selected {
 			chosen = &set.methods[i]
 		}
@@ -158,6 +168,9 @@ func buildTotals(cfg Config, lines []cartLine, set shippingSettings, choice cart
 	computed := false
 	shipping := 0
 	switch {
+	case count == 0:
+		// 買える行が無い。送料も合計も計算しない（CR-2）
+		t.Shipping = noTotalText
 	case chosen == nil:
 		t.Shipping = shipUnchosenText
 	case chosen.NeedsAddress && choice.Pref == 0:
@@ -204,13 +217,19 @@ func buildTotals(cfg Config, lines []cartLine, set shippingSettings, choice cart
 		t.RepeatLine = "合計 " + total + "（税込・" + countText + "）"
 		t.ShipTermsTable = true
 	} else {
-		t.Total = "—"
+		t.Total = noTotalText
 		t.SummaryLine = "商品の合計 " + t.ItemsTotal + "（税込）・" + countText
 		t.SummaryShip = "送料: " + t.Shipping
-		if t.Shipping == shipNotShippable {
+		switch t.Shipping {
+		case shipNotShippable:
 			t.SummaryShip = "送料: お送りできません（下の表）"
+		case noTotalText:
+			t.SummaryShip = ""
 		}
 		t.RepeatLine = t.SummaryLine
+		if count == 0 {
+			t.SummaryLine, t.RepeatLine = nothingBuyableText, nothingBuyableText
+		}
 	}
 
 	// 発送の時期（SHOP-INV-65・58）
@@ -235,7 +254,7 @@ func buildTotals(cfg Config, lines []cartLine, set shippingSettings, choice cart
 			text, label = consentShipment, consentLabelPrefix+"（任意）"
 		}
 		t.ConsentText = text + "宛先: 決済の画面で入力するメールアドレス。送り元: " + cfg.MailFrom + "（" + cfg.SellerName + "）。形式: テキストのメール。" +
-			"メールアドレスは、ご注文に関するお知らせを送るためだけに使い、ほかの目的には使いません（プライバシーポリシー）。"
+			"メールアドレスは、ご注文に関するお知らせを送るためだけに使い、ほかの目的には使いません"
 		t.Consent = &form.Field{ID: "cart-consent", Name: "consent", Type: "checkbox", Label: label, Required: acceptance, Checked: choice.Consent}
 	}
 	return t
