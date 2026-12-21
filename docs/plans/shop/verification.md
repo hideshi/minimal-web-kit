@@ -947,3 +947,135 @@ Fable のレビュー（[review-brief-9.md](review-brief-9.md)、読んだ版 `b
 条件付きの手順を終えた後にやり直した。手順1: 依頼者が画面の設計を採り直した（Q-49。承認の状態を書き直した）。手順2: 残ったキャッシュの行 OOP-CART-1 を足した（担当・追跡先・成功条件・見直すきっかけあり）。`35bd485` の後はコードと試験の変更が無い（`git diff --stat 35bd485..HEAD -- features internal test cmd` が空）ので、前回の再実行（段1）がそのまま今の版に当たる。開始と終了の控えは同じ（作業ツリーの `screens.md`・`questions.md`・`verification.md` の変更だけ）。
 
 判定: **進めてよい**。阻害要因は無し。残作業は、別の課題として切り出し済み（R4-1〜R4-3 は TASK-8、前からの3つの失敗は TASK-6 の記録、OOP-CART-1）。人の最終確認で見てほしいこと: TASK-8 が終わるまで、この版だけで公開しないこと（T-29 の守りは TASK-8 で作る）。
+
+## TASK-8 決済の開始
+
+依頼者の「続けて」「いいよ」（2026-12-21。Q-50 の文を採った）で始めた。承認境界3（Stripe への通信）は設計で人が採ったもの（DD-8）。`go.mod` は変えていない（標準の `net/http` だけ）。保存の表と列は TASK-1 で作ったもので、足していない。
+
+### テストする境界
+
+- HTTP の試験（`test/shop_checkout_test.go`）: `POST /cart/checkout` の応答（状態コード、`Location`、画面の文）、偽の Stripe（`httptest` の TLS のサーバー）が受けた要求の中身と見出し、DB の注文と行、ログの出来事の行。偽の Stripe の証明書は `test/main_test.go` の `TestMain` が `SSL_CERT_FILE` で信頼させる（製品の経路に試験の分岐を入れない。DD-2 の「試験のための入口」）。時刻・乱数・Stripe の時間切れは `shop.TestHooks` で差し替える。
+- 単体の試験（`features/shop/ordernum_test.go`）: 注文番号を作る関数。
+- ブラウザの試験（`test/browser/checkout_test.go`）: 本物の Chrome で「決済へ進む」から、`https://checkout.stripe.com/…` に移る（Chrome の名前の引き方の差し替えで偽の Stripe に着く）、戻る。
+
+### 実行した検証
+
+<!-- dev-artifact: 検証 v2 -->
+| 対象 | 範囲 | 日時 | 流した版 | コマンドまたは手順 | 結果 |
+|---|---|---|---|---|---|
+| TC-61 | A×1・B×1、宅配便・東京都で、作成の要求の明細 3,000・9,000、送料 3,200、合計がカートの表示の 15,200 と同じ。303 で決済の画面の URL へ | 2026-12-21 13:04 | `c3413bb` | `go test ./test/ -run TestShopCheckout_StartsWithServerAmounts -count=1 -v` | 通った（実装の前は 501 で落ちた） |
+| TC-64 | 添えた値が今の計算と同じなら作成の要求が1回 | 2026-12-21 13:04 | `c3413bb` | 同上 | 通った |
+| TC-24 | すべて買えて送れるカートで作成の要求が1回、決済待ちの注文が1件 | 2026-12-21 13:04 | `c3413bb` | 同上 | 通った |
+| TC-89 | 要求の欄が決めたものだけ（`phone_number_collection`、`expires_at` が今から60分、`metadata`・`client_reference_id` が注文番号、`success_url`・`cancel_url`、`custom_text`）、`Stripe-Version`、冪等キーが `order-{注文番号}`、届け先とメールアドレスが無い | 2026-12-21 13:04 | `c3413bb` | 同上（要求の欄の数が期待の表と同じことも見る） | 通った |
+| TC-83 | Link が off（既定）で、支払い方法は `card` だけ、`wallet_options[link][display]=never`、`automatic_payment_methods` が無い | 2026-12-21 13:04 | `c3413bb` | 同上 | 通った |
+| TC-84 | Link が on で、Link を出さない指定が無く、支払い方法は `card` だけ | 2026-12-21 13:04 | `c3413bb` | `go test ./test/ -run TestShopCheckout_LinkSetting -count=1 -v` | 通った |
+| TC-62 | 足した `price`・`shipping`・`subtotal`・`amount_total` を使わない | 2026-12-21 13:04 | `c3413bb` | `go test ./test/ -run TestShopCheckout_IgnoresPostedAmounts -count=1 -v` | 通った |
+| TC-63 | 添えた合計・数量・数量と合計の両方・都道府県（合計は同じ）・受け取り方・合計の同じ受け取り方・単価を変えると `cart_changed`、作成の要求0回、注文0件、計算し直した画面。その画面から押し直すと進める | 2026-12-21 13:04 | `c3413bb` | `go test ./test/ -run TestShopCheckout_ShownValuesMustMatch -count=1 -v` | 通った |
+| TC-241 | ほかで外した・足した後の古い画面の値（合計はその時の計算に合わせる）で `cart_changed` | 2026-12-21 13:04 | `c3413bb` | `go test ./test/ -run TestShopCheckout_LineSetMustMatch -count=1 -v` | 通った |
+| TC-240 | 手渡しの画面の同意の欄の版と印のまま宅配便で送ると、`cart_changed` に続けて Q-50 の文、同意の欄は宅配便の文で印が無い | 2026-12-21 13:04 | `c3413bb` | `go test ./test/ -run TestShopCheckout_ConsentVersionMustMatch -count=1 -v` | 通った |
+| TC-242 | htmx で M1・東京都、続けて M4 を送ると、差し替える節の中に表示した時の受け取り方 4・都道府県・合計 3,500・数量・単価の隠した欄 | 2026-12-21 13:04 | `c3413bb` | `go test ./test/ -run TestShopCheckout_ShownValuesAreSwapped -count=1 -v` | 通った |
+| TC-23 | B を非公開・価格を空・削除にすると、決済へ進めず行へのリンクつきの原因。B を外すと進める | 2026-12-21 13:04 | `c3413bb` | `go test ./test/ -run TestShopCheckout_UnavailableLineBlocks -count=1 -v` | 通った |
+| TC-35 | 受け取り方を選ばないと `method_required`、宅配便で都道府県を選ばないと `prefecture_required`。合計を出さず作成の要求0回 | 2026-12-21 13:04 | `c3413bb` | `go test ./test/ -run TestShopCheckout_NeedsMethodAndPrefecture -count=1 -v` | 通った |
+| TC-69 | 受け取り方の無い直接の要求で `method_required`、作成の要求0回 | 2026-12-21 13:04 | `c3413bb` | 同上 | 通った |
+| TC-43 | B×3・A×1、宅配便・沖縄県で、B が届けられない原因、送料に「¥0」が無い、作成の要求0回 | 2026-12-21 13:04 | `c3413bb` | `go test ./test/ -run TestShopCheckout_NotShippableBlocks -count=1 -v` | 通った |
+| TC-222 | 上限を2に下げた後の A×3 で `quantity_limit`、「失敗」の一覧と行の文、作成の要求0回 | 2026-12-21 13:04 | `c3413bb` | `go test ./test/ -run TestShopCheckout_OverLimitBlocks -count=1 -v` | 通った |
+| TC-73 | 範囲「受注生産だけ」で受注生産の B、範囲「全注文」で在庫品の A、どちらも同意なしで `consent_required` | 2026-12-21 13:04 | `c3413bb` | `go test ./test/ -run TestShopCheckout_ConsentRequired -count=1 -v` | 通った |
+| TC-74 | 同意すると進め、注文の同意が「あり」で時刻が今。同意の欄に宛先・形式。引渡時期は受注生産の目安 | 2026-12-21 13:04 | `c3413bb` | 同上 | 通った |
+| TC-76 | 出荷の知らせ on・在庫品だけ・宅配便で同意の欄が任意、同意なしで進め、同意「なし」 | 2026-12-21 13:04 | `c3413bb` | `go test ./test/ -run TestShopCheckout_OptionalConsent -count=1 -v` | 通った |
+| TC-77 | 出荷の知らせ on で手渡し、off で宅配便、どちらも同意の欄が無く進める。手渡しは届け先を集めず、引渡時期は受け取り方の説明、送料は定額 500 | 2026-12-21 13:04 | `c3413bb` | 同上 | 通った |
+| TC-65 | 偽の Stripe の 500・429・400・401・時間切れ（時間切れを 0.5 秒に差し替え、2 秒待たせる）・接続を拒む で、503、開けなかった文、注文0件、カートは前のまま、L-2 の段 `stripe_create` と種類（と状態コード、400 は短いコード）。相手の本文と鍵が画面とログに無い | 2026-12-21 13:04 | `c3413bb` | `go test ./test/ -run TestShopCheckout_StripeFailureKeepsCart -count=1 -v` | 通った |
+| TC-65 | 境界: 時間切れより前の遅い応答（0.3 秒、時間切れ 2 秒）は待って受ける | 2026-12-21 13:04 | `c3413bb` | `go test ./test/ -run TestShopCheckout_SlowAnswerIsAccepted -count=1 -v` | 通った |
+| TC-66 | 失敗（接続を拒む、を除く5件）の後に偽の Stripe を戻して押すと、決済待ちの注文が1件だけ | 2026-12-21 13:04 | `c3413bb` | `go test ./test/ -run TestShopCheckout_StripeFailureKeepsCart -count=1 -v` | 通った |
+| TC-90 | 合計の違う応答、ホストの違う URL、`http://` の URL で、503・開けなかった文、終了の要求が1回（作った画面の識別子へ）、注文0件、画面に URL が無い | 2026-12-21 13:04 | `c3413bb` | `go test ./test/ -run TestShopCheckout_BadAnswerIsExpired -count=1 -v` | 通った |
+| TC-205 | (1) 1回目がぶつかり2回目の番号で保存、作成の要求1回。(2) 3回ともぶつかると作成の要求0回、終了の要求0回、注文0件、L-2 の段 `store`・種類 `conflict` | 2026-12-21 13:04 | `c3413bb` | `go test ./test/ -run TestShopCheckout_NumberCollision -count=1 -v` | 通った（(2) の期待値を直した。下の「テストケースの期待値を直したもの」） |
+| TC-87 | 接頭辞と32種の8文字、1,000個で32種を全部使い、連番でない。決めたバイトの並びから決めた番号 | 2026-12-21 13:04 | `c3413bb` | `go test ./features/shop/ -run TestOrderNumber -count=1 -v` | 通った（実装の後に書いた。誤りを入れた版で確かめた） |
+| TC-88 | 同じ注文番号の注文を2つ入れると2つ目が失敗 | 2026-12-21 13:04 | `c3413bb` | `go test ./test/ -run TestShopCheckout_NumberIsUnique -count=1 -v` | 通った（制約は TASK-1 からある。実装の前から通る） |
+| TC-189 | TASK-8 の部分: `shop_orders.number` の一意の制約を外した版で TC-88 が落ちる | 2026-12-21 12:50 | `e2703f2` の作業ツリー | `migration.sql` の `UNIQUE` を外して `go test ./test/ -run 'ShopCheckout_NumberIsUnique' -count=1`、戻した | 通った（外した版で「saved two orders with the same number」で落ちた） |
+| TC-29 | `POST /cart/checkout` を Origin だけ違う・same-site・cross-site・見出しなしで送ると 403 と短い文、出来事 `shop request rejected` が4行、作成の要求0回 | 2026-12-21 13:04 | `c3413bb` | `go test ./test/ -run TestShopCheckout_RejectsForeignAndStale -count=1 -v` | 通った |
+| TC-30 | 同じオリジンの要求は受け付けて決済が始まる | 2026-12-21 13:04 | `c3413bb` | 同上 | 通った |
+| TC-194 | `POST /cart/checkout` を CSRF の値なし・違う値で送ると 403、作成の要求0回。セッションの無い要求は空のカートへ | 2026-12-21 13:04 | `c3413bb` | 同上 | 通った |
+| TC-67 | 決済の画面を作った後に `cancel_url` を開くと、カートは前のまま、注文は決済待ちのまま | 2026-12-21 13:04 | `c3413bb` | `go test ./test/ -run TestShopCheckout_CancelChangesNothing -count=1 -v` | 通った |
+| TC-32 | スクリプトを動かさずに応答のフォームだけを辿って、入れる→数量→計算し直す→同意→決済へ進む→偽の Stripe の決済の画面へ | 2026-12-21 13:04 | `c3413bb` | `go test ./test/ -run TestShopCheckout_FollowsFormsOnly -count=1 -v` | 通った |
+| TC-26 | 価格を 3,500 に上げた後、変わる前の画面（3,000）から送ると行の価格は 3,000 のままで前の価格を示し、決済の単価は 3,500 | 2026-12-21 13:04 | `c3413bb` | `go test ./test/ -run TestShopCheckout_UsesTodaysPrice -count=1 -v` | 通った |
+| TC-182 | TASK-8 の部分: L-1 が決済を始めた時だけ1行（注文番号・行の数・合計）、L-2 が失敗の時だけ1行（段・種類・状態コード・コード）。決済の画面の識別子と URL、相手の本文、鍵がログに無い | 2026-12-21 13:04 | `c3413bb` | `go test ./test/ -run 'TestShopCheckout_(StartsWithServerAmounts｜StripeFailureKeepsCart｜NumberCollision｜CartMovedDuringCreate)' -count=1 -v`（｜は縦棒） | 通った（残りの出来事は TASK-9 からの作業） |
+| 当てはまらない | 決済の画面を作っている間にカートの行を外した・足した・数を変えたら、注文を保存せず、作った画面を終わらせ、計算し直した文、L-2 の段 `store`・種類 `conflict`（DD-8 の手順4、形式モデルの I-1） | 2026-12-21 13:04 | `c3413bb` | `go test ./test/ -run TestShopCheckout_CartMovedDuringCreate -count=1 -v` | 通った |
+| 当てはまらない | 決済待ちの注文があると、新しい決済の画面を作らず `checkout_previous_open` の文（SHOP-INV-55 の保守的な部分。始め直しは TASK-20） | 2026-12-21 13:04 | `c3413bb` | `go test ./test/ -run TestShopCheckout_PreviousOpenStops -count=1 -v` | 通った |
+| 当てはまらない | review-brief-9 の R4-2: 上限を超えた htmx の送信でも、行の集まりがカートと違えば `HX-Redirect` | 2026-12-21 13:04 | `c3413bb` | `go test ./test/ -run TestShopCartHTMX_ErrorReopensWhenLinesDiffer -count=1 -v` | 通った（実装の前は 200 の画面で落ちた） |
+| E2E-4 | 本物の Chrome で、同意して「決済へ進む」→ `https://checkout.stripe.com/c/pay/cs_test_1` → 支払わずに戻る → カートの画面で中身が前のまま、支払い済み0件、決済待ち1件 | 2026-12-21 13:04 | `c3413bb` | `CHROME_PATH=/opt/pw-browsers/chromium go test ./test/browser/ -run TestCheckout_BackFromStripeChangesNothing -count=1 -v` | 通った |
+| E2E-5 | 本物の Chrome で、500 → 時間切れ → 戻して3回目、失敗のたびに開けなかった文と同意の印が残り、3回目で決済の画面へ、決済待ちは1件だけ | 2026-12-21 13:04 | `c3413bb` | `CHROME_PATH=/opt/pw-browsers/chromium go test ./test/browser/ -run TestCheckout_RetryAfterStripeFails -count=1 -v` | 通った |
+| 当てはまらない | リポジトリの全部（`go vet ./...` と `go test ./... -count=1`） | 2026-12-21 13:04 | `c3413bb` | `go vet ./... && go test ./... -count=1` | 落ちた（`TestFetch_RealDialerBlocks` だけ。変更の前からの失敗） |
+| 当てはまらない | `test/browser` の全部 | 2026-12-21 13:05 | `c3413bb` | `CHROME_PATH=/opt/pw-browsers/chromium go test ./test/browser/ -count=1` | 落ちた（パスキーの2つの試験だけ。変更の前からの失敗） |
+
+- 実装の前（`handleCheckout` が 501 を返す版）に流し、TC-88 のほかはどれも 501 か、隠した欄が無いことで落ちることを見た。TC-88 は TASK-1 の制約で前から通る。
+- ブラウザの試験を作る中で、試験の側の誤りを1つ見つけた。試験の Cookie の置き方（`setCookie`）は `SameSite=Strict` だが、キットのセッションの Cookie は `Lax`。Strict のままだと、決済の画面から戻る移動（別のサイトからの移動）で Cookie が送られず、空のカートに見える。決済の試験では、キットと同じ `Lax` で置く（`siteCookie`）。キットの Cookie が `Lax` であることで、戻った時にカートが見える。
+
+### テストケースの期待値を直したもの
+
+- TC-205 の (2): 期待値は「作った決済の画面を終わらせる（終了の要求1回）」だったが、実装では注文番号を決済の画面を作る前に DB で確かめる（`freshOrderNumber`）。3回ともぶつかれば決済の画面を作らない（作成の要求0回）ので、終わらせる画面が無い。決済の画面を無駄に作らないこと、Stripe への要求を減らすこと、冪等キーが番号から作られるので番号を決めてから作るのが筋であること、が理由。保存の時にぶつかった場合（確かめた後に別の要求が同じ番号を入れた）は、作った画面を終わらせて `checkout_unavailable` にする（`SavePendingOrder` の `errNumberTaken`）。test-cases.md の期待値を直し、ここに理由を書いた。設計の DD-8 の手順3「新しい注文番号を作り、決済の作成の要求を送る」とは食い違わない。
+
+### 誤りを入れた版（`dev-test-first` の手順3a）
+
+試験は実装の前に書いたが、実装の後に最初から全部通ったので、守る分岐を1つずつ壊した版を流した（作業ツリーで書き換えて戻した）。
+
+| 入れた誤り | 落ちたテスト |
+|---|---|
+| 応答の合計を比べない | TC-90 |
+| 応答の URL が https かを見ない | TC-90 |
+| 応答の URL のホストを見ない | TC-90 |
+| 添えた合計を比べない | TC-63 |
+| 添えた都道府県を比べない | TC-63（都道府県。合計は同じ） |
+| 添えた受け取り方を比べない | 最初は生き残った（受け取り方を変えると合計も変わる）。合計の同じ受け取り方（M3）の場合を足した |
+| 添えた単価を比べない | TC-63（単価） |
+| 添えた数量を比べない | 最初は生き残った（数量を変えると合計も変わる）。合計も合わせて書き換えた場合を足した |
+| 行の集まりを比べない | TC-241 |
+| 同意の欄の版を比べない | TC-240 |
+| 版が違っても同意を受ける | TC-240 |
+| 同意が要るのに無くても進める | TC-73 |
+| Link を出さない指定を付けない | TC-83 |
+| Link の設定を見ない（いつも出さない） | TC-84 |
+| 買えない行を原因にしない | TC-23 |
+| 送れない行を原因にしない | TC-43 |
+| 上限より多い行を原因にしない | TC-222 |
+| 番号のぶつかりを見ない | TC-205 |
+| 決済待ちの注文があっても作る | `TestShopCheckout_PreviousOpenStops` |
+| 応答が合わないときに画面を終わらせない | TC-90 |
+| CSRF の値を確かめない | TC-194 |
+| 出どころを確かめない | TC-29 |
+| 429 を種類 `rate_limited` に分けない | TC-65 |
+| htmx の上限の誤りの応答で行の集まりを比べない（R4-2） | `TestShopCartHTMX_ErrorReopensWhenLinesDiffer` |
+| 保存の時にカートの行の数を比べない | 最初は生き残った（行を外す場合は行ごとの比べで止まる）。作っている間に行を足す場合を足した |
+| 保存の時にカートの行の数量を比べない | `TestShopCheckout_CartMovedDuringCreate`（数を変えた） |
+| 注文の行の単価に、カートに入れた時の価格を使う | 生き残った。決済へ進めるのは、添えた単価が今の価格と同じときだけで、そのとき `UpdateCart` が行の価格を今の価格に揃えるので、成功の経路では2つは必ず同じ（同じ動きの誤り）。残した |
+| 注文番号の5ビットの区切りを4ビットにする | 最初は生き残った。決めたバイトの並びから決めた番号になる場合を `TestOrderNumber_FixedBytes` に足した |
+| 注文番号に5バイト目を使わない | 同上 |
+| 注文番号の文字を32種でなく16種から選ぶ | `TestOrderNumber_PrefixAndAlphabet` |
+
+### 差分の点検（実装した側が読んで点検した記録。実行した検証ではない）
+
+- 点検した版: `c3413bb`。日時: 2026-12-21。手段: 読んだ。hideshi/agent-skills は点検の前に取り直した（`99e361c` のまま）。
+- 集めた期待: tasks.md の TASK-8 の終わりの条件（R4-1〜R4-3 を含む）、DD-4（計算済みの値、失敗の返し方）、DD-5（`cart_changed`・`checkout_unavailable`・`checkout_previous_open`）、DD-8（決済の作成の要求、手順1〜5、相手の失敗の分け方）、DD-9（L-1・L-2）、DD-13（Stripe の決済の画面に出す文）、SCR-3 の「失敗」、SHOP-INV-56、Q-50。
+
+| 観点 | 照らした期待 | 見た・見なかった |
+|---|---|---|
+| 置き場所 | DD-2 | 見た。通信は `stripe.go`、照らし合わせと手順は `checkout.go`、保存は `order_store.go`、送料の計算は `calc.go` のまま |
+| 外へ送る値 | DD-8、承認境界3 | 見た。要求の欄は試験で数まで固定した。届け先・メールアドレス・送り状番号を送らない |
+| 記録 | DD-9 | 見た。決済の画面の識別子・URL・相手の本文・鍵を出さない |
+| テスト | 結んだケース | 見た |
+
+| 指摘 | 重大度 | 箇所 | 期待と実際 | 扱い |
+|---|---|---|---|---|
+| V-1 | 中 | 決済待ちの注文があるとき | 期待: DD-8 の手順2（前の画面を終わらせてから作る）。実際: TASK-8 では作らずに `checkout_previous_open` の文を出すだけ。決済の画面から戻った人は、前の画面の期限（60分）と J-2（後の作業）まで、もう一度「決済へ進む」を押せない | 残した。TASK-20 で手順2を作る。それまでは公開しない（T-29 と同じく、依頼者に伝える） |
+| V-2 | 中 | `custom_text.submit` の文 | 期待: DD-8 の未確認（文字数の上限と日本語の表示）。実際: 長さを切っていない。受注生産の目安が多いと Stripe が作成を拒みうる（拒まれれば `checkout_unavailable` で、請求は起きない） | 残した。人が Stripe のテスト環境で確かめる（下の「未実施の検証」） |
+| V-3 | 低 | 失敗の画面の状態コード | 期待: DD-4（Stripe や DB の障害は 503、ほかは 200）。実際: `checkout_unavailable` は 503、業務の失敗と `checkout_previous_open` は 200、作っている間にカートが変わったときは 200 | 残した |
+| V-4 | 低 | 所有者ごとの排他 | 期待: DD-8 の手順1。実際: 所有者の識別子の hash で 64 に分けた排他（所有者ごとに作ると数が増え続けるため）。違う所有者が同じ排他に当たると順番待ちになるだけ。プロセスの中だけなので、最後の線は保存の時の確かめ（形式モデルの I-1） | 残した |
+| V-5 | 低 | Core の `choices` | 期待: SCR-3 の「失敗」のリンクの先は受け取り方の最初のラジオ。実際: Core の部品 `choices` の最初の選択肢に、組の `ID` を `id` として付けた（どの画面の組にも付く。ほかの `id` とぶつからないことを確かめた）。`docs/components.md` に書いた | 残した |
+
+### 方針外の課題
+
+- TASK-6 の記録と同じ（`test/browser` の2つのパスキーの試験、`TestFetch_RealDialerBlocks`、いくつかの古い試験の `gofmt -l`）。
+
+### 未実施の検証
+
+- 人が Stripe のテスト環境で、決済の画面の表示（明細・送料・受け取り方の名前・`custom_text` の文と日本語・電話番号の欄・Link が出ないこと）を確かめる（tasks.md の TASK-8 の終わりの条件、acceptance.md の AC-25 の決め）。この環境からは Stripe へつなげない。
+- 独立したレビュー（Fable のセッション）。
+- 画面の写しは撮り直していない（失敗の一覧は新しい表示。レビューで要るなら撮る）。
