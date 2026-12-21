@@ -136,6 +136,44 @@ func TestShopCartHTMX_RemovingALineReopens(t *testing.T) {
 	}
 }
 
+// TestShopCartHTMX_OtherTabChangesReopen は、htmx の送信の行の集まりが今のカートの行の集まりと違うとき（ほかのタブで外した・足した）、
+// 画面ごと開き直させることを確かめます（TC-239、再々レビューの R3-2）。
+// 不変条件: SHOP-INV-51
+func TestShopCartHTMX_OtherTabChangesReopen(t *testing.T) {
+	e := newShopCatalog(t, true)
+	it := e.seedF1()
+	b := e.browser()
+	b.add(it.A, "1")
+	b.add(it.B, "1")
+	// ほかのタブで A を外した後の、古い画面からの送信
+	b.hxUpdate(url.Values{"qty-" + it.A: {"0"}, "qty-" + it.B: {"1"}})
+	w := b.hxUpdate(choose("1", "13", url.Values{"qty-" + it.A: {"1"}, "qty-" + it.B: {"2"}, "consent": {"1"}}))
+	if w.Code != http.StatusOK || w.Header().Get("HX-Redirect") != "/cart?notice=updated&method=1&pref=13" || w.Body.Len() != 0 {
+		t.Errorf("removed elsewhere: code %d, HX-Redirect %q, body %d bytes", w.Code, w.Header().Get("HX-Redirect"), w.Body.Len())
+	}
+	if lines := b.lines(); len(lines) != 1 || lines[it.B] != 2 {
+		t.Errorf("lines = %v", lines)
+	}
+	// ほかのタブで C を足した後の、古い画面からの送信
+	b.add(it.C, "1")
+	w = b.hxUpdate(url.Values{"qty-" + it.B: {"1"}})
+	if w.Code != http.StatusOK || w.Header().Get("HX-Redirect") != "/cart?notice=updated" || w.Body.Len() != 0 {
+		t.Errorf("added elsewhere: code %d, HX-Redirect %q, body %d bytes", w.Code, w.Header().Get("HX-Redirect"), w.Body.Len())
+	}
+	// 数は同じで中身が違う（ほかのタブで B を外して A を足した後に、B・C の画面から送る）
+	b.hxUpdate(url.Values{"qty-" + it.B: {"0"}, "qty-" + it.C: {"1"}})
+	b.add(it.A, "1")
+	w = b.hxUpdate(url.Values{"qty-" + it.B: {"1"}, "qty-" + it.C: {"1"}})
+	if w.Header().Get("HX-Redirect") != "/cart?notice=updated" {
+		t.Errorf("swapped elsewhere: code %d, HX-Redirect %q", w.Code, w.Header().Get("HX-Redirect"))
+	}
+	// 同じ行の集まりなら、開き直させずにその場で差し替える
+	w = b.hxUpdate(url.Values{"qty-" + it.A: {"1"}, "qty-" + it.C: {"1"}})
+	if w.Code != http.StatusOK || w.Header().Get("HX-Redirect") != "" {
+		t.Errorf("same lines: code %d, HX-Redirect %q", w.Code, w.Header().Get("HX-Redirect"))
+	}
+}
+
 // TestShopCartHTMX_LimitErrorInPlace は、htmx の送信で上限を超えたとき、何も変えずに行の誤りつきの画面を返し、読み上げの段落で誤りを先に伝えることを確かめます（TC-231、RR-7）。
 // 不変条件: SHOP-INV-6
 func TestShopCartHTMX_LimitErrorInPlace(t *testing.T) {

@@ -504,9 +504,9 @@
 ## Q-48
 
 - 質問文: カートのレビューの一巡（review-brief-6 から）で、3回目の変更要求（review-brief-8。中2件、高は無し）が出ました。周回の上限（2）を超えたので、直す前に決めてください。案A（担当のおすすめ）: もう1周直す。R3-1（試験のコメントの規則の番号を外し、全体の試験を流す）、R3-2（決済へ進むときの照らし合わせに、同意の欄の版・行の集まり・受け取り方と都道府県の hidden を足し、DD-1 に脅威の行、テストケースを足す。htmx の応答でも、送られた行がカートの行と違えば開き直させる）、R3-3・R3-4（ブラウザの試験）を直し、直した所だけを Fable に再レビューしてもらう。案B: R3-2〜R3-4 を方針外の課題の記録に切り出し、完了前の監査へ進む（R3-1 を直さないと全体の試験が落ちたまま、R3-2 は安全の中の指摘なので、監査で止まりうる）。案C: ここで作業を止める
-- 回答:
+- 回答: 「いいよ」（2026-12-21。案A）
 - 備考: Fable の再々レビュー（[review-brief-8.md](review-brief-8.md) の結果）から。高と中の件数の移りは、review-brief-6 が高0・中4、review-brief-7 が高0・中3、review-brief-8 が高0・中2
 - 論点の名: カートのレビューの周回の上限を超えた後の進め方
-- 状態: 回答待ち
-- 対象: [verification.md](verification.md) の「再々レビュー（review-brief-8）の結果と扱い」、[tasks.md](tasks.md) の TASK-8・TASK-22
-- 回答の戻し先: 作業の一覧
+- 状態: 確定
+- 対象: [verification.md](verification.md) の「再々レビュー（review-brief-8）の結果と扱い」、[tasks.md](tasks.md) の TASK-8・TASK-22、[domain-model.md](domain-model.md) の SHOP-INV-56、[design.md](design.md) の DD-1（T-29）・DD-10（G-17）、[screens.md](screens.md) の SCR-3
+- 回答の戻し先: 作業の一覧、モデル（SHOP-INV-56 に同意の欄の版と行の集まりを足した。質問文の案Aのとおり）、設計、画面の設計

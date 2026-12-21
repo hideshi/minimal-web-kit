@@ -433,13 +433,27 @@ func (f *Feature) handleUpdate(w http.ResponseWriter, r *http.Request) {
 		if q := choice.query(); q != "" {
 			target += "&" + q
 		}
+		reopen := false
 		for _, ch := range changes {
 			if ch.Quantity == 0 {
 				// 行を外した。行の並びが変わるので、画面ごと開き直させる（Q-46 の案A。同意は運ばない）
-				w.Header().Set("HX-Redirect", target)
-				w.WriteHeader(http.StatusOK)
+				reopen = true
+			}
+		}
+		if !reopen {
+			// 送られた行の集まりが今のカートと違う（ほかのタブで外した・足した）。差し替えでは行が増減しないので、
+			// 画面ごと開き直させる（再々レビューの R3-2。決済へ進むときも同じ違いで止める。TASK-8）
+			lines, err := f.store.CartLines(r.Context(), string(owner), f.now())
+			if err != nil {
+				f.cartFail(w, err)
 				return
 			}
+			reopen = !sameLineSet(changes, lines)
+		}
+		if reopen {
+			w.Header().Set("HX-Redirect", target)
+			w.WriteHeader(http.StatusOK)
+			return
 		}
 		// htmx の送信には、移動でなく計算し直した画面を返す。差し替えるのは表示の部分だけ（TASK-22、Q-46）
 		f.showCart(w, r, http.StatusOK, nil, "", "", choice)
@@ -451,6 +465,23 @@ func (f *Feature) handleUpdate(w http.ResponseWriter, r *http.Request) {
 		target += "&" + q
 	}
 	http.Redirect(w, r, target+"#cart-total", http.StatusSeeOther)
+}
+
+// sameLineSet は、送られた行の項目の集まりが、カートの行の項目の集まりと同じかです。
+func sameLineSet(changes []cartChange, lines []cartLine) bool {
+	if len(changes) != len(lines) {
+		return false
+	}
+	posted := make(map[int64]bool, len(changes))
+	for _, ch := range changes {
+		posted[ch.ItemID] = true
+	}
+	for _, l := range lines {
+		if !posted[l.ItemID] {
+			return false
+		}
+	}
+	return true
 }
 
 // parseCartForm は、qty-{項目} と price-{項目} の組を読みます。形の誤りは ok が false です。

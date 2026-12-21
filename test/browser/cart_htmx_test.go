@@ -36,9 +36,12 @@ type cartFixture struct {
 	qty          func(item int64) int
 	// slow と fail は、カートの POST を遅らせる・500 で返す切り替えです（送信中の操作と失敗を作る。再レビューの RR-4）
 	slow, fail *atomic.Bool
+	// failed は、fail で 500 を返した数です（失敗の応答が返ったことを待つ。再々レビューの R3-3）
+	failed *atomic.Int32
 }
 
-func newCartFixture(t *testing.T) cartFixture {
+// newCartFixture は、試験のサーバーを起動します。override は、設定の名前と値の組で、既定の設定を差し替えます。
+func newCartFixture(t *testing.T, override ...string) cartFixture {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -58,6 +61,9 @@ func newCartFixture(t *testing.T) cartFixture {
 			t.Fatal(err)
 		}
 		env[name] = file
+	}
+	for i := 0; i+1 < len(override); i += 2 {
+		env[override[i]] = override[i+1]
 	}
 	for k, v := range env {
 		t.Setenv(k, v)
@@ -81,10 +87,11 @@ func newCartFixture(t *testing.T) cartFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	slow, fail := &atomic.Bool{}, &atomic.Bool{}
+	slow, fail, failed := &atomic.Bool{}, &atomic.Bool{}, &atomic.Int32{}
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost && r.URL.Path == "/cart" {
 			if fail.Load() {
+				failed.Add(1)
 				http.Error(w, "試験の失敗", http.StatusInternalServerError)
 				return
 			}
@@ -103,7 +110,7 @@ func newCartFixture(t *testing.T) cartFixture {
 	db := core.DB()
 	items := catalog.NewStore(db)
 	ctx := context.Background()
-	f := cartFixture{origin: origin, slow: slow, fail: fail}
+	f := cartFixture{origin: origin, slow: slow, fail: fail, failed: failed}
 	f.glove, _ = items.Save(ctx, 0, catalog.Input{Title: "試験の手袋"})
 	f.stick, _ = items.Save(ctx, 0, catalog.Input{Title: "試験の棒"})
 	token := "0123456789abcdef0123456789abcdef"
@@ -256,15 +263,56 @@ func TestCartHTMX_FailureLeavesTheButton(t *testing.T) {
 	f.fail.Store(true)
 	b.do(t, chromedp.Click(`input[name="method"][value="1"]`))
 	_ = evaluate[any](t, b, change("cart-pref", "13"))
+	// 2つの送信の失敗の応答が返り、送信が終わるまで待つ（送信が起きずに通らないように。再々レビューの R3-3）
+	deadline := time.Now().Add(10 * time.Second)
+	for f.failed.Load() < 2 && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if n := f.failed.Load(); n < 2 {
+		t.Fatalf("failed requests = %d, want 2", n)
+	}
 	b.waitFor(t, idle)
 	if got := evaluate[string](t, b, `(`+totalCell+`)`); got != "受け取り方を選ぶと計算します" {
 		t.Errorf("the failed request changed the total: %q", got)
 	}
-	// 案内の文は置かない。古い合計のまま進もうとしても、決済へ進むときの照らし合わせ（SHOP-INV-56。TASK-8）で止める（Q-47）
+	// 案内の文は置かない。古い合計のまま進もうとしても、決済へ進むときの照らし合わせ（TASK-8）で止める（Q-47）
 	if evaluate[bool](t, b, `document.body.textContent.includes("変わらないときは")`) {
 		t.Error("the hint about the button is back")
 	}
 	f.fail.Store(false)
 	b.do(t, chromedp.Click(`#cart-form button.btn-secondary`))
 	b.waitFor(t, `location.search.includes("notice=updated") && (`+totalCell+`) === "¥800（東京都）"`)
+}
+
+// TestCartHTMX_ConsentChangesWithTheMethod は、出荷の知らせを送る構成で、受け取り方を変えて同意の文が変わると、
+// 印を外した新しい欄に差し替わり、文が変わらない送信では印が残ることを確かめます（TC-236 のブラウザでの確かめ。再々レビューの R3-4）。
+func TestCartHTMX_ConsentChangesWithTheMethod(t *testing.T) {
+	f := newCartFixture(t, "SHOP_SHIPMENT_MAIL", "on")
+	b := newBrowser(t)
+	b.do(t, setCookie(f.origin, f.cookie), chromedp.Navigate(f.origin+"/cart"))
+	b.waitFor(t, `window.htmx && document.getElementById("cart-fields")`)
+	const text = `document.getElementById("cart-consent-block").textContent`
+	// 手渡し: 受付のお知らせだけの文。印を付ける
+	b.do(t, chromedp.Click(`input[name="method"][value="2"]`))
+	b.waitFor(t, idle+` && document.getElementById("cart-status").textContent.includes("合計")`)
+	if got := evaluate[string](t, b, text); strings.Contains(got, "発送のお知らせ") {
+		t.Errorf("hand delivery consent = %q", got)
+	}
+	b.do(t, chromedp.Click("#cart-consent"))
+	b.waitFor(t, idle)
+	// 宅配便: 発送のお知らせを含む文に変わり、印は外れる
+	b.do(t, chromedp.Click(`input[name="method"][value="1"]`))
+	b.waitFor(t, idle+` && (`+text+`).includes("発送のお知らせ（運送会社と送り状番号）")`)
+	if evaluate[bool](t, b, `document.getElementById("cart-consent").checked`) {
+		t.Error("the consent to the old text was kept for the new text")
+	}
+	// 文の変わらない送信（都道府県）では、付けた印が残る
+	b.do(t, chromedp.Click("#cart-consent"))
+	b.waitFor(t, idle)
+	_ = evaluate[any](t, b, change("cart-pref", "13"))
+	b.waitFor(t, idle+` && (`+totalCell+`) === "¥800（東京都）"`)
+	if !evaluate[bool](t, b, `document.getElementById("cart-consent").checked`) {
+		t.Error("the consent was cleared although the text did not change")
+	}
+	b.noErrors(t)
 }
