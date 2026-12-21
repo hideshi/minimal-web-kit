@@ -49,9 +49,11 @@ type Feature struct {
 	stripeTimeout time.Duration
 	// checkoutLocks は、所有者ごとに決済の開始を1つずつにする排他です（SHOP-INV-55。プロセスの中だけ）。
 	// 使っている間だけ所有者の欄を持ち、使い終えたら消す（数が増え続けず、違う所有者どうしは待たない）
-	checkoutMu    sync.Mutex
-	lockWait      time.Duration // 試験が差し替えた待つ時間（0 なら既定）
-	checkoutLocks map[string]*ownerLock
+	checkoutMu sync.Mutex
+	lockWait   time.Duration // 試験が差し替えた待つ時間（0 なら既定）
+	// checkoutDeadline は、試験が差し替えた「決済へ進む」全体の期限（0 なら既定）
+	checkoutDeadline time.Duration
+	checkoutLocks    map[string]*ownerLock
 }
 
 // TestHooks は、試験が差し替える時刻・乱数・Stripe の時間切れです（design.md の DD-2 の R-12 と「試験のための入口」）。
@@ -62,6 +64,8 @@ type TestHooks struct {
 	StripeTimeout time.Duration
 	// LockWait は、同じ所有者の前の「決済へ進む」を待つ時間です（0 なら既定）。
 	LockWait time.Duration
+	// CheckoutDeadline は、「決済へ進む」全体の期限です（0 なら既定）。
+	CheckoutDeadline time.Duration
 }
 
 // SetTestHooks は、試験のための差し替えを入れます。Init の前でも後でも呼べます。
@@ -74,6 +78,9 @@ func (f *Feature) SetTestHooks(h TestHooks) {
 	}
 	if h.LockWait > 0 {
 		f.lockWait = h.LockWait
+	}
+	if h.CheckoutDeadline > 0 {
+		f.checkoutDeadline = h.CheckoutDeadline
 	}
 	if h.StripeTimeout > 0 {
 		f.stripeTimeout = h.StripeTimeout

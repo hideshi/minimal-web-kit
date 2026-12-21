@@ -108,7 +108,14 @@ func (f *Feature) handleCheckout(w http.ResponseWriter, r *http.Request) {
 	}
 	defer unlock()
 
-	ctx := r.Context()
+	// 始め直しと作成と保存を合わせた全体に、1つの期限を掛ける（待ち3秒と合わせて、書き込みの時間切れ15秒に収める。
+	// review-brief-12 の R7-2）
+	deadline := f.checkoutDeadline
+	if deadline <= 0 {
+		deadline = checkoutDeadline
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), deadline)
+	defer cancel()
 	now := f.now()
 	before, err := f.store.CartLines(ctx, owner, now)
 	if err != nil {
@@ -304,9 +311,16 @@ func (f *Feature) restart(ctx context.Context, w http.ResponseWriter, owner stri
 	if !found {
 		return restartGo
 	}
-	_, expireErr := f.stripe.expireSession(ctx, sessionID)
+	// 終わったとするのは、応答が同じ画面の expired を示したときだけ（200 でも中身を確かめる。review-brief-12 の R7-1）
+	ended, expireErr := f.stripe.expireSession(ctx, sessionID)
+	if expireErr == nil && (ended.ID != sessionID || ended.Status != "expired") {
+		expireErr = &stripeError{Kind: kindUnexpected}
+	}
 	if expireErr != nil {
 		s, readErr := f.stripe.readSession(ctx, sessionID)
+		if readErr == nil && s.ID != sessionID {
+			readErr = &stripeError{Kind: kindUnexpected}
+		}
 		switch {
 		case readErr == nil && s.Status == "complete":
 			f.logCheckoutFailed(w, number, stageStripeExpire, errPreviousPaid)
@@ -338,6 +352,9 @@ type ownerLock struct {
 // checkoutLockWait は、同じ所有者の前の「決済へ進む」を待つ時間の既定です（review-brief-11 の R6-1。
 // 書き込みの時間切れ15秒より十分短くし、待った後の Stripe への要求で応答を返せなくならないようにする）。
 const checkoutLockWait = 3 * time.Second
+
+// checkoutDeadline は、排他を取った後の「決済へ進む」全体の期限の既定です（review-brief-12 の R7-2）。
+const checkoutDeadline = 10 * time.Second
 
 // lockCheckout は、所有者の決済の開始の排他を取り、外す関数を返します。決めた時間のうちに取れなければ ok は偽です。
 // 違う所有者は待たせない。使う要求がいなくなったら所有者の欄を消す。

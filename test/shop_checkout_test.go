@@ -63,6 +63,8 @@ type fakeStripe struct {
 	expireStatus int           // 0 でなければ、終了の要求にこの状態コードを返す
 	expireDelay  time.Duration // 終了の応答を返すまで待つ
 	readStatus   int           // 0 でなければ、状態を読む要求にこの状態コードを返す
+	expireBody   string        // 空でなければ、終了の要求に 200 でこの本文を返す（状態は変えない。review-brief-12 の R7-5）
+	readBody     string        // 空でなければ、状態を読む要求に 200 でこの本文を返す
 }
 
 func newFakeStripe(t *testing.T) *fakeStripe {
@@ -112,8 +114,13 @@ func (f *fakeStripe) serve(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/v1/checkout/sessions/") && strings.HasSuffix(r.URL.Path, "/expire"):
 		f.expires = append(f.expires, call)
 		id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/v1/checkout/sessions/"), "/expire")
-		status, delay, state := f.expireStatus, f.expireDelay, f.states[id]
+		status, delay, state, body := f.expireStatus, f.expireDelay, f.states[id], f.expireBody
 		f.mu.Unlock()
+		if body != "" {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, body)
+			return
+		}
 		if delay > 0 {
 			select {
 			case <-time.After(delay):
@@ -138,8 +145,13 @@ func (f *fakeStripe) serve(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/checkout/sessions/"):
 		f.reads = append(f.reads, call)
 		id := strings.TrimPrefix(r.URL.Path, "/v1/checkout/sessions/")
-		status, state := f.readStatus, f.states[id]
+		status, state, body := f.readStatus, f.states[id], f.readBody
 		f.mu.Unlock()
+		if body != "" {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, body)
+			return
+		}
 		if status != 0 {
 			w.WriteHeader(status)
 			return

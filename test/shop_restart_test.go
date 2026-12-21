@@ -364,3 +364,68 @@ func TestShopRestart_TestHooksOnlyFromTests(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestShopRestart_ExpireAnswerMustSayExpired は、前の画面を終わらせる要求が 200 でも、応答が「同じ画面が終わった」と
+// 言わなければ終わったとせず、状態を読み、読んだ応答も同じ画面のものでなければ作らないことを確かめます（review-brief-12 の R7-1）。
+// 不変条件: SHOP-INV-55
+func TestShopRestart_ExpireAnswerMustSayExpired(t *testing.T) {
+	cases := []struct {
+		name, expire, read string
+		proceeds           bool
+	}{
+		{"終了が open のまま", `{"id":"cs_test_1","status":"open"}`, "", false},
+		{"終了の本文が空", `{}`, "", false},
+		{"終了が別の画面", `{"id":"cs_test_9","status":"expired"}`, "", false},
+		{"読んだのが別の画面", `{"id":"cs_test_1","status":"open"}`, `{"id":"cs_test_9","status":"expired"}`, false},
+		{"終了は空だが読むと期限切れ", `{}`, `{"id":"cs_test_1","status":"expired"}`, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			e := newCheckoutShop(t, checkoutOpts{})
+			b := e.browser()
+			b.add(e.it.A, "1")
+			e.startedCheckout(b)
+			e.stripe.set(func(f *fakeStripe) { f.expireBody, f.readBody = c.expire, c.read })
+			_, form := b.ready("1", "13")
+			w := b.checkout(form)
+			creates, _ := e.stripe.counts()
+			if c.proceeds {
+				if w.Code != http.StatusSeeOther || creates != 2 {
+					t.Fatalf("checkout = %d, creates %d", w.Code, creates)
+				}
+				return
+			}
+			if w.Code != http.StatusOK || creates != 1 {
+				t.Fatalf("checkout = %d, creates %d", w.Code, creates)
+			}
+			mustContain(t, w.Body.String(), checkoutPreviousOpen)
+			if got := e.pendingSessions(); len(got) != 1 || got[0] != "cs_test_1" {
+				t.Errorf("pending = %v", got)
+			}
+		})
+	}
+}
+
+// TestShopRestart_OneDeadlineForAll は、前の画面の終了と作成がどちらも遅いとき、「決済へ進む」全体の期限で止め、
+// 注文を残さずに開けなかった文で返すことを確かめます（review-brief-12 の R7-2）。
+// 不変条件: SHOP-INV-22
+func TestShopRestart_OneDeadlineForAll(t *testing.T) {
+	e := newCheckoutShopHooks(t, checkoutOpts{timeout: 2 * time.Second}, func(h *shop.TestHooks) { h.CheckoutDeadline = 600 * time.Millisecond })
+	b := e.browser()
+	b.add(e.it.A, "1")
+	e.startedCheckout(b)
+	e.stripe.set(func(f *fakeStripe) { f.expireDelay, f.delay = 400*time.Millisecond, 400*time.Millisecond })
+	_, form := b.ready("1", "13")
+	start := time.Now()
+	w := b.checkout(form)
+	if took := time.Since(start); took > 1500*time.Millisecond {
+		t.Errorf("took %v", took)
+	}
+	if w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("checkout = %d", w.Code)
+	}
+	mustContain(t, w.Body.String(), checkoutUnavailable)
+	if got := e.pendingSessions(); len(got) != 0 {
+		t.Errorf("pending = %v", got)
+	}
+}
