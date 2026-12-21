@@ -1411,3 +1411,58 @@ Fable のレビュー（[review-brief-15.md](review-brief-15.md)、読んだ版 
 - 実施しなかったこと: 本物の Stripe での確認、形式モデルの再検査、支払いの反映の後のカートの画面をブラウザで見ること。
 
 監査の手順1: 依頼者が Q-58 の文を採った（2026-12-21）。判定は**条件付き**のまま（残りは手順2の、Stripe のテスト環境での確認だけ）。TASK-9 の状態は「進行中」のまま、人の確認を待ちながら TASK-10 に進む。
+
+## TASK-10 完了の案内、期限切れの注文、所有者との結びつきを外す
+
+依頼者の「いいよ、Cookieの期限は延ばす案で、TASK-10に進めて」（2026-12-21）で始めた。使ったスキルは `dev-test-first`・`dev-async-execution-design`（増えた観点の照らし合わせ）・`dev-diff-check`（`fca21fb`。取り直した）。承認境界3（J-2 の Stripe への照会）は、設計で人が採ったもの（DD-7、DD-8）。`go.mod`・保存の表と列・CSS/JS・セキュリティヘッダーは変えていない。索引を1つ足した（`idx_shop_orders_linked`）。
+
+### テストする境界
+
+- HTTP の試験（`test/shop_thanks_test.go`）: `GET /shop/thanks` の応答、期限切れの通知の応答、`Purge` の後の DB の注文・カート・結びつき、偽の Stripe が受けた照会の数、ログの行。物販の時計を進めて境界を確かめる。
+- ブラウザの試験: 偽の Stripe で支払って戻ったとき、`SameSite=Lax` の Cookie が送られて番号が出ること。
+
+### 実行した検証
+
+| 区分 | ケース | 日時 | 版 | コマンド | 結果 |
+|---|---|---|---|---|---|
+| 当てはまらない | TC-18・TC-59・TC-94・TC-100・TC-101・TC-102・TC-104・TC-112・TC-113・TC-195・TC-203、TC-103（TASK-9 の試験）、TC-182 の L-6・L-13、E2E-7（一覧の表示を除く） | 2026-12-21 | `ea6980c` | `go test ./test ./features/shop -count=1` | 通った。実装の前は、完了の案内が 404、期限切れの通知が何もしない、片づけが照会しないことで落ちた |
+| 当てはまらない | 同時の要求の競合 | 2026-12-21 | `ea6980c` | `go test -race ./test -run 'TestShopThanks｜TestShopSweep｜TestShopWebhook｜TestShopRestart｜TestDomain' -count=1` | 通った |
+| 当てはまらない | 全体 | 2026-12-21 | `ea6980c` の前（後の変更は、試験の確かめの追加と文書だけ） | `go vet ./...` と `go test ./... -count=1`（3つに分けて同時に流した） | `TestFetch_RealDialerBlocks` だけ落ちた（前から） |
+| 当てはまらない | ブラウザ | 2026-12-21 | 同上 | `cd test/browser && CHROME_PATH=/opt/pw-browsers/chromium go test ./ -run 'TestCheckout｜TestCartHTMX｜TestAdminScreenshots' -count=1`（2回に分けた） | 通った。完了の案内の写しのうち、宅配便（360px）・手渡し（1100px）・番号を出せない（1100px）の3枚を目で見て、崩れは無かった |
+
+- テストケース表にまだ無い: `TestShopThanks_DeliveryFlow`（メールの設定と同意の組）、`TestShopThanks_DatabaseFailure`、`TestShopSweep_StopsOnSharedFailure`、`TestShopSweep_StoreFailure`、`TestShopSweep_TwentyAtATime` の「先頭の20件を照会できない」、`TestShopSweep_KeepsWhatItCannotRead` の「まだ開いている」「終わったが未払い」、`TestCheckout_ReturnShowsThanks`（ブラウザ）。
+- 変えた試験: `TestShopPurge_StripeEvents` は、何も無い回に `shop sweep` を出さないことに合わせた（R9-4 の決め）。
+- 後の作業で通す部分: E2E-7・TC-100 の一覧の表示（TASK-11）、TC-101 の承諾等の通知の行（TASK-15）。
+
+### 誤りを入れた版（`dev-test-first` の手順3a）
+
+`ea6980c` の前の版の写しで、1つずつ入れて確かめ、元に戻ったことを差分で確かめた。
+
+| 入れた誤り | 落ちた試験 |
+|---|---|
+| 完了の案内で所有者を見ない | `TestShopThanks_OthersSeeNothing` |
+| 支払いからちょうど1日でも番号を出す | `TestShopThanks_LinkLastsOneDay` |
+| 期限切れの通知なら、読んだ状態を見ずに消す | `TestShopWebhook_ExpiredKeepsTheRest` |
+| 決済待ちでない注文も消す | 同上 |
+| 片づけで、支払われたことを見ない | `TestShopSweep_RecoversMissedPayment` |
+| 片づけで、終わっていない注文も消す | `TestShopSweep_KeepsWhatItCannotRead` |
+| 期限ちょうどで照会する | `TestShopSweep_ExpiredOrders` |
+| 結びつきを外す時刻を1秒ずらす | `TestShopThanks_LinkLastsOneDay` |
+| 照会できない注文を後ろに回さない | `TestShopSweep_TwentyAtATime` |
+| 鍵の誤りでも照会を続ける | `TestShopSweep_StopsOnSharedFailure` |
+
+### 差分の点検（実装した側が読んで点検した記録。実行した検証ではない）
+
+| 番号 | 重大度 | 所在 | 期待と実際 | 扱い |
+|---|---|---|---|---|
+| V-1 | 低 | SCR-4 の受け取り方 | AC-63・AC-64 はどの受け取り方でも名前と説明を出すとし、SCR-4 は手渡しだけに書いていた | 受入条件に合わせた。人に採ってもらう（Q-60） |
+| V-2 | 低 | 完了の案内の「決済待ち」のほか | 支払いから1日の内に発送済み・キャンセルにしても、お礼と発送の案内を出す | 状態を変える操作がまだ無い。TASK-12 の行に足した |
+| V-3 | 低 | 完了の案内の「お送りします」 | メールの送信は TASK-14・TASK-15 まで無いので、今はその文のとおりにならない | 残した。カートの同意の文も同じで、公開はメールの作業の後 |
+| V-4 | 低 | `updated_at` | 決済待ちの注文では、最後に照会した時刻としても使う | 保持の日数（J-4）は終わった状態の注文だけが対象で、支払い済みにした時に書き直すので影響しない。DD-7 に書いた |
+| V-5 | 低 | `shop sweep` | DD-9 は毎回1行 | 何も無い回は出さない。失敗があれば最初の失敗の種類を足す（R9-4 の決め。DD-9 を直した） |
+
+### 未実施の検証
+
+- 独立したレビュー、差分の安全の点検、完了前の監査。テストと実装は同じ担当が書いたので、同じ形の読み違えは独立したレビューに委ねる。
+- 人が Stripe のテスト環境で確かめる項目に足す: 支払った後に完了の案内へ戻って番号が出ること、`checkout.session.expired` を受け口の設定に足して期限切れの注文が消えること。
+- 形式モデルの再検査（J-2 の反映は、通知の受け口と同じ `MarkPaid` を通る）。
