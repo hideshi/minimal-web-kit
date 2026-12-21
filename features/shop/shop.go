@@ -75,6 +75,10 @@ func (f *Feature) Init(db *sql.DB) error {
 	if err != nil {
 		return err
 	}
+	if cfg.OriginDiffersFromSite {
+		// 本番でこのままだと、カートへの送信が全部拒まれる（RR-6）。値は出さず、設定の名前だけを書く
+		f.logger.Warn("shop config_warning", slog.String("setting", "AUTH_ORIGIN"), slog.String("reason", "unset and differs from SITE_URL; cart requests from SITE_URL will be refused"))
+	}
 	if _, err := db.Exec(migrationSQL); err != nil {
 		return fmt.Errorf("shop migration: %w", err)
 	}

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -73,7 +74,7 @@ func TestShopCartHTMX_RecalculatesInPlace(t *testing.T) {
 	}
 }
 
-// TestShopCartHTMX_LimitErrorInPlace は、htmx の送信で上限を超えたとき、何も変えずに行の誤りつきの画面を返すことを確かめます（TC-231）。
+// TestShopCartHTMX_LimitErrorInPlace は、htmx の送信で上限を超えたとき、何も変えずに行の誤りつきの画面を返し、読み上げの段落で誤りを先に伝えることを確かめます（TC-231、RR-7）。
 // 不変条件: SHOP-INV-6
 func TestShopCartHTMX_LimitErrorInPlace(t *testing.T) {
 	e := newShopCatalog(t, true)
@@ -85,6 +86,11 @@ func TestShopCartHTMX_LimitErrorInPlace(t *testing.T) {
 		t.Fatalf("code = %d", w.Code)
 	}
 	mustContain(t, w.Body.String(), "この商品は1回のご注文で3つまでです。カートに1つ入っています。")
+	// 読み上げの段落は、変えられなかったことを合計より先に読む（RR-7）
+	status := regexp.MustCompile(`<p id="cart-status"[^>]*>([^<]*)</p>`).FindStringSubmatch(w.Body.String())
+	if status == nil || !strings.Contains(status[1], ": この商品は1回のご注文で3つまでです。") || !strings.Contains(status[1], " 商品の合計 ") {
+		t.Errorf("status = %q", status)
+	}
 	if got := b.lines()[it.A]; got != 1 {
 		t.Errorf("line = %d, want 1", got)
 	}
@@ -106,5 +112,22 @@ func TestShopCartHTMX_OpeningDoesNotAnnounce(t *testing.T) {
 		"hx-request": b.send(http.MethodGet, "/cart?method=1&pref=13", nil, map[string]string{"HX-Request": "true"}),
 	} {
 		t.Run(name, func(t *testing.T) { mustContain(t, w.Body.String(), quiet, totalRow("送料", "¥800（東京都）")) })
+	}
+}
+
+// TestShopCartHTMX_LostSessionReopensCart は、セッションが無くなった後の htmx の送信に、画面ごと開き直させる応答を返すことを確かめます
+// （差し替える節の無い空のカートを返さない。レビューの RR-3、TC-235）。
+func TestShopCartHTMX_LostSessionReopensCart(t *testing.T) {
+	e := newShopCatalog(t, true)
+	b := e.browser()
+	for name, cookie := range map[string]*http.Cookie{"unknown session": {Name: "session", Value: strings.Repeat("ab", 16)}, "no cookie": nil} {
+		b.cookie = cookie
+		w := b.send(http.MethodPost, "/cart", url.Values{"csrf_token": {"x"}}, map[string]string{"Sec-Fetch-Site": "same-origin", "Origin": "http://localhost:8080", "HX-Request": "true"})
+		if w.Code != http.StatusOK || w.Header().Get("HX-Redirect") != "/cart" || w.Header().Get("Location") != "" || w.Body.Len() != 0 {
+			t.Errorf("%s: code %d, HX-Redirect %q, Location %q, body %d bytes", name, w.Code, w.Header().Get("HX-Redirect"), w.Header().Get("Location"), w.Body.Len())
+		}
+	}
+	if n := e.allLines(); n != 0 {
+		t.Errorf("lines = %d", n)
 	}
 }

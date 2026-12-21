@@ -12,7 +12,7 @@
 {{with .Totals.SummaryShip}}<p>{{.}}</p>{{end}}
 <p><a href="#cart-checkout">受け取り方と決済へ</a></p>
 </div>
-<p id="cart-status" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true">{{if $.Live}}{{.Totals.SummaryLine}}{{with .Totals.SummaryShip}}。{{.}}{{end}}{{end}}</p>
+<p id="cart-status" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true">{{if $.Live}}{{with $.LiveError}}{{.}} {{end}}{{.Totals.SummaryLine}}{{with .Totals.SummaryShip}}。{{.}}{{end}}{{end}}</p>
 <form id="cart-form" method="post" action="/cart">
 <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
 {{/* 欄を変えると htmx がフォームの値を送り、計算し直した画面から合計の節・要約の箱・カートの中身だけを差し替える（TASK-22）。

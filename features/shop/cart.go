@@ -349,6 +349,16 @@ func (f *Feature) showCart(w http.ResponseWriter, r *http.Request, status int, o
 		ask = f.contactAsk(askText)
 	}
 	data := map[string]any{"Title": "カート", "Cart": v, "Notice": notice, "FormError": formError, "Ask": ask, "Live": live, "Scripts": len(v.Rows) > 0}
+	if live && len(errs) > 0 {
+		// 欄を変えたときの読み上げに、変えられなかったことを合計より先に入れる（欄の説明の変化は読まれないことが多い。RR-7）
+		var said []string
+		for _, row := range v.Rows {
+			if text := errs[row.ItemID]; text != "" {
+				said = append(said, row.Title+": "+text)
+			}
+		}
+		data["LiveError"] = strings.Join(said, " ")
+	}
 	if status == http.StatusOK && len(v.Rows) > 0 {
 		// 「決済へ進む」の後に Stripe の決済の画面へ 303 で移すため、決済へ進むフォームのある応答だけ form-action を広げる（DD-10 の G-10。CR-16）
 		data["checkoutForm"] = true
@@ -371,7 +381,13 @@ func (f *Feature) handleUpdate(w http.ResponseWriter, r *http.Request) {
 	choice := parseChoice(r.PostForm)
 	owner := web.GetOwnerID(r.Context())
 	if owner == "" {
-		// カートが無い（Cookie が無いか失効した）。変えるものが無いので、空のカートを開き直させる
+		// カートが無い（Cookie が無いか失効した）。変えるものが無いので、空のカートを開き直させる。
+		// htmx の送信も、差し替える節が無いので画面ごと開き直させる（RR-3）
+		if isHTMX(r) {
+			w.Header().Set("HX-Redirect", "/cart")
+			w.WriteHeader(http.StatusOK)
+			return
+		}
 		http.Redirect(w, r, "/cart", http.StatusSeeOther)
 		return
 	}

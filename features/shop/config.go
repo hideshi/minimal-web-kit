@@ -27,6 +27,8 @@ type Config struct {
 	SiteURL       string
 	// Origin は、公開の POST（カート）を受け付けるオリジンです。管理者認証と同じ AUTH_ORIGIN を使います（DD-10 の G-1）。
 	Origin string
+	// OriginDiffersFromSite は、AUTH_ORIGIN を書かず、開発用の既定のオリジンが SITE_URL と違うことです（起動の記録で知らせる。RR-6）。
+	OriginDiffersFromSite bool
 	// StockLeadTime は、在庫品（受注生産でない商品）の発送の目安の文です（S-6。SHOP-INV-54）。
 	StockLeadTime string
 	// LegalPagePath は、特定商取引法に基づく表記のページの、同じサイトのパスです（S-13。SHOP-INV-23）。
@@ -95,11 +97,19 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 	if cfg.Origin, _, err = guard.NormalizeOrigin(raw); err != nil {
 		return Config{}, configError("AUTH_ORIGIN", "must be the site's origin")
 	}
-	// 決めた AUTH_ORIGIN が SITE_URL と違うオリジンだと、カートへの送信が全部「出どころが違う」で拒まれる（CR-11）
-	if getenv("AUTH_ORIGIN") != "" {
-		if u, perr := url.Parse(site); perr != nil || !strings.EqualFold(u.Scheme+"://"+u.Host, cfg.Origin) {
+	// AUTH_ORIGIN が SITE_URL と違うオリジンだと、カートへの送信が全部「出どころが違う」で拒まれる（CR-11）。
+	// 既定のポートの有無などは、どちらもそろえてから比べる（RR-6）。書いたときは起動を止め、
+	// 書いていないとき（開発用の既定）は、SITE_URL を公開の URL にしたまま手元で動かすこともあるので、起動の記録で知らせる
+	same := false
+	if u, perr := url.Parse(site); perr == nil {
+		siteOrigin, _, nerr := guard.NormalizeOrigin(u.Scheme + "://" + u.Host)
+		same = nerr == nil && siteOrigin == cfg.Origin
+	}
+	if !same {
+		if getenv("AUTH_ORIGIN") != "" {
 			return Config{}, configError("AUTH_ORIGIN", "must be the same origin as SITE_URL")
 		}
+		cfg.OriginDiffersFromSite = true
 	}
 	if err := cfg.loadCartSettings(getenv); err != nil {
 		return Config{}, err

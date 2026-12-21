@@ -164,7 +164,7 @@ func TestShopCartReview_StaleTokenAsksToReopen(t *testing.T) {
 	}
 }
 
-// TestShopCartReview_OriginMustMatchSite は、AUTH_ORIGIN を SITE_URL と違うオリジンにすると起動しないことを確かめます（CR-11、TC-234）。
+// TestShopCartReview_OriginMustMatchSite は、AUTH_ORIGIN を SITE_URL と違うオリジンにすると起動せず、書かずに違うときは起動の記録で知らせることを確かめます（CR-11、RR-6、TC-234）。
 func TestShopCartReview_OriginMustMatchSite(t *testing.T) {
 	_, err, _ := startShop(t, shopStart{env: map[string]string{"AUTH_ORIGIN": "http://localhost:8081"}})
 	if err == nil || !strings.Contains(err.Error(), "shop config_invalid: AUTH_ORIGIN") {
@@ -173,6 +173,23 @@ func TestShopCartReview_OriginMustMatchSite(t *testing.T) {
 	site := "https://shop.example.test"
 	if _, err, _ := startShop(t, shopStart{siteURL: &site, env: map[string]string{"AUTH_ORIGIN": "https://shop.example.test", "AUTH_RP_ID": "shop.example.test", "SECURE_COOKIE": "true"}}); err != nil {
 		t.Errorf("same origin: %v", err)
+	}
+	// 既定のポートを書いても同じオリジン（RR-6）
+	if _, err, _ := startShop(t, shopStart{siteURL: &site, env: map[string]string{"AUTH_ORIGIN": "https://shop.example.test:443", "AUTH_RP_ID": "shop.example.test", "SECURE_COOKIE": "true"}}); err != nil {
+		t.Errorf("same origin with the default port: %v", err)
+	}
+	portSite := "https://shop.example.test:443"
+	if _, err, _ := startShop(t, shopStart{siteURL: &portSite, env: map[string]string{"AUTH_ORIGIN": "https://shop.example.test", "AUTH_RP_ID": "shop.example.test", "SECURE_COOKIE": "true"}}); err != nil {
+		t.Errorf("SITE_URL with the default port: %v", err)
+	}
+	// 書かないときは起動するが、開発用の既定が SITE_URL と違えば記録で知らせる（RR-6）
+	_, err, logs := startShop(t, shopStart{env: map[string]string{"AUTH_ORIGIN": ""}})
+	if err != nil || !strings.Contains(logs, "shop config_warning") || !strings.Contains(logs, "setting=AUTH_ORIGIN") || strings.Contains(logs, "shop.example.test") {
+		t.Errorf("unset AUTH_ORIGIN: err %v, logs %q", err, logs)
+	}
+	local := "http://localhost:8080"
+	if _, err, logs := startShop(t, shopStart{siteURL: &local, env: map[string]string{"AUTH_ORIGIN": ""}}); err != nil || strings.Contains(logs, "config_warning") {
+		t.Errorf("local site: err %v, logs %q", err, logs)
 	}
 }
 
