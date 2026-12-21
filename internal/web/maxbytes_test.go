@@ -2,6 +2,7 @@ package web
 
 import (
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -33,6 +34,45 @@ func TestMaxBytesByRoute(t *testing.T) {
 	} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("POST", c.path, strings.NewReader(strings.Repeat("x", c.size))))
+		if w.Code != c.want {
+			t.Errorf("%s %d: %d", c.path, c.size, w.Code)
+		}
+	}
+}
+
+// 上限を決めて登録した独立経路だけが既定より広い本文を受け、ログの出力の外側で上限が掛かる。
+func TestIsolatedMux_HandleLimited(t *testing.T) {
+	h, err := NewHandler(nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := func(w http.ResponseWriter, r *http.Request) {
+		if _, err := io.ReadAll(r.Body); err != nil {
+			w.WriteHeader(http.StatusRequestEntityTooLarge)
+		}
+	}
+	routes, err := h.RoutesWithIsolated(nil, nil, func(mux *IsolatedMux) {
+		mux.HandleLimited("POST /small", 10, read)
+		mux.HandleLimited("POST /large", 2*defaultMaxBody, read)
+		mux.HandleFunc("POST /default", read)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		path string
+		size int
+		want int
+	}{
+		{"/small", 10, http.StatusOK},
+		{"/small", 11, http.StatusRequestEntityTooLarge},
+		{"/large", 2 * defaultMaxBody, http.StatusOK},
+		{"/large", 2*defaultMaxBody + 1, http.StatusRequestEntityTooLarge},
+		{"/default", defaultMaxBody, http.StatusOK},
+		{"/default", defaultMaxBody + 1, http.StatusRequestEntityTooLarge},
+	} {
+		w := httptest.NewRecorder()
+		routes.ServeHTTP(w, httptest.NewRequest("POST", c.path, strings.NewReader(strings.Repeat("x", c.size))))
 		if w.Code != c.want {
 			t.Errorf("%s %d: %d", c.path, c.size, w.Code)
 		}

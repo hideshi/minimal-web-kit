@@ -26,6 +26,8 @@
 | MCPのクライアントの追加・変更、設定の変更 | `mcp client added`・`mcp client changed`・`mcp setting changed` | すぐ |
 | 認証の拒否の連続 | `auth login rejected`・`auth passkey registration rejected` | 直近10分で10件以上で1通。続く間は10分に1通まで |
 | 予期しない停止 | `panic recovered` | すぐ |
+| 注文の新着（物販） | `shop order paid` | すぐ。件数だけで、注文の中身・金額・届け先は送らない |
+| 注文の無い支払い（物販） | `shop payment without order` | すぐ。支払われたのに注文が見つからないとき。Stripe の管理画面で確かめる |
 | 起動 | — | 起動から最初の見回り（1分後）まで動いていたとき1通 |
 
 - 「すぐ」は、1分ごとの見回りで送る。同じ種類が重なれば、件数を足して1通にする。

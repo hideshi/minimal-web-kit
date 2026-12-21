@@ -17,7 +17,7 @@ import (
 // 使う経路の名前空間です。管理画面へのアクセス元を前段で絞るとき、ここに当たる経路は止めてはいけないか、
 // 止めると連携が壊れるため、docs/deploy.md の表に全部載っている必要があります。
 // 新しい名前空間で機械向けの経路を作ったら、ここに足します。
-var crossSitePrefixes = []string{"/oidc/", "/agent/", "/mcp", "/.well-known/", "/api/", "/admin/oidc/", "/admin/agent/", "/admin/sso/"}
+var crossSitePrefixes = []string{"/oidc/", "/agent/", "/mcp", "/.well-known/", "/api/", "/admin/oidc/", "/admin/agent/", "/admin/sso/", "/shop/stripe/"}
 
 // unresolvedRoutesOK は、経路を機械で読めない登録の許可リストです。値は、そのファイルで許す数です。
 // 足すときは、機械やほかのサイトが使う経路でないことを確かめ、理由をここに書きます。
@@ -28,7 +28,7 @@ var unresolvedRoutesOK = map[string]int{
 	"../internal/notify/notify.go": 1,
 }
 
-// routePatterns は、Goのファイルの中の Handle・HandleFunc・HandleUpload の最初の引数（経路）を集めます。
+// routePatterns は、Goのファイルの中の Handle・HandleFunc・HandleUpload・HandleLimited の最初の引数（経路）を集めます。
 // 文字列と、同じパッケージの文字列の定数をつないだ形を読みます。読めない引数は unresolved に入れます。
 func routePatterns(files map[string]string) (patterns []string, unresolved []string, err error) {
 	fset := token.NewFileSet()
@@ -88,7 +88,7 @@ func routePatterns(files map[string]string) (patterns []string, unresolved []str
 				return true
 			}
 			sel, ok := call.Fun.(*ast.SelectorExpr)
-			if !ok || !slices.Contains([]string{"Handle", "HandleFunc", "HandleUpload"}, sel.Sel.Name) {
+			if !ok || !slices.Contains([]string{"Handle", "HandleFunc", "HandleUpload", "HandleLimited"}, sel.Sel.Name) {
 				return true
 			}
 			p, ok := eval(call.Args[0])

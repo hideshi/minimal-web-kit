@@ -52,10 +52,89 @@ func (s *Store) PendingOrder(ctx context.Context, owner string) (number, session
 	return number, sessionID, err == nil, err
 }
 
-// DeletePendingOrder は、終わらせた決済の画面の注文を消します。決済待ちのままのときだけ消します（行は CASCADE）。
-func (s *Store) DeletePendingOrder(ctx context.Context, owner, number string) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM shop_orders WHERE owner_id = ? AND number = ? AND status = 'pending'`, owner, number)
-	return err
+// DeletePendingOrder は、終わらせた決済の画面の注文を消します。決済待ちのままのときだけ消し（行は CASCADE）、
+// 終わりに注文が残っていないかを返します。残っていれば、終わらせる間に支払いが反映されています（review-brief-12 の R7-3）。
+func (s *Store) DeletePendingOrder(ctx context.Context, owner, number string) (gone bool, err error) {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM shop_orders WHERE owner_id = ? AND number = ? AND status = 'pending'`, owner, number); err != nil {
+		return false, err
+	}
+	taken, err := s.OrderNumberTaken(ctx, number)
+	return !taken, err
+}
+
+// paidEvent は、読み直して支払い済みと分かった完了の出来事です。DeliveredPref は届け先の都道府県のコード（読めなければ0）で、保存しません。
+type paidEvent struct {
+	EventID         string
+	SessionID       string
+	PaymentIntentID string
+	DeliveredPref   int
+}
+
+// 支払いの反映の結果です。
+const (
+	paidAlready = iota // 受けたことのある出来事か、もう決済待ちでない注文。何も変えなかった
+	paidNow            // 支払い済みにした
+	paidNoOrder        // 決済の画面の注文が無い
+)
+
+// paidResult は、支払いの反映の結果です。Number と Review は paidNow のときだけ入ります。
+type paidResult struct {
+	Outcome int
+	Number  string
+	Review  bool
+}
+
+// MarkPaid は、出来事の記録・注文を支払い済みにすること・所有者のカートを空にすることを、1つのトランザクションで行います。
+// 記録したことのある出来事では何もせず、注文は決済待ちのときだけ変えます。
+// 不変条件: SHOP-INV-25、SHOP-INV-27、SHOP-INV-28
+func (s *Store) MarkPaid(ctx context.Context, e paidEvent, now int64) (paidResult, error) {
+	var out paidResult
+	err := store.Atomic(ctx, s.db, func(c *sql.Conn) error {
+		out = paidResult{Outcome: paidAlready}
+		res, err := c.ExecContext(ctx, `INSERT INTO shop_stripe_events (event_id, received_at) VALUES (?, ?) ON CONFLICT (event_id) DO NOTHING`, e.EventID, now)
+		if err != nil {
+			return err
+		}
+		if n, err := res.RowsAffected(); err != nil || n == 0 {
+			return err
+		}
+		var id int64
+		var number, status string
+		var needsAddress bool
+		var owner sql.NullString
+		var pref sql.NullInt64
+		err = c.QueryRowContext(ctx, `SELECT id, number, status, needs_address, owner_id, pref_code FROM shop_orders WHERE stripe_session_id = ?`, e.SessionID).
+			Scan(&id, &number, &status, &needsAddress, &owner, &pref)
+		if errors.Is(err, sql.ErrNoRows) {
+			out.Outcome = paidNoOrder
+			return nil
+		}
+		if err != nil || status != "pending" {
+			return err
+		}
+		review := needsReview(needsAddress, int(pref.Int64), e.DeliveredPref)
+		if _, err := c.ExecContext(ctx, `UPDATE shop_orders SET status = 'paid', needs_review = ?, stripe_payment_intent_id = ?, paid_at = ?, updated_at = ? WHERE id = ? AND status = 'pending'`,
+			review, sql.NullString{String: e.PaymentIntentID, Valid: e.PaymentIntentID != ""}, now, now, id); err != nil {
+			return err
+		}
+		if owner.Valid {
+			if _, err := c.ExecContext(ctx, `DELETE FROM shop_cart_lines WHERE owner_id = ?`, owner.String); err != nil {
+				return err
+			}
+		}
+		out = paidResult{Outcome: paidNow, Number: number, Review: review}
+		return nil
+	})
+	return out, err
+}
+
+// PurgeStripeEvents は、before より前に受けた出来事の記録を、古い順に limit 件まで消し、消した数を返します（DD-7 の J-5）。
+func (s *Store) PurgeStripeEvents(ctx context.Context, before int64, limit int) (int64, error) {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM shop_stripe_events WHERE event_id IN (SELECT event_id FROM shop_stripe_events WHERE received_at < ? ORDER BY received_at LIMIT ?)`, before, limit)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
 }
 
 // OrderNumberTaken は、その注文番号の注文が既にあるかです（作り直しの判断。SHOP-INV-53）。

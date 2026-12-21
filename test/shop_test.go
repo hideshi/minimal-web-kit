@@ -39,6 +39,8 @@ type shopStart struct {
 	contact        bool              // お問い合わせの行き先を申告する機能も登録する
 	env            map[string]string // shopTestEnv の上に重ねる設定
 	hooks          *shop.TestHooks   // 時刻・乱数・Stripe の時間切れの差し替え（決済の試験。TASK-8）
+	// wrapLog は、ログの出口を包みます（運営者への通知の見張り役。TASK-9）
+	wrapLog func(slog.Handler) slog.Handler
 }
 
 // shopTestEnv は、物販の試験の既定の設定です（Stripe の鍵と SITE_URL を除く）。
@@ -108,7 +110,11 @@ func bootShop(t *testing.T, s shopStart, withShop bool) shopRun {
 	setShopTestEnv(t, s.env)
 
 	logs := &bytes.Buffer{}
-	logger := slog.New(slog.NewTextHandler(logs, nil))
+	var out slog.Handler = slog.NewTextHandler(logs, nil)
+	if s.wrapLog != nil {
+		out = s.wrapLog(out)
+	}
+	logger := slog.New(out)
 	core, err := store.NewSQLiteStore(filepath.Join(dir, "app.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -333,7 +339,7 @@ func shopTable(name string) string {
 // TestShop_JudgmentFilesArePure は、業務の判断のファイルが、DB・HTTP・今の時刻を参照しないことを確かめます（TC-188、design.md の DD-2）。
 // 業務の判断のファイルを足す作業（注文の遷移、届け先の比べ方）は、この一覧に足す。
 func TestShop_JudgmentFilesArePure(t *testing.T) {
-	for _, name := range []string{"calc.go"} {
+	for _, name := range []string{"calc.go", "order.go", "prefectures.go"} {
 		path := filepath.Join("..", "features", "shop", name)
 		file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
 		if err != nil {

@@ -118,6 +118,12 @@ func (m *IsolatedMux) HandleFunc(pattern string, handler http.HandlerFunc) {
 	m.Handle(pattern, handler)
 }
 
+// HandleLimited は、本文の上限を決めた経路を登録します（ほかのサーバーからの通知等）。
+// 上限は全体の既定より広くても狭くてもよく、ハンドラの前に掛かります。超えた本文を読むと *http.MaxBytesError になります。
+func (m *IsolatedMux) HandleLimited(pattern string, maxBytes int64, handler http.HandlerFunc) {
+	m.routes = append(m.routes, isolatedRoute{pattern: pattern, handler: handler, maxBytes: maxBytes})
+}
+
 // HandleUpload は、全体の本文の上限より大きい本文を受ける経路を登録します（ファイルの送信等）。
 // 上限は認証より前に掛かるため、ハンドラは認証を通してから本文を読みます（features.Admin の Upload）。
 func (m *IsolatedMux) HandleUpload(pattern string, maxBytes int64, handler http.HandlerFunc) {

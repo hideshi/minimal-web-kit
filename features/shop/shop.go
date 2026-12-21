@@ -2,6 +2,7 @@
 package shop
 
 import (
+	"context"
 	"database/sql"
 	"embed"
 	"fmt"
@@ -173,6 +174,8 @@ func (f *Feature) RegisterIsolatedRoutes(mux *web.IsolatedMux) {
 		mux.Handle("POST /cart/items", f.sm.ResolveOwner(http.HandlerFunc(f.handleAdd)))
 		mux.Handle("POST /cart/checkout", f.sm.ResolveOwner(http.HandlerFunc(f.handleCheckout)))
 	}
+	// Stripe の通知の受け口。セッションも Cookie も使わず、署名だけで信じる（G-5）
+	mux.HandleLimited("POST /shop/stripe/webhook", maxStripeEventBytes, f.handleStripeWebhook)
 	if f.admin != nil {
 		f.registerAdmin(mux)
 	}
@@ -183,3 +186,23 @@ func (f *Feature) CatalogExtension() features.CatalogExtension { return f.ext }
 
 // MissingCatalog は、カタログが無い構成で起動を止めるエラーです。
 func (f *Feature) MissingCatalog() error { return errNoCatalog }
+
+// 受けた出来事の記録（shop_stripe_events）を残す日数と、1回に消す数です（DD-7 の J-5）。
+const (
+	stripeEventKeepDays  = 30
+	stripeEventPurgeRows = 500
+)
+
+// Purge は、起動時と1時間ごとに Core から呼ばれ、30日より前に受けた出来事の記録を消します（DD-7 の J-5）。
+func (f *Feature) Purge(ctx context.Context) error {
+	if f.store == nil {
+		return nil
+	}
+	failed := 0
+	n, err := f.store.PurgeStripeEvents(ctx, f.now()-stripeEventKeepDays*24*3600, stripeEventPurgeRows)
+	if err != nil {
+		failed = 1
+	}
+	f.logger.Info("shop sweep", slog.Int64("events", n), slog.Int("failed", failed))
+	return err
+}

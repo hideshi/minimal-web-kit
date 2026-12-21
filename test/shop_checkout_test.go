@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"html"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -65,11 +66,17 @@ type fakeStripe struct {
 	readStatus   int           // 0 でなければ、状態を読む要求にこの状態コードを返す
 	expireBody   string        // 空でなければ、終了の要求に 200 でこの本文を返す（状態は変えない。review-brief-12 の R7-5）
 	readBody     string        // 空でなければ、状態を読む要求に 200 でこの本文を返す
+	onExpire     func(string)  // 終了の要求が成功した後、応答を返す前に呼ぶ（画面の識別子を渡す）
+
+	numbers       map[string]string // 決済の画面の metadata の注文番号（作成の要求で受けたもの）
+	paymentStatus string            // 空でなければ、状態を読む応答の payment_status
+	shipping      map[string]any    // 状態を読む応答の届け先（nil なら届け先なし）
+	customer      map[string]any    // 状態を読む応答のお客さんの連絡先
 }
 
 func newFakeStripe(t *testing.T) *fakeStripe {
 	t.Helper()
-	f := &fakeStripe{states: map[string]string{}}
+	f := &fakeStripe{states: map[string]string{}, numbers: map[string]string{}, shipping: shippingTo("東京都")}
 	f.srv = httptest.NewTLSServer(http.HandlerFunc(f.serve))
 	t.Cleanup(f.srv.Close)
 	return f
@@ -86,6 +93,7 @@ func (f *fakeStripe) serve(w http.ResponseWriter, r *http.Request) {
 		id := "cs_test_" + strconv.Itoa(f.n)
 		if f.failStatus == 0 {
 			f.states[id] = "open"
+			f.numbers[id] = r.PostForm.Get("metadata[order_number]")
 		}
 		status, body, delay, delta, u, hook := f.failStatus, f.failBody, f.delay, f.amountDelta, f.url, f.onCreate
 		f.mu.Unlock()
@@ -114,7 +122,7 @@ func (f *fakeStripe) serve(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/v1/checkout/sessions/") && strings.HasSuffix(r.URL.Path, "/expire"):
 		f.expires = append(f.expires, call)
 		id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/v1/checkout/sessions/"), "/expire")
-		status, delay, state, body := f.expireStatus, f.expireDelay, f.states[id], f.expireBody
+		status, delay, state, body, hook := f.expireStatus, f.expireDelay, f.states[id], f.expireBody, f.onExpire
 		f.mu.Unlock()
 		if body != "" {
 			w.Header().Set("Content-Type", "application/json")
@@ -130,6 +138,9 @@ func (f *fakeStripe) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		if status == 0 && state == "open" {
 			f.setState(id, "expired")
+			if hook != nil {
+				hook(id)
+			}
 		}
 		switch {
 		case status != 0:
@@ -146,6 +157,7 @@ func (f *fakeStripe) serve(w http.ResponseWriter, r *http.Request) {
 		f.reads = append(f.reads, call)
 		id := strings.TrimPrefix(r.URL.Path, "/v1/checkout/sessions/")
 		status, state, body := f.readStatus, f.states[id], f.readBody
+		full := f.sessionBody(id)
 		f.mu.Unlock()
 		if body != "" {
 			w.Header().Set("Content-Type", "application/json")
@@ -160,11 +172,36 @@ func (f *fakeStripe) serve(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
-		writeJSON(w, map[string]any{"id": id, "object": "checkout.session", "status": state})
+		writeJSON(w, full)
 	default:
 		f.mu.Unlock()
 		http.NotFound(w, r)
 	}
+}
+
+// sessionBody は、状態を読む要求の応答です（PS-20 の版の checkout.session の形。f.mu を持って呼ぶ）。
+func (f *fakeStripe) sessionBody(id string) map[string]any {
+	paid := f.paymentStatus
+	if paid == "" {
+		paid = "unpaid"
+		if f.states[id] == "complete" {
+			paid = "paid"
+		}
+	}
+	body := map[string]any{"id": id, "object": "checkout.session", "status": f.states[id], "payment_status": paid, "payment_intent": nil,
+		"metadata": map[string]any{}, "customer_details": f.customer, "collected_information": map[string]any{"shipping_details": f.shipping}}
+	if n := f.numbers[id]; n != "" {
+		body["metadata"] = map[string]any{"order_number": n}
+	}
+	if f.states[id] == "complete" {
+		body["payment_intent"] = "pi_" + id
+	}
+	return body
+}
+
+// shippingTo は、都道府県が state の、作り物の届け先です。
+func shippingTo(state string) map[string]any {
+	return map[string]any{"name": "見本 花子", "address": map[string]any{"country": "JP", "postal_code": "100-0001", "state": state, "city": "見本市", "line1": "1-1-1", "line2": nil}}
 }
 
 func writeJSON(w http.ResponseWriter, v any) {
@@ -239,6 +276,7 @@ type checkoutOpts struct {
 	random  io.Reader
 	timeout time.Duration
 	apiBase string // 空なら偽の Stripe
+	wrapLog func(slog.Handler) slog.Handler
 }
 
 func newCheckoutShop(t *testing.T, o checkoutOpts) *checkoutShop {
@@ -262,7 +300,7 @@ func newCheckoutShopHooks(t *testing.T, o checkoutOpts, more func(*shop.TestHook
 	if more != nil {
 		more(hooks)
 	}
-	e := newShopCatalogWith(t, shopStart{apiBase: &base, env: o.env, hooks: hooks})
+	e := newShopCatalogWith(t, shopStart{apiBase: &base, env: o.env, hooks: hooks, wrapLog: o.wrapLog})
 	return &checkoutShop{shopCatalog: e, stripe: fake, it: e.seedF1(), now: now}
 }
 

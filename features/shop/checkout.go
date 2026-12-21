@@ -6,7 +6,6 @@ import (
 	"crypto/subtle"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -171,8 +170,8 @@ func (f *Feature) handleCheckout(w http.ResponseWriter, r *http.Request) {
 	// 前の決済待ちの注文があれば、前の決済の画面を終わらせてから作る（DD-8 の手順2。SHOP-INV-55）
 	switch f.restart(ctx, w, owner) {
 	case restartPaid:
-		page.notice, page.previousPaid = checkoutPreviousPaid, true
-		f.renderCart(w, r, page)
+		// 支払いの反映でカートが空になっていることがあるので、行を読み直して出す
+		f.renderCart(w, r, cartPage{status: http.StatusOK, choice: choice, notice: checkoutPreviousPaid, previousPaid: true})
 		return
 	case restartOpen:
 		page.failures = []checkoutFailure{{Text: checkoutPreviousOpen}}
@@ -330,9 +329,15 @@ func (f *Feature) restart(ctx context.Context, w http.ResponseWriter, owner stri
 			return restartOpen
 		}
 	}
-	if err := f.store.DeletePendingOrder(ctx, owner, number); err != nil {
+	gone, err := f.store.DeletePendingOrder(ctx, owner, number)
+	if err != nil {
 		f.logCheckoutFailed(w, number, stageStore, err)
 		return restartFailed
+	}
+	if !gone {
+		// 終わらせてから消すまでの間に、支払いの通知が反映された。支払い済みの注文を残して止める（review-brief-12 の R7-3）
+		f.logCheckoutFailed(w, number, stageStripeExpire, errPreviousPaid)
+		return restartPaid
 	}
 	return restartGo
 }
@@ -536,29 +541,5 @@ func (f *Feature) logCheckoutFailed(w http.ResponseWriter, number, stage string,
 	if number != "" {
 		attrs = append(attrs, slog.String("order", number))
 	}
-	var se *stripeError
-	switch {
-	case errors.As(err, &se):
-		attrs = append(attrs, slog.String("kind", se.Kind))
-		if se.Status != 0 {
-			attrs = append(attrs, slog.Int("status", se.Status))
-		}
-		if se.Code != "" {
-			attrs = append(attrs, slog.String("code", se.Code))
-		}
-	case errors.Is(err, errCartMoved), errors.Is(err, errNumberTaken):
-		attrs = append(attrs, slog.String("kind", kindConflict))
-	case errors.Is(err, context.DeadlineExceeded):
-		// 「決済へ進む」全体の期限が、DB の処理の途中で切れた（review-brief-13 の R8-2）
-		attrs = append(attrs, slog.String("kind", kindTimeout))
-	case errors.Is(err, errPreviousPaid):
-		attrs = append(attrs, slog.String("kind", kindPaid))
-	case errors.Is(err, errRandom):
-		attrs = append(attrs, slog.String("kind", kindInternal))
-	case errors.Is(err, io.ErrUnexpectedEOF), errors.Is(err, io.EOF):
-		attrs = append(attrs, slog.String("kind", kindUnexpected))
-	default:
-		attrs = append(attrs, slog.String("kind", kindDB))
-	}
-	f.logger.Warn("shop checkout failed", attrs...)
+	f.logger.Warn("shop checkout failed", append(attrs, failureAttrs(err)...)...)
 }

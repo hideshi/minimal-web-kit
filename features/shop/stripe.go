@@ -82,6 +82,40 @@ func (c *stripeClient) readSession(ctx context.Context, id string) (checkoutSess
 	return s, err
 }
 
+// sessionPayment は、支払いの反映のために Stripe から読み直す欄です。届け先は都道府県だけを読み、
+// 氏名・ほかの住所・メールアドレス・電話番号は欄を持ちません（SHOP-INV-29）。
+type sessionPayment struct {
+	ID            string            `json:"id"`
+	PaymentStatus string            `json:"payment_status"`
+	PaymentIntent string            `json:"payment_intent"`
+	Metadata      map[string]string `json:"metadata"`
+	Collected     struct {
+		Shipping struct {
+			Address struct {
+				State string `json:"state"`
+			} `json:"address"`
+		} `json:"shipping_details"`
+	} `json:"collected_information"`
+}
+
+// state は、届け先の都道府県です。届け先が無ければ空です。
+func (p sessionPayment) state() string { return p.Collected.Shipping.Address.State }
+
+// readPayment は、決済の画面の支払いの状態を読み直します（GET /v1/checkout/sessions/{id}）。頼んだ画面の応答でなければ失敗にします。
+func (c *stripeClient) readPayment(ctx context.Context, id string) (sessionPayment, error) {
+	var s sessionPayment
+	if !stripeObjectID.MatchString(id) {
+		return s, &stripeError{Kind: kindUnexpected}
+	}
+	if err := c.send(ctx, http.MethodGet, "/v1/checkout/sessions/"+id, "", nil, &s); err != nil {
+		return s, err
+	}
+	if s.ID != id {
+		return s, &stripeError{Kind: kindUnexpected}
+	}
+	return s, nil
+}
+
 // stripeObjectID は、経路に入れてよい Stripe の識別子の形です。
 var stripeObjectID = regexp.MustCompile(`^[A-Za-z0-9_]{1,255}$`)
 

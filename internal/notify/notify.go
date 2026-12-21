@@ -43,6 +43,8 @@ const (
 	kindMCPSetting
 	kindAuthRejected
 	kindPanic
+	kindShopOrder
+	kindShopPaymentLost
 	numKinds
 )
 
@@ -74,6 +76,8 @@ var rules = []rule{
 	{message: "auth login rejected", kind: kindAuthRejected},
 	{message: "auth passkey registration rejected", kind: kindAuthRejected},
 	{message: "panic recovered", kind: kindPanic},
+	{message: "shop order paid", kind: kindShopOrder},
+	{message: "shop payment without order", kind: kindShopPaymentLost},
 }
 
 // Messages は、拾うログの名前を返します。表の名前がコードに実在するかの試験に使います。
@@ -100,6 +104,8 @@ var immediate = map[kind]string{
 	kindMCPClient:          "MCPのクライアントが追加・変更されました（%d件）。覚えがなければ、管理画面で確かめてください。",
 	kindMCPSetting:         "MCPの設定が変更されました（%d件）。覚えがなければ、管理画面で確かめてください。",
 	kindPanic:              "予期しないエラーで処理が止まりました（%d件）。サーバーのログを確かめてください。",
+	kindShopOrder:          "注文の新着（%d件）。管理画面で確かめてください。",
+	kindShopPaymentLost:    "注文の無い支払いがありました（%d件）。Stripe の管理画面で確かめてください。",
 }
 
 const (
