@@ -50,6 +50,7 @@ type Feature struct {
 	// checkoutLocks は、所有者ごとに決済の開始を1つずつにする排他です（SHOP-INV-55。プロセスの中だけ）。
 	// 使っている間だけ所有者の欄を持ち、使い終えたら消す（数が増え続けず、違う所有者どうしは待たない）
 	checkoutMu    sync.Mutex
+	lockWait      time.Duration // 試験が差し替えた待つ時間（0 なら既定）
 	checkoutLocks map[string]*ownerLock
 }
 
@@ -59,6 +60,8 @@ type TestHooks struct {
 	Now           func() time.Time
 	Random        io.Reader
 	StripeTimeout time.Duration
+	// LockWait は、同じ所有者の前の「決済へ進む」を待つ時間です（0 なら既定）。
+	LockWait time.Duration
 }
 
 // SetTestHooks は、試験のための差し替えを入れます。Init の前でも後でも呼べます。
@@ -68,6 +71,9 @@ func (f *Feature) SetTestHooks(h TestHooks) {
 	}
 	if h.Random != nil {
 		f.random = h.Random
+	}
+	if h.LockWait > 0 {
+		f.lockWait = h.LockWait
 	}
 	if h.StripeTimeout > 0 {
 		f.stripeTimeout = h.StripeTimeout

@@ -72,6 +72,16 @@ func (c *stripeClient) expireSession(ctx context.Context, id string) (checkoutSe
 	return s, err
 }
 
+// readSession は、決済の画面の状態を読みます（GET /v1/checkout/sessions/{id}。DD-8 の手順2）。
+func (c *stripeClient) readSession(ctx context.Context, id string) (checkoutSession, error) {
+	var s checkoutSession
+	if !stripeObjectID.MatchString(id) {
+		return s, &stripeError{Kind: kindUnexpected}
+	}
+	err := c.send(ctx, http.MethodGet, "/v1/checkout/sessions/"+id, "", nil, &s)
+	return s, err
+}
+
 // stripeObjectID は、経路に入れてよい Stripe の識別子の形です。
 var stripeObjectID = regexp.MustCompile(`^[A-Za-z0-9_]{1,255}$`)
 
@@ -79,12 +89,23 @@ var stripeObjectID = regexp.MustCompile(`^[A-Za-z0-9_]{1,255}$`)
 var stripeErrorCode = regexp.MustCompile(`^[a-z_]{1,64}$`)
 
 func (c *stripeClient) post(ctx context.Context, path, idempotencyKey string, form url.Values, out any) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+path, strings.NewReader(form.Encode()))
+	return c.send(ctx, http.MethodPost, path, idempotencyKey, form, out)
+}
+
+// send は、Stripe に要求を1つ送り、成功の本文を out に読みます。form は POST のときだけ送ります。
+func (c *stripeClient) send(ctx context.Context, method, path, idempotencyKey string, form url.Values, out any) error {
+	var reqBody io.Reader
+	if method == http.MethodPost {
+		reqBody = strings.NewReader(form.Encode())
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.base+path, reqBody)
 	if err != nil {
 		return &stripeError{Kind: kindUnexpected}
 	}
 	req.Header.Set("Authorization", "Bearer "+c.secret)
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	if method == http.MethodPost {
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	}
 	req.Header.Set("Stripe-Version", stripeAPIVersion)
 	if idempotencyKey != "" {
 		req.Header.Set("Idempotency-Key", idempotencyKey)

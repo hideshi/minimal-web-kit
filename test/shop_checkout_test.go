@@ -57,11 +57,17 @@ type fakeStripe struct {
 	url         string        // 空でなければ、応答の決済の画面の URL
 	onCreate    func()        // 作成の要求を受けた時に呼ぶ（作っている間にカートを変える試験）
 	n           int
+
+	states       map[string]string // 決済の画面の状態（open・expired・complete）。作成で open
+	reads        []stripeCall
+	expireStatus int           // 0 でなければ、終了の要求にこの状態コードを返す
+	expireDelay  time.Duration // 終了の応答を返すまで待つ
+	readStatus   int           // 0 でなければ、状態を読む要求にこの状態コードを返す
 }
 
 func newFakeStripe(t *testing.T) *fakeStripe {
 	t.Helper()
-	f := &fakeStripe{}
+	f := &fakeStripe{states: map[string]string{}}
 	f.srv = httptest.NewTLSServer(http.HandlerFunc(f.serve))
 	t.Cleanup(f.srv.Close)
 	return f
@@ -76,6 +82,9 @@ func (f *fakeStripe) serve(w http.ResponseWriter, r *http.Request) {
 		f.creates = append(f.creates, call)
 		f.n++
 		id := "cs_test_" + strconv.Itoa(f.n)
+		if f.failStatus == 0 {
+			f.states[id] = "open"
+		}
 		status, body, delay, delta, u, hook := f.failStatus, f.failBody, f.delay, f.amountDelta, f.url, f.onCreate
 		f.mu.Unlock()
 		if hook != nil {
@@ -102,9 +111,44 @@ func (f *fakeStripe) serve(w http.ResponseWriter, r *http.Request) {
 			"currency": "jpy", "status": "open", "expires_at": expires})
 	case r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/v1/checkout/sessions/") && strings.HasSuffix(r.URL.Path, "/expire"):
 		f.expires = append(f.expires, call)
-		f.mu.Unlock()
 		id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/v1/checkout/sessions/"), "/expire")
-		writeJSON(w, map[string]any{"id": id, "object": "checkout.session", "status": "expired"})
+		status, delay, state := f.expireStatus, f.expireDelay, f.states[id]
+		f.mu.Unlock()
+		if delay > 0 {
+			select {
+			case <-time.After(delay):
+			case <-r.Context().Done():
+				return // 時間切れ: 終わらせない
+			}
+		}
+		if status == 0 && state == "open" {
+			f.setState(id, "expired")
+		}
+		switch {
+		case status != 0:
+			w.WriteHeader(status)
+			_, _ = io.WriteString(w, `{"error":{"code":"resource_missing"}}`)
+		case state != "open":
+			// PS-38: 開いていない画面は終わらせられない
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = io.WriteString(w, `{"error":{"code":"checkout_session_not_open"}}`)
+		default:
+			writeJSON(w, map[string]any{"id": id, "object": "checkout.session", "status": "expired"})
+		}
+	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/checkout/sessions/"):
+		f.reads = append(f.reads, call)
+		id := strings.TrimPrefix(r.URL.Path, "/v1/checkout/sessions/")
+		status, state := f.readStatus, f.states[id]
+		f.mu.Unlock()
+		if status != 0 {
+			w.WriteHeader(status)
+			return
+		}
+		if state == "" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		writeJSON(w, map[string]any{"id": id, "object": "checkout.session", "status": state})
 	default:
 		f.mu.Unlock()
 		http.NotFound(w, r)
@@ -137,6 +181,20 @@ func (f *fakeStripe) set(fn func(f *fakeStripe)) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	fn(f)
+}
+
+// setState は、決済の画面の状態を変えます（支払った・期限が切れた）。
+func (f *fakeStripe) setState(id, state string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.states[id] = state
+}
+
+// readCount は、状態を読む要求の数です。
+func (f *fakeStripe) readCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.reads)
 }
 
 func (f *fakeStripe) counts() (creates, expires int) {
@@ -173,6 +231,12 @@ type checkoutOpts struct {
 
 func newCheckoutShop(t *testing.T, o checkoutOpts) *checkoutShop {
 	t.Helper()
+	return newCheckoutShopHooks(t, o, nil)
+}
+
+// newCheckoutShopHooks は、試験の差し替えをさらに変えて起動します。
+func newCheckoutShopHooks(t *testing.T, o checkoutOpts, more func(*shop.TestHooks)) *checkoutShop {
+	t.Helper()
 	fake := newFakeStripe(t)
 	base := fake.srv.URL
 	if o.apiBase != "" {
@@ -183,6 +247,9 @@ func newCheckoutShop(t *testing.T, o checkoutOpts) *checkoutShop {
 	}
 	now := time.Now().Truncate(time.Second)
 	hooks := &shop.TestHooks{Now: func() time.Time { return now }, Random: o.random, StripeTimeout: o.timeout}
+	if more != nil {
+		more(hooks)
+	}
 	e := newShopCatalogWith(t, shopStart{apiBase: &base, env: o.env, hooks: hooks})
 	return &checkoutShop{shopCatalog: e, stripe: fake, it: e.seedF1(), now: now}
 }
@@ -969,23 +1036,6 @@ func TestShopCheckout_CancelChangesNothing(t *testing.T) {
 	}
 }
 
-// TestShopCheckout_PreviousOpenStops は、決済待ちの注文があるときは、新しい決済の画面を作らないことを確かめます
-// （SHOP-INV-55 の保守的な部分。前の画面を終わらせる始め直しは TASK-20）。
-// 不変条件: SHOP-INV-55
-func TestShopCheckout_PreviousOpenStops(t *testing.T) {
-	e := newCheckoutShop(t, checkoutOpts{})
-	b := e.browser()
-	b.add(e.it.A, "1")
-	_, form := b.ready("1", "13")
-	b.checkout(form)
-	_, form = b.ready("1", "13")
-	w := b.checkout(form)
-	mustContain(t, w.Body.String(), "さきほど開いた決済の画面を閉じられませんでした。")
-	if c, _ := e.stripe.counts(); c != 1 || e.pending() != 1 {
-		t.Errorf("creates %d, pending %d", c, e.pending())
-	}
-}
-
 // TestShopCheckout_FollowsFormsOnly は、スクリプトを動かさずに、応答のフォームだけを辿って、入れる → 数量を変える → 計算し直す →
 // 同意 → 決済へ進む まで途切れないことを確かめます（TC-32）。
 // 不変条件: SHOP-INV-51
@@ -1065,43 +1115,6 @@ func TestShopCartHTMX_ErrorReopensWhenLinesDiffer(t *testing.T) {
 	}
 	if lines := b.lines(); len(lines) != 1 || lines[it.B] != 1 {
 		t.Errorf("lines = %v", lines)
-	}
-}
-
-// TestShopCheckout_DoubleClickMakesOne は、同じブラウザから「決済へ進む」を同時に2回送っても、作成の要求が1回、
-// 決済待ちが1件で、片方は決済の画面へ、もう片方は前の画面の文になることを確かめます（review-brief-10 の結果。始め直しの TC-81 は TASK-20 で足す）。
-// 不変条件: SHOP-INV-55
-func TestShopCheckout_DoubleClickMakesOne(t *testing.T) {
-	e := newCheckoutShop(t, checkoutOpts{timeout: 2 * time.Second})
-	e.stripe.set(func(f *fakeStripe) { f.delay = 200 * time.Millisecond })
-	b := e.browser()
-	b.add(e.it.A, "1")
-	_, form := b.ready("1", "13")
-	other := *b
-	var wg sync.WaitGroup
-	codes := make([]*httptest.ResponseRecorder, 2)
-	for i, br := range []*shopBrowser{b, &other} {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			codes[i] = br.checkout(form)
-		}()
-	}
-	wg.Wait()
-	var moved, stopped int
-	for _, w := range codes {
-		switch {
-		case w.Code == http.StatusSeeOther:
-			moved++
-		case w.Code == http.StatusOK && strings.Contains(w.Body.String(), "さきほど開いた決済の画面を閉じられませんでした。"):
-			stopped++
-		}
-	}
-	if moved != 1 || stopped != 1 {
-		t.Errorf("moved %d, stopped %d (codes %d %d)", moved, stopped, codes[0].Code, codes[1].Code)
-	}
-	if c, _ := e.stripe.counts(); c != 1 || e.pending() != 1 {
-		t.Errorf("creates %d, pending %d", c, e.pending())
 	}
 }
 

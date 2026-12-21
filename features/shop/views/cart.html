@@ -89,7 +89,7 @@
 </div>
 <div class="action-bar">
 <button type="submit" class="btn btn-secondary" formnovalidate>数量と送料を計算し直す</button>
-<button type="submit" class="btn btn-primary" formaction="/cart/checkout">決済へ進む</button>
+{{if not $.HideCheckout}}<button type="submit" class="btn btn-primary" formaction="/cart/checkout">決済へ進む</button>{{end}}
 </div>
 </form>
 {{else}}

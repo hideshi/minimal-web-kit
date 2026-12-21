@@ -31,11 +31,13 @@ type checkoutStripe struct {
 	cancel  map[string]string // 決済の画面の識別子 → cancel_url
 	status  int               // 0 でなければ、作成の要求にこの状態コードを返す
 	delay   time.Duration     // 作成の応答を返すまで待つ
+	states  map[string]string // 決済の画面の状態（open・expired・complete。TASK-20 の E2E-6）
+	expired int               // 終わらせた決済の画面の数
 }
 
 func newCheckoutStripe(t *testing.T) *checkoutStripe {
 	t.Helper()
-	s := &checkoutStripe{cancel: map[string]string{}}
+	s := &checkoutStripe{cancel: map[string]string{}, states: map[string]string{}}
 	s.srv = httptest.NewTLSServer(http.HandlerFunc(s.serve))
 	t.Cleanup(s.srv.Close)
 	return s
@@ -51,6 +53,7 @@ func (s *checkoutStripe) serve(w http.ResponseWriter, r *http.Request) {
 		status, delay := s.status, s.delay
 		if status == 0 && delay == 0 {
 			s.cancel[id] = r.PostForm.Get("cancel_url")
+			s.states[id] = "open"
 		}
 		s.mu.Unlock()
 		if delay > 0 {
@@ -73,12 +76,46 @@ func (s *checkoutStripe) serve(w http.ResponseWriter, r *http.Request) {
 		ship, _ := strconv.Atoi(r.PostForm.Get("shipping_options[0][shipping_rate_data][fixed_amount][amount]"))
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"id": id, "url": "https://checkout.stripe.com/c/pay/" + id, "amount_total": total + ship, "currency": "jpy", "status": "open"})
-	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/c/pay/"):
+	case r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/v1/checkout/sessions/") && strings.HasSuffix(r.URL.Path, "/expire"):
+		id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/v1/checkout/sessions/"), "/expire")
 		s.mu.Lock()
-		back := s.cancel[strings.TrimPrefix(r.URL.Path, "/c/pay/")]
+		open := s.states[id] == "open"
+		if open {
+			s.states[id] = "expired"
+			s.expired++
+		}
+		s.mu.Unlock()
+		if !open {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"id": id, "status": "expired"})
+	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/checkout/sessions/"):
+		id := strings.TrimPrefix(r.URL.Path, "/v1/checkout/sessions/")
+		s.mu.Lock()
+		state := s.states[id]
+		s.mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"id": id, "status": state})
+	case r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/c/pay/"):
+		// 支払う（偽）。通知の受け口は後の作業なので、状態だけを支払い済みにする
+		s.mu.Lock()
+		s.states[strings.TrimPrefix(r.URL.Path, "/c/pay/")] = "complete"
 		s.mu.Unlock()
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		fmt.Fprintf(w, `<!DOCTYPE html><html lang="ja"><title>偽の決済の画面</title><h1>偽の決済の画面</h1><a id="back" href="%s">戻る</a></html>`, html.EscapeString(back))
+		fmt.Fprint(w, `<!DOCTYPE html><html lang="ja"><title>支払いました</title><h1 id="paid">支払いました</h1></html>`)
+	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/c/pay/"):
+		id := strings.TrimPrefix(r.URL.Path, "/c/pay/")
+		s.mu.Lock()
+		back, state := s.cancel[id], s.states[id]
+		s.mu.Unlock()
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		if state != "open" {
+			fmt.Fprint(w, `<!DOCTYPE html><html lang="ja"><title>期限切れ</title><h1 id="expired">この決済の画面は期限切れです</h1></html>`)
+			return
+		}
+		fmt.Fprintf(w, `<!DOCTYPE html><html lang="ja"><title>偽の決済の画面</title><h1>偽の決済の画面</h1><a id="back" href="%s">戻る</a><form method="post"><button id="pay">支払う</button></form></html>`, html.EscapeString(back))
 	default:
 		http.NotFound(w, r)
 	}
@@ -182,5 +219,51 @@ func TestCheckout_RetryAfterStripeFails(t *testing.T) {
 	b.waitFor(t, `location.href.startsWith("https://checkout.stripe.com/c/pay/")`)
 	if paid, pending := f.orders("paid"), f.orders("pending"); paid != 0 || pending != 1 {
 		t.Errorf("paid %d, pending %d", paid, pending)
+	}
+}
+
+// TestCheckout_RestartExpiresThePrevious は、「決済へ進む」→ ブラウザで戻る →「決済へ進む」で前の決済の画面が期限切れになり、
+// 新しい決済の画面で支払った後にカートの画面で「決済へ進む」を押すと、新しい決済の画面を作らず「お支払いの確認中」を出すことを
+// 確かめます（E2E-6。AC-61）。
+func TestCheckout_RestartExpiresThePrevious(t *testing.T) {
+	s := newCheckoutStripe(t)
+	f := newCartFixture(t, "SHOP_STRIPE_API_BASE", s.srv.URL)
+	b := newCheckoutBrowser(t, s)
+	b.do(t, siteCookie(f.origin, f.cookie), chromedp.Navigate(f.origin+"/cart"))
+	readyToPay(t, b)
+	_ = evaluate[any](t, b, pressCheckout)
+	b.waitFor(t, `location.href === "https://checkout.stripe.com/c/pay/cs_test_1"`)
+
+	// ブラウザで戻り、もう一度「決済へ進む」
+	b.do(t, chromedp.NavigateBack())
+	b.waitFor(t, `location.href.startsWith("`+f.origin+`/cart") && document.getElementById("cart-fields")`)
+	b.do(t, chromedp.Navigate(f.origin+"/cart"))
+	readyToPay(t, b)
+	_ = evaluate[any](t, b, pressCheckout)
+	b.waitFor(t, `location.href === "https://checkout.stripe.com/c/pay/cs_test_2"`)
+	if f.orders("pending") != 1 {
+		t.Errorf("pending = %d", f.orders("pending"))
+	}
+
+	// 前の決済の画面は期限切れ
+	b.do(t, chromedp.Navigate("https://checkout.stripe.com/c/pay/cs_test_1"))
+	b.waitFor(t, `document.getElementById("expired") !== null`)
+
+	// 新しい決済の画面で支払い、カートの画面で「決済へ進む」
+	b.do(t, chromedp.Navigate("https://checkout.stripe.com/c/pay/cs_test_2"))
+	b.do(t, chromedp.Click("#pay"))
+	b.waitFor(t, `document.getElementById("paid") !== null`)
+	b.do(t, chromedp.Navigate(f.origin+"/cart"))
+	readyToPay(t, b)
+	_ = evaluate[any](t, b, pressCheckout)
+	b.waitFor(t, `location.pathname === "/cart/checkout" && document.body.textContent.includes("前の決済の画面で、お支払いが済んでいます。")`)
+	if evaluate[bool](t, b, `document.querySelector('button[formaction="/cart/checkout"]') !== null`) {
+		t.Error("決済へ進む is offered while the payment is being confirmed")
+	}
+	s.mu.Lock()
+	creates, expired := s.creates, s.expired
+	s.mu.Unlock()
+	if creates != 2 || expired != 1 || f.orders("pending") != 1 {
+		t.Errorf("creates %d, expired %d, pending %d", creates, expired, f.orders("pending"))
 	}
 }

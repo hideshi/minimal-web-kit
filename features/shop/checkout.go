@@ -12,7 +12,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-	"sync"
+	"time"
 	"unicode/utf8"
 
 	"minimal-web-kit/internal/web"
@@ -25,6 +25,7 @@ const (
 	checkoutConsentNeeded  = "お知らせをメールで受け取ることへの同意が必要です。"
 	checkoutChanged        = "数量・受け取り方・都道府県か価格が、表示した時と変わったため、計算し直しました。送料と合計とご注文の条件を確かめて、もう一度「決済へ進む」を押してください。"
 	checkoutConsentChanged = "お知らせのメールの説明が変わったため、同意の印を外しました。説明を確かめて、受け取る場合はもう一度印を付けてください。"
+	checkoutPreviousPaid   = "前の決済の画面で、お支払いが済んでいます。確認できると、このカートは空になります。少し待ってから、この画面を開き直してください。"
 	checkoutBelowMinimum   = "合計が50円に届かないため、このままではご注文いただけません。"
 	checkoutUnavailable    = "決済の画面を開けませんでした。カートの中身はそのままで、請求は起きていません。少し時間をおいて、もう一度「決済へ進む」を押してください。"
 	checkoutPreviousOpen   = "さきほど開いた決済の画面を閉じられませんでした。その画面がまだ開いていれば、そこでお支払いいただけます（二重に請求されることはありません）。ただし、その画面で払うと、その画面を開いた時の商品と金額でのご注文になります。今のカートの内容で進むには、少し時間をおいて、もう一度「決済へ進む」を押してください（長いときは1時間ほどかかります）。"
@@ -99,7 +100,12 @@ func (f *Feature) handleCheckout(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 同じ所有者の決済の開始は1つずつ（SHOP-INV-55。DD-8 の手順1）
-	unlock := f.lockCheckout(owner)
+	unlock, ok := f.lockCheckout(r.Context(), owner)
+	if !ok {
+		// 同じ所有者の前の「決済へ進む」がまだ続いている。長く待たずに返す（review-brief-11 の R6-1）
+		f.renderCart(w, r, cartPage{status: http.StatusServiceUnavailable, choice: choice, failures: []checkoutFailure{{Text: checkoutUnavailable}}})
+		return
+	}
 	defer unlock()
 
 	ctx := r.Context()
@@ -149,22 +155,25 @@ func (f *Feature) handleCheckout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 前の決済待ちの注文がある。前の画面を終わらせる始め直しは TASK-20。ここでは新しい画面を作らない（保守的な側。SHOP-INV-55）
-	pending, err := f.store.HasPendingOrder(ctx, owner)
-	if err != nil {
-		f.cartFail(w, err)
-		return
-	}
-	if pending {
-		page.failures = []checkoutFailure{{Text: checkoutPreviousOpen}}
-		f.renderCart(w, r, page)
-		return
-	}
-
 	unavailable := func(status int) {
 		page.status = status
 		page.failures = []checkoutFailure{{Text: checkoutUnavailable}}
 		f.renderCart(w, r, page)
+	}
+
+	// 前の決済待ちの注文があれば、前の決済の画面を終わらせてから作る（DD-8 の手順2。SHOP-INV-55）
+	switch f.restart(ctx, w, owner) {
+	case restartPaid:
+		page.notice, page.previousPaid = checkoutPreviousPaid, true
+		f.renderCart(w, r, page)
+		return
+	case restartOpen:
+		page.failures = []checkoutFailure{{Text: checkoutPreviousOpen}}
+		f.renderCart(w, r, page)
+		return
+	case restartFailed:
+		unavailable(http.StatusServiceUnavailable)
+		return
 	}
 	number, err := f.freshOrderNumber(ctx)
 	if err != nil {
@@ -276,33 +285,76 @@ func checkoutFailures(lines []cartLine, t cartTotals, notes map[int64]string, ov
 	return out, fe
 }
 
+// 決済の始め直しの結果（DD-8 の手順2）。
+const (
+	restartGo     = iota // 前の注文が無いか、前の画面を終わらせて注文を消した。作ってよい
+	restartPaid          // 前の画面が支払われていた（checkout_previous_paid）
+	restartOpen          // 前の画面を終わらせたと確かめられない（checkout_previous_open）
+	restartFailed        // DB の失敗（checkout_unavailable）
+)
+
+// restart は、所有者の決済待ちの注文の決済の画面を終わらせ、注文を消します。終わらせる要求が拒まれたか失敗したときは、
+// 状態を読んで決めます（期限切れなら消して進む、支払い済みなら止める、開いているか読めなければ止める。レビューの D-1）。
+func (f *Feature) restart(ctx context.Context, w http.ResponseWriter, owner string) int {
+	number, sessionID, found, err := f.store.PendingOrder(ctx, owner)
+	if err != nil {
+		f.logCheckoutFailed(w, "", stageStore, err)
+		return restartFailed
+	}
+	if !found {
+		return restartGo
+	}
+	_, expireErr := f.stripe.expireSession(ctx, sessionID)
+	if expireErr != nil {
+		s, readErr := f.stripe.readSession(ctx, sessionID)
+		switch {
+		case readErr == nil && s.Status == "complete":
+			f.logCheckoutFailed(w, number, stageStripeExpire, errPreviousPaid)
+			return restartPaid
+		case readErr != nil || s.Status != "expired":
+			f.logCheckoutFailed(w, number, stageStripeExpire, expireErr)
+			return restartOpen
+		}
+	}
+	if err := f.store.DeletePendingOrder(ctx, owner, number); err != nil {
+		f.logCheckoutFailed(w, number, stageStore, err)
+		return restartFailed
+	}
+	return restartGo
+}
+
+// errPreviousPaid は、前の決済の画面が支払われていたことです（記録の種類は already_complete）。
+var errPreviousPaid = errors.New("shop previous checkout already complete")
+
 // errRandom は、注文番号の乱数を読めなかったことです（記録の種類は internal）。
 var errRandom = errors.New("shop random read failed")
 
-// ownerLock は、1人の所有者の決済の開始の排他と、それを待っている要求の数です。
+// ownerLock は、1人の所有者の決済の開始の排他（1つだけ入る通り道）と、それを使っている要求の数です。
 type ownerLock struct {
-	mu    sync.Mutex
+	slot  chan struct{}
 	users int
 }
 
-// lockCheckout は、所有者の決済の開始の排他を取り、外す関数を返します。
-// 違う所有者は待たせない。待つ者がいなくなったら所有者の欄を消す。
-func (f *Feature) lockCheckout(owner string) func() {
+// checkoutLockWait は、同じ所有者の前の「決済へ進む」を待つ時間の既定です（review-brief-11 の R6-1。
+// 書き込みの時間切れ15秒より十分短くし、待った後の Stripe への要求で応答を返せなくならないようにする）。
+const checkoutLockWait = 3 * time.Second
+
+// lockCheckout は、所有者の決済の開始の排他を取り、外す関数を返します。決めた時間のうちに取れなければ ok は偽です。
+// 違う所有者は待たせない。使う要求がいなくなったら所有者の欄を消す。
+func (f *Feature) lockCheckout(ctx context.Context, owner string) (unlock func(), ok bool) {
 	f.checkoutMu.Lock()
 	if f.checkoutLocks == nil {
 		f.checkoutLocks = map[string]*ownerLock{}
 	}
 	l := f.checkoutLocks[owner]
 	if l == nil {
-		l = &ownerLock{}
+		l = &ownerLock{slot: make(chan struct{}, 1)}
 		f.checkoutLocks[owner] = l
 	}
 	l.users++
 	f.checkoutMu.Unlock()
 
-	l.mu.Lock()
-	return func() {
-		l.mu.Unlock()
+	release := func() {
 		f.checkoutMu.Lock()
 		l.users--
 		if l.users == 0 {
@@ -310,6 +362,23 @@ func (f *Feature) lockCheckout(owner string) func() {
 		}
 		f.checkoutMu.Unlock()
 	}
+	wait := f.lockWait
+	if wait <= 0 {
+		wait = checkoutLockWait
+	}
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	select {
+	case l.slot <- struct{}{}:
+		return func() {
+			<-l.slot
+			release()
+		}, true
+	case <-timer.C:
+	case <-ctx.Done():
+	}
+	release()
+	return nil, false
 }
 
 // freshOrderNumber は、まだ使っていない注文番号を作ります。ぶつかったら作り直し、numberTries 回までにします（SHOP-INV-53）。
@@ -462,6 +531,8 @@ func (f *Feature) logCheckoutFailed(w http.ResponseWriter, number, stage string,
 		}
 	case errors.Is(err, errCartMoved), errors.Is(err, errNumberTaken):
 		attrs = append(attrs, slog.String("kind", kindConflict))
+	case errors.Is(err, errPreviousPaid):
+		attrs = append(attrs, slog.String("kind", kindPaid))
 	case errors.Is(err, errRandom):
 		attrs = append(attrs, slog.String("kind", kindInternal))
 	case errors.Is(err, io.ErrUnexpectedEOF), errors.Is(err, io.EOF):

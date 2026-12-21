@@ -43,11 +43,19 @@ var errCartMoved = errors.New("shop cart changed before the order was saved")
 // errNumberTaken は、注文番号が既にあったことです（SHOP-INV-53 の一意）。
 var errNumberTaken = errors.New("shop order number taken")
 
-// HasPendingOrder は、所有者に決済待ちの注文があるかです（SHOP-INV-55）。
-func (s *Store) HasPendingOrder(ctx context.Context, owner string) (bool, error) {
-	var n int
-	err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM shop_orders WHERE owner_id = ? AND status = 'pending'`, owner).Scan(&n)
-	return n > 0, err
+// PendingOrder は、所有者の決済待ちの注文の番号と決済の画面の識別子です（SHOP-INV-55。1つだけ）。
+func (s *Store) PendingOrder(ctx context.Context, owner string) (number, sessionID string, found bool, err error) {
+	err = s.db.QueryRowContext(ctx, `SELECT number, stripe_session_id FROM shop_orders WHERE owner_id = ? AND status = 'pending'`, owner).Scan(&number, &sessionID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", "", false, nil
+	}
+	return number, sessionID, err == nil, err
+}
+
+// DeletePendingOrder は、終わらせた決済の画面の注文を消します。決済待ちのままのときだけ消します（行は CASCADE）。
+func (s *Store) DeletePendingOrder(ctx context.Context, owner, number string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM shop_orders WHERE owner_id = ? AND number = ? AND status = 'pending'`, owner, number)
+	return err
 }
 
 // OrderNumberTaken は、その注文番号の注文が既にあるかです（作り直しの判断。SHOP-INV-53）。
