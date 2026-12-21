@@ -843,7 +843,7 @@ Fable の再レビュー（[review-brief-7.md](review-brief-7.md)、読んだ版
 | 指摘 | 重大度 | 中身 | 扱い |
 |---|---|---|---|
 | RR-1 | 中 | 送信中に同意の印を外すと、前の応答の差し替えで印が付き直り、次の送信がその印を送る | 直した（Q-46 の案A）。応答は同意の印を書き戻さず、欄の版が変わったときだけ印を外して差し替える。DD-1 に T-28 を足した（TC-236、TC-232） |
-| RR-2 | 中 | 送信中に変えた別の行の数量が消える。送信が失敗すると画面と保存が食い違い、知らせが無い（V-1・V-2 の記録の「食い違わない」は失敗のときに成り立たない） | 直した（Q-46 の案A）。入力の欄を書き戻さず表示だけを差し替える。400 は誤りの文と保存した数量を出し、古い CSRF の値と行を外したときは開き直させる。通信の失敗とサーバーの障害は何も出せないので、ボタンの直前に案内を常に出す（TC-232、TC-237、TC-238） |
+| RR-2 | 中 | 送信中に変えた別の行の数量が消える。送信が失敗すると画面と保存が食い違い、知らせが無い（V-1・V-2 の記録の「食い違わない」は失敗のときに成り立たない） | 直した（Q-46 の案A）。入力の欄を書き戻さず表示だけを差し替える。400 は誤りの文と保存した数量を出し、古い CSRF の値と行を外したときは開き直させる。通信の失敗とサーバーの障害は何も出せないが、古い合計のまま決済へ進むことは SHOP-INV-56 の照らし合わせ（TASK-8）で止める（Q-47。TC-232、TC-237、TC-238） |
 | RR-3 | 中 | セッションが無くなった後の htmx の送信で、合計の節・条件・同意の欄が画面から消える | 直した。`HX-Redirect` で開き直させる（TC-235） |
 | RR-4 | 低 | ブラウザの試験の「続けて2つの欄を変える」は、変更が消えても通り、待ち方が差し替えを待っていない | 直した。カートの POST を遅らせる・500 にする切り替えを試験のサーバーに足し、送信中の変更と失敗を確かめる試験にした（TC-232） |
 | RR-5 | 低 | `docs/ui-guidelines.md` の6節にカートが無い。3節の「CSRF はヘッダーで送る」が実態と違う | 直した（6.3 を足し、3節の CSRF の文を直した） |
@@ -862,13 +862,13 @@ Fable の再レビュー（[review-brief-7.md](review-brief-7.md)、読んだ版
 | TC-235 | セッションが無い・Cookie が無い htmx の送信に、200 と `HX-Redirect: /cart`、本文なし | 2026-12-21 01:40 | RR の直しの作業ツリー | `go test ./test/ -run TestShopCartHTMX_LostSessionReopensCart -count=1 -v` | 通った（実装の前は落ちた） |
 | 当てはまらない | `test/` と、`features`・`cmd`・`internal` の全部、カートのブラウザの試験 | 2026-12-21 01:42 | RR の直しの作業ツリー | `go vet ./... && go test ./... -count=1`、`CHROME_PATH=/opt/pw-browsers/chromium go test ./test/browser/ -run TestCartHTMX -count=2` | 全体は `TestFetch_RealDialerBlocks` だけ落ちた（変更の前からの失敗）。ブラウザの試験は通った |
 | TC-230 | htmx の応答で、表示の部分だけに差し替えの印、数量と同意の欄には無い。普通の画面には印が無い | 2026-12-21 02:05 | `a264221` | `go test ./test/ -run TestShopCartHTMX_RecalculatesInPlace -count=1 -v` | 通った |
-| TC-232 | 遅らせた送信中に変えた棒の数量と外した同意が戻らない（DB は手袋3・棒2、合計 ¥27,800）。500 のとき合計は変わらず案内とボタンが残り、ボタンで計算できる | 2026-12-21 02:05 | `a264221` | `CHROME_PATH=/opt/pw-browsers/chromium go test ./test/browser/ -run TestCartHTMX -count=4` | 通った |
+| TC-232 | 遅らせた送信中に変えた棒の数量と外した同意が戻らない（DB は手袋3・棒2、合計 ¥27,800）。500 のとき合計は変わらず入力の欄とボタンが残り、ボタンで計算できる | 2026-12-21 02:05 | `a264221` | `CHROME_PATH=/opt/pw-browsers/chromium go test ./test/browser/ -run TestCartHTMX -count=4` | 通った |
 | TC-236 | 同意の欄の版が変わったときだけ、印を外した欄に差し替える | 2026-12-21 02:05 | `a264221` | `go test ./test/ -run TestShopCartHTMX_ConsentIsReplacedOnlyWhenItChanges -count=1 -v` | 通った |
 | TC-237 | 行を外すと `HX-Redirect: /cart?notice=updated&method=1&pref=13` | 2026-12-21 02:05 | `a264221` | `go test ./test/ -run TestShopCartHTMX_RemovingALineReopens -count=1 -v` | 通った |
 | TC-238 | 形の誤りは 400 で誤りの節と数量の欄を差し替え、画面の設定が 400 を差し替える。古い CSRF の値は開き直させる | 2026-12-21 02:05 | `a264221` | `go test ./test/ -run TestShopCartHTMX_ErrorsAreShownOrReopen -count=1 -v` | 通った |
 | 当てはまらない | `test/` と、`features`・`cmd`・`internal` の全部、`test/browser` の全部 | 2026-12-21 02:04 | `a264221` の作業ツリー | `go vet ./... && go test ./... -count=1`、`CHROME_PATH=/opt/pw-browsers/chromium go test ./test/browser/ -count=1` | 落ちた（`TestFetch_RealDialerBlocks` とパスキーの2つの試験だけ。変更の前からの失敗） |
 
 - 誤りを入れた版（Q-46 の案A）: 数量の欄をいつも書き戻す、決して書き戻さない、同意の欄をいつも差し替える、変わった同意の欄に送った印を残す、行を外しても開き直させない、合計の繰り返し・表と条件を差し替えない、400 を差し替えない、古い CSRF の値で開き直させない、の9件。どれもどれかの試験が落ちた（400 と古い CSRF の値の2件は、最初は生き残った。`TestShopCartHTMX_ErrorsAreShownOrReopen` を足した）。
-- 実装で決めた文: 「欄を変えても送料と合計が変わらないときは、「数量と送料を計算し直す」を押してください。」（依頼者に見せる）。
+- 実装で決めた文「欄を変えても送料と合計が変わらないときは、「数量と送料を計算し直す」を押してください。」は、依頼者の提案（Q-47）で置かないことにした。`consent_key` は依頼者が採った（2026-12-21「いいよ、consent_keyも採る、fableに再レビューしてもらって」）。
 - 同意の欄の版（`consent_key`）は、画面の hidden の値で、保存しない（`csrf_token`・`price-` と同じ扱い）。文と必須・任意の SHA-256 の先頭16文字で、個人の情報を含まない。
 

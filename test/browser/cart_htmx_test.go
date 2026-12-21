@@ -246,7 +246,7 @@ func TestCartHTMX_ChangesDuringASlowRequestAreKept(t *testing.T) {
 	b.noErrors(t)
 }
 
-// TestCartHTMX_FailureLeavesTheButton は、送信が失敗しても入力の欄は消えず、ボタンと「変わらないときは押す」の案内が残り、
+// TestCartHTMX_FailureLeavesTheButton は、送信が失敗しても入力の欄とボタンが残り、
 // ボタンで計算し直せることを確かめます（再レビューの RR-2、Q-46 の案A。TC-232）。
 func TestCartHTMX_FailureLeavesTheButton(t *testing.T) {
 	f := newCartFixture(t)
@@ -260,8 +260,9 @@ func TestCartHTMX_FailureLeavesTheButton(t *testing.T) {
 	if got := evaluate[string](t, b, `(`+totalCell+`)`); got != "受け取り方を選ぶと計算します" {
 		t.Errorf("the failed request changed the total: %q", got)
 	}
-	if !evaluate[bool](t, b, `document.body.textContent.includes("欄を変えても送料と合計が変わらないときは、「数量と送料を計算し直す」を押してください。")`) {
-		t.Error("no hint about the button")
+	// 案内の文は置かない。古い合計のまま進もうとしても、決済へ進むときの照らし合わせ（SHOP-INV-56。TASK-8）で止める（Q-47）
+	if evaluate[bool](t, b, `document.body.textContent.includes("変わらないときは")`) {
+		t.Error("the hint about the button is back")
 	}
 	f.fail.Store(false)
 	b.do(t, chromedp.Click(`#cart-form button.btn-secondary`))
