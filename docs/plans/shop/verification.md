@@ -718,7 +718,7 @@ TASK-21 を終えた後に、依頼者の「いいよ、TASK-7に進めて」（
 | V-2 | 低 | TC-33 の期待結果 | 期待: TC-33「都道府県の欄が出ず」。SCR-3 は都道府県の選択をいつも出す。実際: SCR-3 に合わせ、欄は出たまま「住所の要る受け取り方のときだけ使います。」と添える | test-cases.md の TC-33 を直した |
 | V-3 | 低 | 送り元の設定 | 期待: S-11・S-12 の全部の検査はメールの作業。実際: 同意の欄に送り元を書くため、メールを送る設定のとき `SHOP_MAIL_FROM` と `SHOP_SELLER_NAME` が空なら起動しない部分だけを先に入れた | 残した |
 | V-4 | 低 | 文 | 期待: SCR-3 の文。実際: 次は実装で決めた。受け取り方の選択肢の文（名前、送料の決まり方、無料のライン、説明をつなげる）、都道府県の欄の添え書き「住所の要る受け取り方（宅配便など）のときだけ使います。」、住所の要る受け取り方で都道府県が無いときの送料の欄「お届け先の都道府県を選ぶと計算します」、計算できないときの合計の欄「—」、同意の欄の見出し「メールでのお知らせ」 | 依頼者が採った（2026-12-20「いいよ」） |
-| V-5 | 低 | 「決済へ進む」 | 期待: TASK-8 で決済の受け口を作る。実際: ボタンは `formaction="/cart/checkout"` で置き、経路は TASK-8 まで無い（押すと 404 か 405） | 残した。TASK-8 で作る |
+| V-5 | 低 | 「決済へ進む」 | 期待: TASK-8 で決済の受け口を作る。実際: ボタンは `formaction="/cart/checkout"` で置き、経路は TASK-8 まで無い（押すと 403。`/cart/` の下の POST は出どころの確かめが先に拒む。レビューの CR-7 で 404 か 405 から直した） | 残した。TASK-8 で作る |
 | V-6 | 低 | トークン `--table-qty-min` | 期待: TASK-7 の成果物。実際: TASK-6 でカードにしたときに作ってあった。コメントの「1〜3」を「1〜10」に直しただけ | 残した |
 
 ### 方針外の課題
@@ -729,3 +729,109 @@ TASK-21 を終えた後に、依頼者の「いいよ、TASK-7に進めて」（
 
 - 独立したレビュー。
 - 決済へ進む要求の側（TC-43 の残り、TC-76・TC-77 の残り）と、完了の案内・注文の画面の CSP と `no-store`（TC-91 の残り）は、TASK-8 以後で確かめる。
+
+## TASK-7 のレビューの指摘の反映（review-brief-6、2026-12-21）
+
+Fable のレビュー（[review-brief-6.md](review-brief-6.md) の結果。判定は「直してから進める」）の指摘 CR-1〜CR-16 の扱い。コードと試験は `29d27aa`。
+
+| 指摘 | 中身 | 扱い | 確かめた試験 |
+|---|---|---|---|
+| CR-1 | 同意の印を URL のクエリから受けていた | 直した。同意は URL で運ばない（Q-45 の案A）。DD-1 に T-26 を足した | `TestShopCartReview_ConsentIsNotTakenFromURL`、TC-225 |
+| CR-2 | 買える行が無いカートで送料と合計が出る | 直した。「—」と「今お求めいただける商品はありません。」 | `TestShopCartReview_NothingBuyableHasNoTotal` |
+| CR-3 | 行の誤りの文が数量の欄に結ばれていない | 直した。Core の `form.Field` に `DescribedBy` を足し、`aria-describedby` で結ぶ | `TestShopCartReview_RowNotesAreTiedToQuantity` |
+| CR-4 | 「上の表の商品ごとの目安」が指す所が無い | 直した。「上の「カートの中身」の商品ごとの目安のとおり。」 | `TestShopCartReview_ShipTermsPointToCartLines` |
+| CR-5 | 買えない行の数量を増やせる | 直した。今の数か0だけを受ける | `TestShopCartReview_UnbuyableLineCannotGrow`（TC-233） |
+| CR-6 | 受け取り方が1つでも、URL に古い番号があると選ばれない | 直した | `TestShopCartReview_SingleMethodIgnoresStaleChoice` |
+| CR-7 | 「決済へ進む」は今 403（記録は 404 か 405） | TASK-7 の V-5 の文を直した | 当てはまらない（文書） |
+| CR-8 | 手渡しの行にも「発送」の文が残る | 変えない（担当のおすすめ。行の目安は商品の発送の目安で、受け取り方の文は発送の時期の節で書き分けている） | 当てはまらない |
+| CR-9 | 同意の説明の「プライバシーポリシー」がリンクでない、見出し、screens.md の「申込みの期間」 | 直した（リンク、`h2`「受け取り方と送料」、screens.md を AC-30 に合わせた） | `TestShopCartTotal_ConsentByScope` ほか |
+| CR-10 | 受け取り方が1つも無いと何も出ない | 直した。「受け取り方が設定されていないため、今はご注文いただけません。」 | `TestShopCartReview_NoMethodsSaysSo` |
+| CR-11 | 古い CSRF の値の文、`AUTH_ORIGIN` と `SITE_URL` の食い違い | 直した。見出し「カートを更新できませんでした」と「カートの画面が古くなっています。カートを開き直してから、もう一度お試しください。」。`AUTH_ORIGIN` を明示して違うオリジンなら起動しない（DD-10 の未確認に残りを書いた） | `TestShopCartReview_StaleTokenAsksToReopen`、`TestShopCartReview_OriginMustMatchSite`（TC-234） |
+| CR-12 | カートの技術の障害の記録にエラーの種類が無い | 直した（`error_kind`） | `TestShopCartReview_FailureLogsKind` |
+| CR-13 | `docs/components.md` の `qty-select`「1〜3」と `nowrap`「カートの表」が古い | 直した | 当てはまらない（文書） |
+| CR-14 | 試験の抜け（両方のメールの同意、選ぶ前の文、送り元、セッションの無い POST、同時に入れる） | 足した | `TestShopCartReview_ConsentForBothMails`・`TextsBeforeChoosing`・`MailSenderIsRequired`・`StaleTokenAsksToReopen`・`UnknownSessionReopensCart`・`ConcurrentAddsKeepLimit` |
+| CR-15 | 都道府県が URL の履歴に残る | 受け入れる（DD-10 の未確認に1行） | 当てはまらない |
+| CR-16 | `form-action` の例外が空のカートと 400 の応答にも付く | 直した。決済へ進むフォームのある応答だけ | `TestShopCartReview_FormActionOnlyForCheckoutForm` |
+
+実装で決めた文（依頼者に見せる）: 「受け取り方が設定されていないため、今はご注文いただけません。」、「今お求めいただける商品はありません。」、見出し「カートを更新できませんでした」と「カートの画面が古くなっています。カートを開き直してから、もう一度お試しください。」、発送の時期の「上の「カートの中身」の商品ごとの目安のとおり。」。
+
+<!-- dev-artifact: 検証 v2 -->
+| 対象 | 範囲 | 日時 | 流した版 | コマンドまたは手順 | 結果 |
+|---|---|---|---|---|---|
+| TC-225 | ボタンで計算し直すと M1・東京都は残り、同意の印は外れ、URL に `consent` が無い | 2026-12-21 01:16 | `355531e` | `go test ./test/ -run 'ShopCartTotal_ConsentIsKeptAcrossRecalculation' -count=1 -v` | 通った |
+| TC-233 | 買えない行に 3 を送っても 1 のまま、ほかの行の変更は保存される | 2026-12-21 01:16 | `355531e` | `go test ./test/ -run 'ShopCartReview_UnbuyableLineCannotGrow' -count=1 -v` | 通った |
+| TC-234 | `AUTH_ORIGIN` を `SITE_URL` と違うオリジンにすると起動しない | 2026-12-21 01:16 | `355531e` | `go test ./test/ -run 'ShopCartReview_OriginMustMatchSite' -count=1 -v` | 通った |
+| 当てはまらない | レビューの指摘の試験の全部（`TestShopCartReview_*` の16件）と TASK-7 の試験 | 2026-12-21 01:16 | `355531e` | `go test ./test/ -run ShopCartReview -count=1 -v` と `go test ./test/ -run ShopCartTotal -count=1 -v` | 通った |
+| 当てはまらない | `test/` と、`features`・`cmd`・`internal` の全部 | 2026-12-21 00:58 | `29d27aa` | `go test ./... -count=1` | 落ちた（`features/pages/linkpreview` の `TestFetch_RealDialerBlocks` だけ。変更の前からの失敗） |
+
+- 誤りを入れた版: 直した所ごとに13件（同意を URL から受ける、買える行が無くても合計を出す、`aria-describedby` を付けない、買えない行を増やせる、1つの受け取り方を選ばない、受け取り方が無い文を出さない、古い CSRF の文、`AUTH_ORIGIN` の検査を外す、`error_kind` を出さない、`form-action` の例外をいつも付ける、ほか）を入れ、どれもどれかの試験が落ちた。
+
+## TASK-22 カートの送料と合計を、欄を変えたときに計算し直す（htmx。Q-45）
+
+依頼者の「承認する、htmxで進めて」（2026-12-21）で始めた。承認境界4・5（カートの画面で htmx を読み込み、その応答だけ `script-src 'self'`）は Q-45 で採られ、`AGENTS.md` の承認済みの例外に書き足した。
+
+### テストする境界
+
+- HTTP の試験: `HX-Request: true` をつけた `POST /cart` と `GET /cart` の応答の本文と見出し（CSP・`Location`・`HX-Redirect`）。htmx の設定は既存の `TestHTMX_SafeConfiguration`（`htmxScreens` にカートを足した）。
+- ブラウザの試験（`test/browser/cart_htmx_test.go`）: 本当の htmx で欄を変え、差し替わった中身、フォーカス、読み上げの段落、同意の印、コンソールの誤り、画面と DB の数量の一致。JavaScript を止めたブラウザでボタンの動き。
+
+### 実行した検証
+
+<!-- dev-artifact: 検証 v2 -->
+| 対象 | 範囲 | 日時 | 流した版 | コマンドまたは手順 | 結果 |
+|---|---|---|---|---|---|
+| TC-229 | 空のカートと上限の画面は htmx を読み込まず `script-src 'none'`、行のあるカートは `script-src 'self'` と `form-action` の例外の両方 | 2026-12-21 01:16 | `355531e` | `go test ./test/ -run TestShopCartHTMX_LoadsOnlyWithLines -count=1 -v` と `go test ./internal/web/ -run TestAllow -count=1 -v` | 通った |
+| TC-230 | htmx の送信に 200 で計算し直した画面、同意の印、読み上げの段落、`Location` が無い。見出しの無い送信は 303 | 2026-12-21 01:16 | `355531e` | `go test ./test/ -run TestShopCartHTMX_RecalculatesInPlace -count=1 -v` | 通った |
+| TC-231 | htmx の送信で上限を超えると、数量を変えずに行の誤りつきの画面 | 2026-12-21 01:16 | `355531e` | `go test ./test/ -run TestShopCartHTMX_LimitErrorInPlace -count=1 -v` | 通った |
+| TC-232 | ブラウザで欄を変えると差し替わり、フォーカス・同意の印が残り、読み上げに要約、続けて変えても画面と DB が一致、最後の行で空のカート。JS なしはボタンで。開いたときは読み上げない | 2026-12-21 01:16 | `355531e` | `CHROME_PATH=/opt/pw-browsers/chromium go test ./test/browser/ -run TestCartHTMX -count=1 -v`（作業中に `-count=5` で揺れの無いことも見た）と `go test ./test/ -run TestShopCartHTMX_OpeningDoesNotAnnounce -count=1 -v` | 通った |
+| TC-31 | JS なしの HTTP の試験: スクリプトは htmx の1本だけ、フォームは `method="post" action="/cart"`、ボタンがある | 2026-12-21 01:16 | `355531e` | `go test ./test/ -run TestShopCartTotal_WorksWithoutScript -count=1 -v` | 通った（htmx の1本を許す形に直した） |
+| 当てはまらない | `test/` と、`features`・`cmd`・`internal` の全部 | 2026-12-21 01:10 | `cc9f406` の作業ツリー | `go vet ./... && go test ./... -count=1` | 落ちた（`TestFetch_RealDialerBlocks` だけ。変更の前からの失敗） |
+| 当てはまらない | `test/browser` の全部 | 2026-12-21 01:10 | `cc9f406` の作業ツリー | `CHROME_PATH=/opt/pw-browsers/chromium go test ./test/browser/ -count=1` | 落ちた（パスキーの2つの試験だけ。変更の前からの失敗） |
+
+- 作っている途中で、ブラウザの試験が2つの誤りを見つけた。(1) htmx を `form` に付けると、送る前にブラウザの入力の検査（同意の欄の `required`）で止まり、何も送らない。htmx の属性をフォームの中の `div` に移した。(2) `hx-sync` の `replace` は、続けて変えると前の送信を手元で捨て、コンソールに誤りを出す。捨てた要求はサーバーで処理されうるので、`queue last` にした。
+
+### 誤りを入れた版（`dev-test-first` の手順3a）
+
+| 入れた誤り | 落ちたテスト |
+|---|---|
+| 空のカートでも htmx を読み込む | TC-229 |
+| 最後の行を外しても `HX-Redirect` を返さない | TC-232（ブラウザ） |
+| カートの画面で `AllowScripts` を呼ばない | TC-229 |
+| GET にも htmx の応答の形を返す | 最初は生き残った。`TestShopCartHTMX_OpeningDoesNotAnnounce` を足した |
+| htmx の経路を使わない（いつも 303） | TC-230 |
+| htmx の送信で同意を外す | TC-230 |
+| 読み上げの段落を差し替えない | TC-232（ブラウザ） |
+| 開いたときも読み上げの段落に要約を入れる | 最初は生き残った。同上 |
+| `hx-sync` を `replace` にする | 最初は生き残った。続けて変える手順をブラウザの試験に足した |
+| htmx を送る前にフォームを検査させる（`hx-validate`） | TC-232（ブラウザ） |
+| `AllowFormAction` の後の `AllowScripts` を効かせない | `TestAllowFormAction` |
+| `AllowScripts` の後の `AllowFormAction` を効かせない | 同上 |
+
+- 12件とも、最後はどれかのテストが落ちた。
+
+### 差分の点検（実装した側が読んで点検した記録。実行した検証ではない）
+
+- 点検した版: `355531e`。日時: 2026-12-21。手段: 読んだ。hideshi/agent-skills は点検の前に取り直した（`99e361c` のまま）。
+- 集めた期待: Q-45、AC-6・AC-14、SCR-3、DD-1 の T-26・T-27、DD-10 の G-17、DD-12、`docs/ui-guidelines.md` の htmx の決まり（CSP、CSRF、変化の通知、フォーカス、JS なしでの動作）。
+
+| 観点 | 照らした期待 | 見た・見なかった |
+|---|---|---|
+| 置き場所 | tasks.md の TASK-22 | 見た。送料の計算はサーバーの今の処理のまま。つなぎのJSを置かない |
+| 横断の関心事 | 承認境界4・5、`docs/ui-guidelines.md` | 見た。CSP は行のあるカートの画面だけ。CSRF と出どころの確かめは同じ。JS なしでも動く |
+| テスト | 結んだケース | 見た |
+
+| 指摘 | 重大度 | 箇所 | 期待と実際 | 扱い |
+|---|---|---|---|---|
+| V-1 | 中 | 送れなかったとき | 期待: `docs/ui-guidelines.md` は変化を伝えることを求める。実際: 通信が切れた・サーバーの誤りのときは何も差し替えず、文も出さない（つなぎのJSを置かないため）。画面の送料と合計は古いまま。ボタンは残り、「決済へ進む」は TASK-8 で合計を照らし直す（SHOP-INV-56）ので、古い額で決済には進まない | 残した。依頼者に伝える |
+| V-2 | 中 | 続けて変えたとき | 期待: 変えた値が保存される。実際: 送信中に別の欄を変えると、前の応答の差し替えで、その欄が保存した値に戻ることがある（`queue last` の送信は、差し替えの後の値を読む）。画面と DB は食い違わない。`replace` にすると最後の値が残るが、捨てた要求がサーバーで後から処理されると、画面と DB が黙って食い違いうる | 残した（食い違わない側を採った）。依頼者に伝える |
+| V-3 | 低 | `HX-Request` の見出し | 期待: T-27。実際: 見出しは偽れるが、変わるのは応答の形（移動か画面か）だけで、拒む要求は拒む | 残した |
+| V-4 | 低 | フォームの検査 | 期待: htmx の送信も同意の前に送れる（ボタンの `formnovalidate` と同じ）。実際: htmx を `form` でなく中の `div` に付けた。ボタンの送信の検査は今までどおり | 残した |
+
+### 方針外の課題
+
+- TASK-6 の記録と同じ（`test/browser` の2つのパスキーの試験、`TestFetch_RealDialerBlocks`、いくつかの古い試験の `gofmt -l`）。
+
+### 未実施の検証
+
+- 独立したレビュー。
+- 画面の写しは撮り直していない（見た目は変えていない。読み上げの段落は見えない）。

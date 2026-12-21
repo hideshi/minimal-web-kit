@@ -107,7 +107,7 @@ func TestShopCartReview_ShipTermsPointToCartLines(t *testing.T) {
 	mustContain(t, b.get("/cart?method=1&pref=13").Body.String(), "上の「カートの中身」の商品ごとの目安のとおり。")
 }
 
-// TestShopCartReview_UnbuyableLineCannotGrow は、買えない行は今の数か0だけを受け、増やす送り方では数量を変えないことを確かめます（CR-5）。
+// TestShopCartReview_UnbuyableLineCannotGrow は、買えない行は今の数か0だけを受け、増やす送り方では数量を変えないことを確かめます（CR-5、TC-233）。
 func TestShopCartReview_UnbuyableLineCannotGrow(t *testing.T) {
 	e := newShopCatalog(t, true)
 	it := e.seedF1()
@@ -164,7 +164,7 @@ func TestShopCartReview_StaleTokenAsksToReopen(t *testing.T) {
 	}
 }
 
-// TestShopCartReview_OriginMustMatchSite は、AUTH_ORIGIN を SITE_URL と違うオリジンにすると起動しないことを確かめます（CR-11）。
+// TestShopCartReview_OriginMustMatchSite は、AUTH_ORIGIN を SITE_URL と違うオリジンにすると起動しないことを確かめます（CR-11、TC-234）。
 func TestShopCartReview_OriginMustMatchSite(t *testing.T) {
 	_, err, _ := startShop(t, shopStart{env: map[string]string{"AUTH_ORIGIN": "http://localhost:8081"}})
 	if err == nil || !strings.Contains(err.Error(), "shop config_invalid: AUTH_ORIGIN") {

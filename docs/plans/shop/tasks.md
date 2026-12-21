@@ -21,10 +21,11 @@
 | TASK-4 | 受け取り方と送料区分の管理画面 | AC-17、AC-21、AC-23、AC-24、AC-64、AC-67、AC-86 | なし | TC-46、TC-47、TC-53、TC-54、TC-55、TC-56、TC-57、TC-58、TC-189、TC-215 | TASK-2 | 終わり | なし |
 | TASK-5 | 地域・見本・送料の表の管理画面 | AC-17、AC-18、AC-19、AC-20、AC-22、AC-24、AC-67 | なし | TC-46、TC-47、TC-48、TC-49、TC-50、TC-51、TC-52、TC-56、TC-57、TC-189 | TASK-4 | 終わり | なし |
 | TASK-6 | カートの操作（入れる・数量・外す・分離・出どころ） | AC-2、AC-5、AC-6、AC-7、AC-8、AC-9、AC-11、AC-12、AC-13、AC-46 | なし | TC-5、TC-6、TC-9、TC-12、TC-13、TC-14、TC-15、TC-17、TC-18、TC-19、TC-20、TC-23、TC-25、TC-26、TC-27、TC-28、TC-29、TC-30、TC-193、TC-194 | TASK-2 | 終わり | なし |
-| TASK-7 | カートの送料・注文の条件・同意の欄 | AC-7、AC-14、AC-15、AC-16、AC-30、AC-44、AC-47、AC-54、AC-60、AC-76 | なし | TC-16、TC-31、TC-33、TC-34、TC-43、TC-46、TC-53、TC-55、TC-68、TC-70、TC-71、TC-75、TC-91、TC-174、TC-190、TC-225、TC-226、TC-227、TC-228 | TASK-3、TASK-5、TASK-6、TASK-21 | 終わり | なし |
-| TASK-8 | 決済の開始（偽の Stripe、決済の画面の作成、戻り） | AC-11、AC-14、AC-15、AC-25、AC-26、AC-27、AC-29、AC-30、AC-47、AC-54、AC-62、AC-79、AC-90 | なし | E2E-4、E2E-5、TC-23、TC-24、TC-26、TC-29、TC-30、TC-32、TC-35、TC-43、TC-61、TC-62、TC-63、TC-64、TC-65、TC-66、TC-67、TC-69、TC-73、TC-74、TC-76、TC-77、TC-83、TC-84、TC-87、TC-88、TC-89、TC-90、TC-182、TC-205、TC-189、TC-194、TC-222 | TASK-7、TASK-21 | 未着手 | なし |
+| TASK-7 | カートの送料・注文の条件・同意の欄 | AC-6、AC-7、AC-14、AC-15、AC-16、AC-30、AC-44、AC-47、AC-54、AC-60、AC-76 | なし | TC-16、TC-31、TC-33、TC-34、TC-43、TC-46、TC-53、TC-55、TC-68、TC-70、TC-71、TC-75、TC-91、TC-174、TC-190、TC-225、TC-226、TC-227、TC-228、TC-233、TC-234 | TASK-3、TASK-5、TASK-6、TASK-21 | 終わり | なし |
+| TASK-8 | 決済の開始（偽の Stripe、決済の画面の作成、戻り） | AC-11、AC-14、AC-15、AC-25、AC-26、AC-27、AC-29、AC-30、AC-47、AC-54、AC-62、AC-79、AC-90 | なし | E2E-4、E2E-5、TC-23、TC-24、TC-26、TC-29、TC-30、TC-32、TC-35、TC-43、TC-61、TC-62、TC-63、TC-64、TC-65、TC-66、TC-67、TC-69、TC-73、TC-74、TC-76、TC-77、TC-83、TC-84、TC-87、TC-88、TC-89、TC-90、TC-182、TC-205、TC-189、TC-194、TC-222 | TASK-7、TASK-21、TASK-22 | 未着手 | なし |
 | TASK-20 | 決済の始め直しと補償 | AC-61 | なし | E2E-6、TC-78、TC-79、TC-80、TC-81、TC-82、TC-191、TC-192、TC-200 | TASK-8 | 未着手 | なし |
 | TASK-21 | 1回の注文の上限を商品ごとに決める（Q-44） | AC-4、AC-6、AC-89、AC-90 | なし | TC-12、TC-13、TC-14、TC-15、TC-216、TC-217、TC-218、TC-219、TC-220、TC-221、TC-223、TC-224 | TASK-6 | 終わり | なし |
+| TASK-22 | カートの送料と合計を、欄を変えたときに計算し直す（htmx。Q-45） | AC-6、AC-14 | なし | TC-229、TC-230、TC-231、TC-232 | TASK-7 | 終わり | なし |
 | TASK-9 | Stripe の通知の受け口と支払い済みへの反映 | AC-31、AC-32、AC-33、AC-36、AC-43、AC-71、AC-85 | なし | TC-92、TC-93、TC-95、TC-96、TC-97、TC-98、TC-99、TC-105、TC-107、TC-108、TC-109、TC-110、TC-111、TC-181、TC-182 | TASK-8 | 未着手 | なし |
 | TASK-10 | 完了の案内、期限切れの注文、所有者との結びつきを外す | AC-28、AC-34、AC-35、AC-63、AC-64 | なし | E2E-7、TC-18、TC-59、TC-94、TC-100、TC-101、TC-102、TC-103、TC-104、TC-112、TC-113、TC-182、TC-195、TC-203 | TASK-9 | 未着手 | なし |
 | TASK-11 | 注文の一覧と詳細（届け先の読み取り） | AC-37、AC-38、AC-40、AC-41、AC-65、AC-73 | なし | E2E-11、TC-85、TC-86、TC-92、TC-106、TC-114、TC-115、TC-116、TC-119、TC-120、TC-121、TC-136、TC-181 | TASK-9 | 未着手 | なし |
@@ -51,6 +52,7 @@
 | TASK-8 | `features/shop/stripe.go`（作成・読む。標準の `net/http` だけ）、`checkout.go`（添えた値の照らし合わせ、注文と注文番号（S-5）の保存）、Link の設定（S-3）、決済の画面のホスト（S-4）、戻りの経路、偽の Stripe（TLS の試験のサーバー）、ログの出来事の表の試験の枠（TC-182） | 承認境界3（Stripe への通信。設計で人が採ったもの） | 結んだケースを先に書いて落ちることを確かめてから通す。E2E-4・E2E-5 は `test/browser/` に足して通す。あわせて、人が Stripe のテスト環境で決済の画面の表示を確かめる（acceptance.md の AC-25 の決め）。TC-189 の部分: TC-88 が守る制約（`number` の一意）を外した版で、TC-88 が落ちることを確かめる | 並べない（物販の経路の登録（`admin.go`・`public.go`）と `store.go` を前後の作業と共有する） | 大（外部との連携。試験の偽のサーバーを作る） | 設計の判断 DD-4、DD-5、DD-8、DD-10 |
 | TASK-20 | 決済の始め直し（前の決済の画面を終わらせる、支払われていたときの扱い、2つのタブ）と、保存の失敗の補償（`stripe_compensate`） | 承認境界3（同上） | 結んだケースを先に書いて落ちることを確かめてから通す。E2E-6 を足して通す | 並べない（物販の経路の登録（`admin.go`・`public.go`）と `store.go` を前後の作業と共有する） | 中（同時の要求と補償。作業8の偽の Stripe を使う） | 設計の判断 DD-4、DD-8 |
 | TASK-21 | `features/shop/migration.sql`（`shop_item_terms.max_quantity`、カートと注文の行の数量の CHECK を 1〜10）、`catalogext.go`（「販売」の欄に上限、検査、保存、表示の値、MCP の読み取り）、`cart.go`・`cart_store.go`（項目ごとの上限で入れる・変える、上限より多い行の案内）、カタログの詳細の数量の選択、`docs/domain/shop.md`・`docs/data-inventory.md`（新しい列） | 2（保存データの追加: 販売条件の列。2026-12-20 に依頼者が案を採った。Q-44） | 結んだケースが通る。TC-12〜TC-15 は上限を決めていない項目で通り続ける。TC-222（決済の開始で上限より多い行を拒む）は決済の受け口を作る TASK-8 で通す | いいえ（TASK-6 のカートのコードを直す。TASK-7 より前に入れる） | 小 | 通常 |
+| TASK-22 | `features/shop/views/cart.html`（htmx の読み込み、差し替える節の `id`、読み上げの段落、欄の変化で送る属性）・`cart.go`（`HX-Request` の送信に画面を返す、最後の行を外したら開き直させる、行のあるカートの画面だけ自サイトのJSを許す）、Core の `web.AllowScripts`・`web.AllowFormAction` を重ねられるようにする、`test/template_test.go` の `htmxScreens`、`AGENTS.md` と `skills/minimal-web-kit-implementation` の承認済みの例外 | 4・5（カートの画面で htmx を読み込み、その応答だけ `script-src 'self'`。2026-12-21 に依頼者が採った。Q-45） | 結んだケースを先に書いて落ちることを確かめてから通す。JavaScript なしの動き（TC-31）が通り続ける | いいえ（TASK-7 のカートのコードを直す。TASK-8 より前に入れる） | 小 | 設計の判断 DD-1（T-27）、DD-10（G-17）、DD-12 |
 | TASK-9 | `features/shop/webhook.go`（大きさ → 署名と時刻 → 種類、出来事の記録、読み直し）と Core の本文の上限つきの登録の口（G-5。`internal/web`）、支払い済みへの反映、要確認の印、運営者への通知（`internal/notify` の表に出来事を足す）、受けた出来事の記録を30日で消す処理（J-5）、全部の流れを通すカナリアの試験の枠（TC-181。届け先を初めて扱う作業） | 承認境界2（受けた出来事の記録）、3（Stripe への読み直し） | 結んだケースを先に書いて落ちることを確かめてから通す。TC-92 の一覧の表示の側は作業11、TC-95・TC-96 の送信の行の側は作業15で通す | 並べない（物販の経路の登録（`admin.go`・`public.go`）と `store.go` を前後の作業と共有する） | 中（受け口1つ。順と冪等が要） | 設計の判断 DD-4、DD-6、DD-7、DD-8、DD-9 |
 | TASK-10 | 完了の案内の画面（SCR-4）、期限切れの通知と J-2 の照会、決済待ちの注文の削除、注文と所有者の結びつきを支払いから1日で外す処理（J-3） | 承認境界3（J-2 の照会） | 結んだケースを先に書いて落ちることを確かめてから通す。E2E-7 を足して通す。TC-101 の送信の行の側は作業15で通す | 並べない（物販の経路の登録（`admin.go`・`public.go`）と `store.go` を前後の作業と共有する） | 中（定期の処理2つと画面1つ） | 設計の判断 DD-3、DD-4、DD-7 |
 | TASK-11 | 注文の一覧と詳細の管理画面（SCR-7・SCR-8）、注文の管理を開く役割の包み（R-7）と設定 S-7、届け先を開いたときに Stripe から読む表示と読めないときの案内、決済待ちの注文は注文の経路のどれでも 404（Q-38）、`test/admin_ui_test.go` と `test/browser/` の見本の表、カナリアの試験に詳細の流れを足す | 承認境界3（届け先の読み取り） | 結んだケースを先に書いて落ちることを確かめてから通す。E2E-11 を足して通す。TC-119 の送り直し・自分で知らせたの経路は作業16で通す | 並べない（物販の経路の登録（`admin.go`・`public.go`）と `store.go` を前後の作業と共有する） | 中（画面2つと役割の確かめ） | 設計の判断 DD-3、DD-5、DD-8 |
@@ -82,7 +84,7 @@
 | REQ-1 | AC-4 | SHOP-INV-4 | TC-7、TC-8、TC-223 | TASK-2、TASK-21 |
 | REQ-1 | AC-89 | SHOP-INV-6 | TC-219、TC-220 | TASK-21 |
 | REQ-2 | AC-5 | SHOP-INV-6、SHOP-INV-10 | E2E-1、TC-12 | TASK-6、TASK-15 |
-| REQ-2 | AC-6 | SHOP-INV-6 | TC-13、TC-14、TC-15、TC-193、TC-216、TC-217、TC-218 | TASK-6、TASK-21 |
+| REQ-2 | AC-6 | SHOP-INV-6、SHOP-INV-11 | TC-13、TC-14、TC-15、TC-193、TC-216、TC-217、TC-218、TC-231、TC-233 | TASK-6、TASK-7、TASK-21、TASK-22 |
 | REQ-2 | AC-7 | SHOP-INV-10、SHOP-INV-52 | TC-16、TC-45 | TASK-3、TASK-6、TASK-7 |
 | REQ-2 | AC-8 | SHOP-INV-8 | TC-17、TC-18 | TASK-6、TASK-10 |
 | REQ-2 | AC-9 | SHOP-INV-7 | TC-19、TC-20 | TASK-6 |
@@ -91,7 +93,7 @@
 | REQ-2 | AC-12 | SHOP-INV-12 | TC-27、TC-28 | TASK-6 |
 | REQ-2 | AC-13 | SHOP-INV-21 | TC-29、TC-30、TC-194 | TASK-6、TASK-8 |
 | REQ-2 | AC-90 | SHOP-INV-70 | TC-221、TC-222 | TASK-8、TASK-21 |
-| REQ-3 | AC-14 | SHOP-INV-16、SHOP-INV-51 | E2E-1、E2E-3、TC-31、TC-32、TC-33、TC-34、TC-35 | TASK-7、TASK-8、TASK-15、TASK-16 |
+| REQ-3 | AC-14 | SHOP-INV-16、SHOP-INV-38、SHOP-INV-51 | E2E-1、E2E-3、TC-31、TC-32、TC-33、TC-34、TC-35、TC-229、TC-230、TC-232 | TASK-7、TASK-8、TASK-15、TASK-16、TASK-22 |
 | REQ-3 | AC-15 | SHOP-INV-14、SHOP-INV-15 | TC-35、TC-36、TC-37、TC-38、TC-39、TC-44、TC-201、TC-213、TC-214 | TASK-3、TASK-7、TASK-8 |
 | REQ-3 | AC-16 | SHOP-INV-11、SHOP-INV-14 | TC-41、TC-42、TC-43、TC-202 | TASK-3、TASK-7、TASK-8 |
 | REQ-3 | AC-60 | SHOP-INV-15、SHOP-INV-14 | TC-40、TC-43 | TASK-3、TASK-7、TASK-8 |
@@ -203,6 +205,9 @@
 | TC-205 | 業務規則: SHOP-INV-53 | TASK-8 |
 | TC-208 | 設計の判断: DD-5 | TASK-19 |
 | TC-224 | 設計の判断: DD-6 | TASK-21 |
+| TC-229 | 設計の判断: DD-10 | TASK-22 |
+| TC-232 | 設計の判断: DD-12 | TASK-22 |
+| TC-234 | 設計の判断: DD-10 | TASK-7 |
 
 ### 抜け漏れの検査の結果
 
@@ -247,6 +252,9 @@ Fable のレビュー（[review-brief-5.md](review-brief-5.md) の結果。判�
 
 - AC-14・AC-15・AC-30・AC-47・AC-54 のケースのうち E2E-1・E2E-3・TC-32・TC-35・TC-69・TC-73・TC-74・TC-76・TC-77 は TASK-8・TASK-15・TASK-16 が持つのに、それらの作業の「対応する受入条件」にその受入条件が無かった。TASK-7 を終えた時の検査（道に応じた検査の 19）で見つけ、足した。
 
+- TASK-7 の後の Fable のレビュー（[review-brief-6.md](review-brief-6.md)）の指摘 CR-1〜CR-16 を TASK-7 の直しとして入れ、確かめるケースのうち、ほかのケースに無いもの（TC-233・TC-234）を足して TASK-7 に結んだ。TC-233 は AC-6 のケースなので、TASK-7 の「対応する受入条件」に AC-6 を足した。TC-225 の期待結果は、同意を URL で運ばない形（Q-45 の案A）に直した。
+- 依頼者の決定 Q-45（欄を変えたら送料と合計を計算し直す。htmx）で TASK-22 を足した（2026-12-21）。カートのコードを直すので TASK-8 より前に入れ、TASK-8 の依存に足した。
+
 ## 変更の事実
 
 | 作業 | コミットの範囲 | 中身 | 検証 |
@@ -259,3 +267,5 @@ Fable のレビュー（[review-brief-5.md](review-brief-5.md) の結果。判�
 | TASK-6 | `51d8f76` | `features/shop/cart.go`（カートの経路の処理、出どころと CSRF、上限と形の検査、画面の値）・`cart_store.go`（カートの読み書き。所有者で絞る）・`shop.go`（独立経路の登録、セッションの受け取り、レイアウト、ヘッダーのリンク）・`config.go`（`AUTH_ORIGIN`）・`views/cart.html`・`cart_add.html`・`cart_message.html`、Core の `internal/web`（`PublicNavigation`・`Handler` の `HeaderLinks`、`public-shell` の `public-header-extra`、`style.css` の `public-header-extra`・`qty-select`・`nowrap`・`--table-qty-min`）、`features/feature.go` の `HeaderLinkFeature`・`HeaderLinkConsumer`、`internal/app/routes.go` の配り、`features/site` の `SetHeaderLinks`、`test/shop_cart_test.go`、`test/browser/` の写し、`docs/components.md`、`docs/domain/shop.md`（SHOP-INV-3・6・7・8・10・11・12・21） | [verification.md](verification.md) の TASK-6 |
 | TASK-21 | `f8f5f6f` | `features/shop/migration.sql`（`max_quantity`、数量の CHECK を1〜10）・`catalogext.go`（上限の欄・検査・既定の3・詳細の選択肢・MCP の `max_quantity`）・`store.go`（上限の読み書き）・`cart_store.go`・`cart.go`（項目ごとの上限で入れる・変える、上限より多い行の案内、文の数）・`views/item_detail.html`・`cart_add.html`・`cart.html`、`test/shop_limit_test.go`、`test/shop_test.go`（拒む例を11に）、`test/browser/shots_test.go`（上限を下げた行と上限2の詳細の写し）、`docs/domain/shop.md`・`docs/data-inventory.md`、上流の文書（Q-44、AC-89・AC-90、SHOP-INV-70、TERM-26、TC-216〜TC-224、TASK-21） | [verification.md](verification.md) の TASK-21 |
 | TASK-7 | `a937d6f` | `features/shop/cart_total.go`（受け取り方・都道府県・送料と合計・ご注文の条件・同意の欄の値）・`cart.go`（選んだものを URL で運ぶ、行の発送の目安、カートの画面だけの CSP の例外）・`cart_store.go`（行の送料区分）・`config.go`（S-4・S-6・S-9・S-10・S-13 と送り元の設定）・`catalogext.go`・`views/cart.html`・`item_detail.html`、`internal/web/middleware.go` の `AllowFormAction`、`test/shop_cart_total_test.go`、`test/shop_test.go` ほかの試験の設定、`test/browser/shots_test.go`（受け取り方を選んだカートの写し）、`AGENTS.md`（form-action の例外）、README（設定の表）、`cmd/kit`、`docs/domain/shop.md`、上流の文書（TC-33 を直し、TC-225〜TC-228 を足した） | [verification.md](verification.md) の TASK-7 |
+| TASK-7 の直し（レビュー） | `29d27aa`（コードと試験。文書は TASK-22 の文書と同じコミット） | レビューの指摘 CR-1〜CR-6・CR-9〜CR-12・CR-14・CR-16 の直し（`cart_total.go`・`cart.go`・`cart_store.go`・`config.go`・`views/cart.html`、Core の `form.Field` の `DescribedBy`）、`test/shop_cart_review_test.go` | [verification.md](verification.md) の「TASK-7 のレビューの指摘の反映」 |
+| TASK-22 | `cc9f406`・`355531e` | `features/shop/views/cart.html`・`cart.go`、`internal/web/middleware.go`（`AllowScripts` と `AllowFormAction` を重ねる）・`components_test.go`、`test/shop_cart_htmx_test.go`、`test/browser/cart_htmx_test.go`、`test/template_test.go`（`htmxScreens`）、`test/shop_cart_total_test.go`（JS なしの試験を htmx の1本を許す形に）、`AGENTS.md`、`skills/minimal-web-kit-implementation/SKILL.md`、上流の文書（Q-45、T-26・T-27、G-17、SCR-3、TC-229〜TC-234） | [verification.md](verification.md) の TASK-22 |
