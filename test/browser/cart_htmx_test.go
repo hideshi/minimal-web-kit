@@ -13,7 +13,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/chromedp/chromedp"
 
@@ -32,6 +34,8 @@ type cartFixture struct {
 	cookie       *http.Cookie
 	glove, stick int64
 	qty          func(item int64) int
+	// slow と fail は、カートの POST を遅らせる・500 で返す切り替えです（送信中の操作と失敗を作る。再レビューの RR-4）
+	slow, fail *atomic.Bool
 }
 
 func newCartFixture(t *testing.T) cartFixture {
@@ -77,7 +81,20 @@ func newCartFixture(t *testing.T) cartFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewUnstartedServer(routes)
+	slow, fail := &atomic.Bool{}, &atomic.Bool{}
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && r.URL.Path == "/cart" {
+			if fail.Load() {
+				http.Error(w, "試験の失敗", http.StatusInternalServerError)
+				return
+			}
+			if slow.Load() {
+				time.Sleep(800 * time.Millisecond)
+			}
+		}
+		routes.ServeHTTP(w, r)
+	})
+	srv := httptest.NewUnstartedServer(handler)
 	_ = srv.Listener.Close()
 	srv.Listener = ln
 	srv.Start()
@@ -86,7 +103,7 @@ func newCartFixture(t *testing.T) cartFixture {
 	db := core.DB()
 	items := catalog.NewStore(db)
 	ctx := context.Background()
-	f := cartFixture{origin: origin}
+	f := cartFixture{origin: origin, slow: slow, fail: fail}
 	f.glove, _ = items.Save(ctx, 0, catalog.Input{Title: "試験の手袋"})
 	f.stick, _ = items.Save(ctx, 0, catalog.Input{Title: "試験の棒"})
 	token := "0123456789abcdef0123456789abcdef"
@@ -136,7 +153,7 @@ func TestCartHTMX_RecalculatesWhenFieldsChange(t *testing.T) {
 	f := newCartFixture(t)
 	b := newBrowser(t)
 	b.do(t, setCookie(f.origin, f.cookie), chromedp.Navigate(f.origin+"/cart"))
-	b.waitFor(t, `window.htmx && document.getElementById("cart-result")`)
+	b.waitFor(t, `window.htmx && document.getElementById("cart-fields")`)
 
 	// 受け取り方を選ぶ: 住所の要る受け取り方なので、都道府県を待つ文に変わる
 	b.do(t, chromedp.Click(`input[name="method"][value="1"]`))
@@ -176,21 +193,6 @@ func TestCartHTMX_RecalculatesWhenFieldsChange(t *testing.T) {
 		t.Error("the consent is in the URL")
 	}
 
-	// 続けて2つの欄を変えても、送信を途中で捨てずに1本ずつ送る（hx-sync の queue last）。送信中に変えた欄は、
-	// 前の応答の差し替えで保存した値に戻ることがある（verification.md の TASK-22 の既知の限界）が、画面とカートの中身は食い違わない
-	_ = evaluate[any](t, b, change(fmt.Sprintf("qty-%d", f.stick), "2")+`;`+change(qty, "2"))
-	b.waitFor(t, `document.getElementById("cart-status").textContent.includes("点")`)
-	b.waitFor(t, idle)
-	b.noErrors(t)
-	for _, item := range []int64{f.glove, f.stick} {
-		if got, want := evaluate[string](t, b, fmt.Sprintf(`document.getElementById("qty-%d").value`, item)), fmt.Sprint(f.qty(item)); got != want {
-			t.Errorf("item %d: the screen shows %s, the cart holds %s", item, got, want)
-		}
-	}
-	if got, want := evaluate[string](t, b, `document.getElementById("cart-status").textContent`), fmt.Sprintf("・%d点。", f.qty(f.glove)+f.qty(f.stick)); !strings.Contains(got, want) {
-		t.Errorf("status %q lacks %q", got, want)
-	}
-
 	// 0 で外すと、その行が消える。最後の行を外すと、空のカートの画面を開き直す
 	_ = evaluate[any](t, b, change(qty, "0"))
 	b.waitFor(t, `!document.getElementById("`+qty+`")`)
@@ -207,6 +209,61 @@ func TestCartHTMX_WorksWithoutScript(t *testing.T) {
 	b.waitFor(t, `document.readyState === "complete"`)
 	b.do(t, chromedp.Click(`input[name="method"][value="1"]`))
 	_ = evaluate[any](t, b, `document.getElementById("cart-pref").value = "13"`)
+	b.do(t, chromedp.Click(`#cart-form button.btn-secondary`))
+	b.waitFor(t, `location.search.includes("notice=updated") && (`+totalCell+`) === "¥800（東京都）"`)
+}
+
+// TestCartHTMX_ChangesDuringASlowRequestAreKept は、送信が遅いあいだに変えた別の行の数量と、外した同意の印が、
+// 前の応答の差し替えで戻らないことを確かめます（再レビューの RR-1・RR-2、Q-46 の案A。TC-232）。
+func TestCartHTMX_ChangesDuringASlowRequestAreKept(t *testing.T) {
+	f := newCartFixture(t)
+	b := newBrowser(t)
+	b.do(t, setCookie(f.origin, f.cookie), chromedp.Navigate(f.origin+"/cart"))
+	b.waitFor(t, `window.htmx && document.getElementById("cart-fields")`)
+	b.do(t, chromedp.Click(`input[name="method"][value="1"]`))
+	b.waitFor(t, idle+` && document.getElementById("cart-status").textContent.includes("合計")`)
+	_ = evaluate[any](t, b, change("cart-pref", "13"))
+	b.waitFor(t, `(`+totalCell+`) === "¥800（東京都）"`)
+	b.do(t, chromedp.Click("#cart-consent"))
+	b.waitFor(t, idle)
+
+	f.slow.Store(true)
+	glove, stick := fmt.Sprintf("qty-%d", f.glove), fmt.Sprintf("qty-%d", f.stick)
+	_ = evaluate[any](t, b, change(glove, "3"))
+	b.waitFor(t, `document.querySelector(".htmx-request")`) // 1本目が送信中
+	_ = evaluate[any](t, b, change(stick, "2")+`; document.getElementById("cart-consent").click()`)
+	b.waitFor(t, idle+` && document.getElementById("cart-status").textContent.startsWith("合計 ¥27,800（税込）・5点")`)
+	f.slow.Store(false)
+	if got := evaluate[string](t, b, `document.getElementById("`+stick+`").value`); got != "2" {
+		t.Errorf("the stick quantity on the screen = %s, want 2", got)
+	}
+	if f.qty(f.glove) != 3 || f.qty(f.stick) != 2 {
+		t.Errorf("cart = glove %d, stick %d, want 3 and 2", f.qty(f.glove), f.qty(f.stick))
+	}
+	if evaluate[bool](t, b, `document.getElementById("cart-consent").checked`) {
+		t.Error("the consent the visitor cleared came back")
+	}
+	b.noErrors(t)
+}
+
+// TestCartHTMX_FailureLeavesTheButton は、送信が失敗しても入力の欄は消えず、ボタンと「変わらないときは押す」の案内が残り、
+// ボタンで計算し直せることを確かめます（再レビューの RR-2、Q-46 の案A。TC-232）。
+func TestCartHTMX_FailureLeavesTheButton(t *testing.T) {
+	f := newCartFixture(t)
+	b := newBrowser(t)
+	b.do(t, setCookie(f.origin, f.cookie), chromedp.Navigate(f.origin+"/cart"))
+	b.waitFor(t, `window.htmx && document.getElementById("cart-fields")`)
+	f.fail.Store(true)
+	b.do(t, chromedp.Click(`input[name="method"][value="1"]`))
+	_ = evaluate[any](t, b, change("cart-pref", "13"))
+	b.waitFor(t, idle)
+	if got := evaluate[string](t, b, `(`+totalCell+`)`); got != "受け取り方を選ぶと計算します" {
+		t.Errorf("the failed request changed the total: %q", got)
+	}
+	if !evaluate[bool](t, b, `document.body.textContent.includes("欄を変えても送料と合計が変わらないときは、「数量と送料を計算し直す」を押してください。")`) {
+		t.Error("no hint about the button")
+	}
+	f.fail.Store(false)
 	b.do(t, chromedp.Click(`#cart-form button.btn-secondary`))
 	b.waitFor(t, `location.search.includes("notice=updated") && (`+totalCell+`) === "¥800（東京都）"`)
 }

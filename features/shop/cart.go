@@ -277,14 +277,15 @@ func buildCart(lines []cartLine, errs map[int64]string, stockLead string) cartVi
 			field.Options = quantityOptions(0, max(l.Limit, l.Quantity), l.Quantity)
 			if l.Quantity > l.Limit {
 				row.OverNote = overLimitNote(l.Limit)
-				field.DescribedBy = row.NoteID + "-over"
 			}
 			v.Count += l.Quantity
 		} else {
 			row.Subtotal = "—"
 			field.Options = []form.Option{{Value: strconv.Itoa(l.Quantity), Label: strconv.Itoa(l.Quantity), Selected: true}, {Value: "0", Label: "0（カートから外す）"}}
-			field.DescribedBy = row.NoteID + "-unavailable"
 		}
+		// 行の文（価格の変化・送れない・上限・買えない）は、いつもある1つの入れ物に入れ、数量の欄をその入れ物に結ぶ。
+		// 欄を変えたときの自動の計算し直しで、欄を書き戻さずに文だけを差し替えられるように（CR-3、Q-46 の案A）
+		field.DescribedBy = row.NoteID
 		row.Quantity = field
 		v.Rows = append(v.Rows, row)
 		calc = append(calc, Line{ItemID: l.ItemID, CartPriceYen: l.SeenPrice, PriceYen: l.PriceYen, Quantity: l.Quantity, Buyable: l.Buyable})
@@ -339,9 +340,7 @@ func (f *Feature) showCart(w http.ResponseWriter, r *http.Request, status int, o
 		v.Totals = buildTotals(f.cfg, lines, set, choice, notes)
 		for i := range v.Rows {
 			row := &v.Rows[i]
-			if row.ShipNote = notes[row.ItemID]; row.ShipNote != "" {
-				row.Quantity.DescribedBy = strings.TrimSpace(row.Quantity.DescribedBy + " " + row.NoteID + "-ship")
-			}
+			row.ShipNote = notes[row.ItemID]
 		}
 	}
 	var ask *contactAskView
@@ -349,6 +348,18 @@ func (f *Feature) showCart(w http.ResponseWriter, r *http.Request, status int, o
 		ask = f.contactAsk(askText)
 	}
 	data := map[string]any{"Title": "カート", "Cart": v, "Notice": notice, "FormError": formError, "Ask": ask, "Live": live, "Scripts": len(v.Rows) > 0}
+	if live {
+		// 欄を変えたときの自動の計算し直しでは、入力の欄をサーバーから書き戻さない（送信中に変えた値と同意の印を消さない。Q-46 の案A）。
+		// 数量の欄を書き戻すのは、何も変えなかった応答（上限・形の誤り）だけ。保存したカートの数量を見せる
+		data["WriteBackQty"] = len(errs) > 0 || status != http.StatusOK
+		// 同意の欄は、文か必須・任意が変わったときだけ、印を外して差し替える（新しい文への同意を本人に付け直してもらう。RR-1）
+		if v.Totals.ConsentKey != choice.ConsentKey {
+			data["ConsentChanged"] = true
+			if v.Totals.Consent != nil {
+				v.Totals.Consent.Checked = false
+			}
+		}
+	}
 	if live && len(errs) > 0 {
 		// 欄を変えたときの読み上げに、変えられなかったことを合計より先に入れる（欄の説明の変化は読まれないことが多い。RR-7）
 		var said []string
@@ -392,7 +403,13 @@ func (f *Feature) handleUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if token := r.PostForm.Get("csrf_token"); token == "" || subtle.ConstantTimeCompare([]byte(token), []byte(web.GetCSRFToken(r.Context()))) != 1 {
-		// 出どころは同じ。前のセッションの画面からの送信などなので、開き直させる（CR-11）
+		// 出どころは同じ。前のセッションの画面からの送信などなので、開き直させる（CR-11）。htmx の送信は画面ごと開き直させる（Q-46）
+		if isHTMX(r) {
+			f.logger.Info("shop request rejected", web.RequestIDAttr(w), slog.String("route", route))
+			w.Header().Set("HX-Redirect", "/cart")
+			w.WriteHeader(http.StatusOK)
+			return
+		}
 		f.reject(w, r, route, "カートを更新できませんでした", staleCartMessage)
 		return
 	}
@@ -412,7 +429,19 @@ func (f *Feature) handleUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if isHTMX(r) {
-		// htmx の送信には、移動でなく計算し直した画面を返す。同意の印は、このフォームで本人が付けたものだけを残す（TASK-22）
+		target := updatedCartURL()
+		if q := choice.query(); q != "" {
+			target += "&" + q
+		}
+		for _, ch := range changes {
+			if ch.Quantity == 0 {
+				// 行を外した。行の並びが変わるので、画面ごと開き直させる（Q-46 の案A。同意は運ばない）
+				w.Header().Set("HX-Redirect", target)
+				w.WriteHeader(http.StatusOK)
+				return
+			}
+		}
+		// htmx の送信には、移動でなく計算し直した画面を返す。差し替えるのは表示の部分だけ（TASK-22、Q-46）
 		f.showCart(w, r, http.StatusOK, nil, "", "", choice)
 		return
 	}

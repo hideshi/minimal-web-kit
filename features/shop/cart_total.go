@@ -2,6 +2,8 @@ package shop
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/url"
 	"strconv"
 
@@ -34,6 +36,9 @@ type cartChoice struct {
 	MethodID int64
 	Pref     int // 1〜47。0は選んでいない
 	Consent  bool
+	// ConsentKey は、送ってきた画面の同意の欄の版です（文と必須かの組。欄が無ければ空）。欄を変えたときの自動の計算し直しで、
+	// 同意の欄が変わったかを見分けるのに使う（変わらなければ欄を書き戻さない。Q-46 の案A、RR-1）。保存しない
+	ConsentKey string
 }
 
 // parseChoice は、フォームの値から選んだものを読みます。形の誤った値は、選んでいないものとして扱います。
@@ -47,6 +52,9 @@ func parseChoice(v url.Values) cartChoice {
 		c.Pref = p
 	}
 	c.Consent = v.Get("consent") == "1"
+	if k := v.Get("consent_key"); len(k) <= consentKeyLen {
+		c.ConsentKey = k
+	}
 	return c
 }
 
@@ -122,6 +130,16 @@ type cartTotals struct {
 	ShipTermsTable bool // 送料の条件が「上の表のとおり」か
 	ConsentText    string
 	Consent        *form.Field
+	ConsentKey     string // 同意の欄の版（cartChoice の ConsentKey）
+}
+
+// consentKeyLen は、同意の欄の版の長さ（16進の文字数）です。
+const consentKeyLen = 16
+
+// consentKey は、同意の欄の文と見出しから版を作ります。文か必須・任意が変われば変わります。
+func consentKey(text, label string) string {
+	sum := sha256.Sum256([]byte(label + "\n" + text))
+	return hex.EncodeToString(sum[:])[:consentKeyLen]
 }
 
 // buildTotals は、選んだ受け取り方・都道府県で送料と合計を計算し、画面の値を作ります。行の「送れない」の文は notes に入れます。
@@ -256,6 +274,7 @@ func buildTotals(cfg Config, lines []cartLine, set shippingSettings, choice cart
 		t.ConsentText = text + "宛先: 決済の画面で入力するメールアドレス。送り元: " + cfg.MailFrom + "（" + cfg.SellerName + "）。形式: テキストのメール。" +
 			"メールアドレスは、ご注文に関するお知らせを送るためだけに使い、ほかの目的には使いません"
 		t.Consent = &form.Field{ID: "cart-consent", Name: "consent", Type: "checkbox", Label: label, Required: acceptance, Checked: choice.Consent}
+		t.ConsentKey = consentKey(t.ConsentText, label)
 	}
 	return t
 }

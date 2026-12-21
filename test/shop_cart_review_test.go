@@ -87,7 +87,7 @@ func TestShopCartReview_RowNotesAreTiedToQuantity(t *testing.T) {
 		ids := describedBy(t, body, item)
 		found := false
 		for _, id := range strings.Fields(ids) {
-			if m := regexp.MustCompile(`id="` + regexp.QuoteMeta(id) + `"[^>]*>([^<]*)<`).FindStringSubmatch(body); m != nil && strings.Contains(m[1], text) {
+			if m := regexp.MustCompile(`(?s)id="` + regexp.QuoteMeta(id) + `"[^>]*>(.*?)</div>`).FindStringSubmatch(body); m != nil && strings.Contains(m[1], text) {
 				found = true
 			}
 		}
