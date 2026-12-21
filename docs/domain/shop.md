@@ -69,6 +69,8 @@
 | SHOP-INV-58 | 受け取り方は、お客さんに見せる説明を持つ。住所の要らない受け取り方（手渡しなど）では必須（受け渡しの決め方と、いつまでに渡すか）、住所の要る受け取り方では任意（説明を画面と通知に出す部分は、カートと通知の作業で足す） | `shop_methods` の CHECK・`parseMethod` |
 | SHOP-INV-61 | 受け取り方の住所の要否は作成の時だけ選べ、後から変えられない。送料の表は住所の要る受け取り方だけが持つ | `parseMethod`・`UpdateMethod`・`addressMethod`・`SaveRates` |
 | SHOP-INV-70 | 運営者が上限を下げても、カートにある数量は変えない。上限より多い行には、上限と直し方を示し、数量を増やせない（今の数のままは送れる）。上限より多い行のままでは決済へ進めない | `buildCart`（`overLimitNote`）・`UpdateCart`・`checkoutFailures` |
+| SHOP-INV-71 | 合計が Stripe の最低額（円で50円）に届かない注文は、決済を始めない。カートの画面に、届かないことを示す | `checkoutFailures`（`stripeMinimumYen`） |
+| SHOP-INV-72 | 決済の画面に出す文は、Stripe の上限の1200文字に収める。超えるときは、お届けの時期を「商品ごとに異なります。カートの画面の各商品の目安をご確認ください」に置き換える | `submitText` |
 | SHOP-INV-23 | 決済へ進むボタンの前に、ご注文の条件（商品・数量・価格、送料、お支払いの方法と時期、発送の時期、返品・キャンセル）を示す。申込みの期間は持たないので出さない。特定商取引法に基づく表記のページのパスは設定に持ち、同じサイトのパスでなければ起動しない | `buildTotals`・`views/cart.html`・`loadCartSettings`・`sitePath` |
 | SHOP-INV-37 | 承諾等の通知を送る範囲は、設定が「全注文」ならすべて、「受注生産だけ」なら受注生産の印のある項目を含む注文、「送らない」なら無い（今はカートの同意の欄を出すかの部分だけ。送る部分は通知の作業で足す） | `buildTotals`・`loadCartSettings` |
 | SHOP-INV-38 | 承諾等の通知を送る注文では、同意の欄を必須で出し、方法（電子メール）・送り元・形式（テキスト）を示す。同意が無ければ決済へ進めず、同意の有無と時刻を注文に残す | `buildTotals`（`Consent`）・`checkoutFailures`・`SavePendingOrder` |

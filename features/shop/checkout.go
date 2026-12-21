@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"minimal-web-kit/internal/web"
 )
@@ -24,12 +25,22 @@ const (
 	checkoutConsentNeeded  = "お知らせをメールで受け取ることへの同意が必要です。"
 	checkoutChanged        = "数量・受け取り方・都道府県か価格が、表示した時と変わったため、計算し直しました。送料と合計とご注文の条件を確かめて、もう一度「決済へ進む」を押してください。"
 	checkoutConsentChanged = "お知らせのメールの説明が変わったため、同意の印を外しました。説明を確かめて、受け取る場合はもう一度印を付けてください。"
+	checkoutBelowMinimum   = "合計が50円に届かないため、このままではご注文いただけません。"
 	checkoutUnavailable    = "決済の画面を開けませんでした。カートの中身はそのままで、請求は起きていません。少し時間をおいて、もう一度「決済へ進む」を押してください。"
 	checkoutPreviousOpen   = "さきほど開いた決済の画面を閉じられませんでした。その画面がまだ開いていれば、そこでお支払いいただけます（二重に請求されることはありません）。ただし、その画面で払うと、その画面を開いた時の商品と金額でのご注文になります。今のカートの内容で進むには、少し時間をおいて、もう一度「決済へ進む」を押してください（長いときは1時間ほどかかります）。"
 )
 
 // checkoutExpiresIn は、決済の画面の期限（秒）です（DD-8 の13。Q-36 の P-9）。
 const checkoutExpiresIn = 3600
+
+// stripeMinimumYen は、Stripe が受け付ける円の支払いの最低額です（PS-46。SHOP-INV-71）。
+const stripeMinimumYen = 50
+
+// 決済の画面に出す文の上限（PS-45）と、上限を超えるときのお届けの時期の文（Q-51。SHOP-INV-72）。
+const (
+	submitTextMaxRunes = 1200
+	deliveryTimeLong   = "商品ごとに異なります。カートの画面の各商品の目安をご確認ください"
+)
 
 // numberTries は、注文番号がぶつかったときに作り直す回数の上限です（SHOP-INV-53）。
 const numberTries = 3
@@ -248,6 +259,9 @@ func checkoutFailures(lines []cartLine, t cartTotals, notes map[int64]string, ov
 		out = append(out, checkoutFailure{Text: checkoutConsentNeeded, Href: "#cart-consent"})
 		fe.consent = true
 	}
+	if t.Computed && t.TotalYen < stripeMinimumYen {
+		out = append(out, checkoutFailure{Text: checkoutBelowMinimum, Href: "#cart-total"})
+	}
 	if !changed && len(out) == 0 && !t.Computed {
 		// 送料と合計を計算できなかった（上の原因に当たらない設定の不備）。決済を始めない
 		changed = true
@@ -377,7 +391,11 @@ func (f *Feature) submitText(o newOrder, lines []cartLine) string {
 	if o.NeedsAddress {
 		when = "お届けの時期: " + deliveryTime(lines, f.cfg.StockLeadTime)
 	}
-	return when + "。返品とキャンセルの条件は " + f.cfg.SiteURL + f.cfg.LegalPagePath + " をご覧ください。"
+	rest := "。返品とキャンセルの条件は " + f.cfg.SiteURL + f.cfg.LegalPagePath + " をご覧ください。"
+	if o.NeedsAddress && utf8.RuneCountInString(when+rest) > submitTextMaxRunes {
+		when = "お届けの時期: " + deliveryTimeLong
+	}
+	return when + rest
 }
 
 // deliveryTime は、住所の要る受け取り方の引渡時期です。受注生産の行があればその目安を全部（同じ文は1つ）、無ければ在庫品の目安（S-6）です（DD-13）。

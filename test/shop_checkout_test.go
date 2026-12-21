@@ -18,6 +18,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"minimal-web-kit/features/shop"
 )
@@ -27,6 +28,7 @@ const (
 	checkoutFailHead       = "決済へ進めませんでした。次を確かめてください。"
 	checkoutChangedText    = "数量・受け取り方・都道府県か価格が、表示した時と変わったため、計算し直しました。送料と合計とご注文の条件を確かめて、もう一度「決済へ進む」を押してください。"
 	checkoutConsentChanged = "お知らせのメールの説明が変わったため、同意の印を外しました。説明を確かめて、受け取る場合はもう一度印を付けてください。"
+	checkoutBelowMinimum   = "合計が50円に届かないため、このままではご注文いただけません。"
 	checkoutUnavailable    = "決済の画面を開けませんでした。カートの中身はそのままで、請求は起きていません。少し時間をおいて、もう一度「決済へ進む」を押してください。"
 	checkoutMethodRequired = "受け取り方を選んでください。"
 	checkoutPrefRequired   = "お届け先の都道府県を選んでください。"
@@ -1167,5 +1169,63 @@ func TestShopCheckout_RandomFailureIsInternal(t *testing.T) {
 	failed := e.logLines("shop checkout failed")
 	if len(failed) != 1 || !strings.Contains(failed[0], "stage=store") || !strings.Contains(failed[0], "kind=internal") {
 		t.Errorf("L-2 = %q", failed)
+	}
+}
+
+// TestShopCheckout_BelowMinimumStops は、合計が Stripe の最低額（50円。PS-46）に届かないときは決済を始めず、
+// 届けば始めることを確かめます（TC-243。Q-52 の案A）。
+// 不変条件: SHOP-INV-71
+func TestShopCheckout_BelowMinimumStops(t *testing.T) {
+	for _, c := range []struct {
+		price string
+		stop  bool
+	}{{"49", true}, {"50", false}} {
+		t.Run(c.price+"円", func(t *testing.T) {
+			e := newCheckoutShop(t, checkoutOpts{})
+			cheap := e.item("試験の小さな部品", url.Values{"price": {c.price}}, true)
+			b := e.browser()
+			b.add(cheap, "1")
+			_, form := b.ready("5", "13") // 宅配便（近場）は関東の区分1が0円
+			w := b.checkout(form)
+			if c.stop {
+				body := e.failedCheckout(w, checkoutBelowMinimum)
+				if !strings.Contains(body, `href="#cart-total"`) {
+					t.Error("the failure does not link to the total")
+				}
+				return
+			}
+			if w.Code != http.StatusSeeOther {
+				t.Fatalf("checkout = %d", w.Code)
+			}
+			if got := e.stripe.lastCreate(t).form.Get("shipping_options[0][shipping_rate_data][fixed_amount][amount]"); got != "0" {
+				t.Errorf("shipping = %q", got)
+			}
+		})
+	}
+}
+
+// TestShopCheckout_LongDeliveryTextIsReplaced は、決済の画面に出す文が Stripe の上限（1200文字。PS-45）を超えるときだけ、
+// お届けの時期の部分を決めた文に置き換えることを確かめます（TC-244。Q-51）。
+// 不変条件: SHOP-INV-72
+func TestShopCheckout_LongDeliveryTextIsReplaced(t *testing.T) {
+	e := newCheckoutShop(t, checkoutOpts{timeout: 2 * time.Second, env: map[string]string{"SHOP_ACCEPTANCE_MAIL": "none"}})
+	b := e.browser()
+	for i := range 8 {
+		lead := strings.Repeat("入金から"+strconv.Itoa(i+1)+"週間以内に発送します", 20)
+		lead = string([]rune(lead)[:190])
+		id := e.item("試験の受注品"+strconv.Itoa(i), url.Values{"price": {"1000"}, "made_to_order": {"1"}, "lead_time": {lead}}, true)
+		b.add(id, "1")
+	}
+	_, form := b.ready("1", "13")
+	if w := b.checkout(form); w.Code != http.StatusSeeOther {
+		t.Fatalf("checkout = %d %s", w.Code, w.Body.String())
+	}
+	got := e.stripe.lastCreate(t).form.Get("custom_text[submit][message]")
+	if n := utf8.RuneCountInString(got); n > 1200 {
+		t.Errorf("message has %d runes", n)
+	}
+	want := "お届けの時期: 商品ごとに異なります。カートの画面の各商品の目安をご確認ください。返品とキャンセルの条件は https://shop.example.test/legal をご覧ください。"
+	if got != want {
+		t.Errorf("message = %q", got)
 	}
 }
