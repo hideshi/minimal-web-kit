@@ -33,6 +33,7 @@ type checkoutStripe struct {
 	delay   time.Duration     // 作成の応答を返すまで待つ
 	states  map[string]string // 決済の画面の状態（open・expired・complete。TASK-20 の E2E-6）
 	expired int               // 終わらせた決済の画面の数
+	expires int               // 終了の要求の数（拒んだものを含む）
 }
 
 func newCheckoutStripe(t *testing.T) *checkoutStripe {
@@ -79,6 +80,7 @@ func (s *checkoutStripe) serve(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/v1/checkout/sessions/") && strings.HasSuffix(r.URL.Path, "/expire"):
 		id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/v1/checkout/sessions/"), "/expire")
 		s.mu.Lock()
+		s.expires++
 		open := s.states[id] == "open"
 		if open {
 			s.states[id] = "expired"
@@ -261,9 +263,10 @@ func TestCheckout_RestartExpiresThePrevious(t *testing.T) {
 		t.Error("決済へ進む is offered while the payment is being confirmed")
 	}
 	s.mu.Lock()
-	creates, expired := s.creates, s.expired
+	creates, expired, expires := s.creates, s.expired, s.expires
 	s.mu.Unlock()
-	if creates != 2 || expired != 1 || f.orders("pending") != 1 {
-		t.Errorf("creates %d, expired %d, pending %d", creates, expired, f.orders("pending"))
+	// 終わった画面は1つ。終了の要求は2回で、支払い済みの画面への2回目は拒まれる（Q-55）
+	if creates != 2 || expired != 1 || expires != 2 || f.orders("pending") != 1 {
+		t.Errorf("creates %d, expired %d, expire requests %d, pending %d", creates, expired, expires, f.orders("pending"))
 	}
 }
