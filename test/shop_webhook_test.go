@@ -473,7 +473,8 @@ func TestShopCheckout_PaidDuringNextCheckout(t *testing.T) {
 	e, b := newPendingShop(t, checkoutOpts{})
 	b.add(e.it.A, "2")
 	_, form := b.ready("1", "13")
-	// 始め直しで前の注文が消える代わりに、作成の要求の間に、決済待ちだった注文が支払い済みになった状態を作る
+	// ふつうは始め直しが前の画面を終わらせて先に止める。ここでは保存の時の比べ直し（最後の守り）だけを確かめるため、
+	// 注文の所有者を一時外して始め直しを通り抜けさせ、作成の要求の間に前の支払いを反映する
 	if _, err := e.run.db.Exec(`UPDATE shop_orders SET owner_id = NULL`); err != nil {
 		t.Fatal(err)
 	}
