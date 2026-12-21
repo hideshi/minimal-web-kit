@@ -935,3 +935,9 @@ Fable のレビュー（[review-brief-9.md](review-brief-9.md)、読んだ版 `b
 - 残作業: 別の課題として切り出し済み: R4-1〜R4-3（追跡先 TASK-8）、`test/browser` の2つのパスキーの試験・`TestFetch_RealDialerBlocks`・古い試験の `gofmt -l`（TASK-6 の記録と同じ）。阻害要因: 上の手順2（条件の欠けた残ったもの）。
 - 確定の候補にするパス: `features/shop/`、`test/shop_cart_*`、`test/browser/cart_htmx_test.go`、`internal/web/`（`AllowScripts`・`AllowFormAction`・`form.Field`）、`docs/plans/shop/`、`docs/ui-guidelines.md`、`docs/components.md`、`AGENTS.md`、`skills/minimal-web-kit-implementation/SKILL.md`。除くパス: 無し（委任の変更は無い）。
 - 実施しなかったこと: 実際の読み上げソフトでの確かめ、画面の写しの撮り直し、受入の証拠（この2つの作業には無い）。
+
+### 方針外の課題（完了前の監査の手順2）
+
+| 識別子 | 見つけた所 | 方針との関係 | 影響 | 状態 | 担当 | 追跡先 | 回収の時期 | 成功条件 | 見直すきっかけ |
+|---|---|---|---|---|---|---|---|---|---|
+| OOP-CART-1 | review-brief-7・8・9 の結果の「残った一時のもの」 | レビューで残った一時のもの（Go のモジュールのキャッシュ `/root/go/pkg/mod`。中身はキットの依存の取り出しで、攻撃に使える形ではない） | 無し（このセッションの試験も同じキャッシュを使う） | 開いている | この開発のセッション | このコンテナ（クラウドのセッションの作業環境） | セッションの終わり | コンテナが片づけられ、キャッシュが残らない（新しいセッションで `/root/go/pkg/mod` が空から始まる） | このコンテナが終わったとき |
