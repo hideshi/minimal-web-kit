@@ -548,6 +548,9 @@ func (f *Feature) logCheckoutFailed(w http.ResponseWriter, number, stage string,
 		}
 	case errors.Is(err, errCartMoved), errors.Is(err, errNumberTaken):
 		attrs = append(attrs, slog.String("kind", kindConflict))
+	case errors.Is(err, context.DeadlineExceeded):
+		// 「決済へ進む」全体の期限が、DB の処理の途中で切れた（review-brief-13 の R8-2）
+		attrs = append(attrs, slog.String("kind", kindTimeout))
 	case errors.Is(err, errPreviousPaid):
 		attrs = append(attrs, slog.String("kind", kindPaid))
 	case errors.Is(err, errRandom):

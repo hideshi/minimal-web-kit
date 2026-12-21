@@ -410,15 +410,15 @@ func TestShopRestart_ExpireAnswerMustSayExpired(t *testing.T) {
 // 注文を残さずに開けなかった文で返すことを確かめます（review-brief-12 の R7-2）。
 // 不変条件: SHOP-INV-22
 func TestShopRestart_OneDeadlineForAll(t *testing.T) {
-	e := newCheckoutShopHooks(t, checkoutOpts{timeout: 2 * time.Second}, func(h *shop.TestHooks) { h.CheckoutDeadline = 600 * time.Millisecond })
+	e := newCheckoutShopHooks(t, checkoutOpts{timeout: 4 * time.Second}, func(h *shop.TestHooks) { h.CheckoutDeadline = 1500 * time.Millisecond })
 	b := e.browser()
 	b.add(e.it.A, "1")
 	e.startedCheckout(b)
-	e.stripe.set(func(f *fakeStripe) { f.expireDelay, f.delay = 400*time.Millisecond, 400*time.Millisecond })
+	e.stripe.set(func(f *fakeStripe) { f.expireDelay, f.delay = time.Second, time.Second })
 	_, form := b.ready("1", "13")
 	start := time.Now()
 	w := b.checkout(form)
-	if took := time.Since(start); took > 1500*time.Millisecond {
+	if took := time.Since(start); took > 3*time.Second {
 		t.Errorf("took %v", took)
 	}
 	if w.Code != http.StatusServiceUnavailable {
@@ -427,5 +427,38 @@ func TestShopRestart_OneDeadlineForAll(t *testing.T) {
 	mustContain(t, w.Body.String(), checkoutUnavailable)
 	if got := e.pendingSessions(); len(got) != 0 {
 		t.Errorf("pending = %v", got)
+	}
+}
+
+// slowReader は、読むたびに待ってから決まったバイトを返す乱数の読み手です。
+type slowReader struct{ wait time.Duration }
+
+func (r slowReader) Read(p []byte) (int, error) {
+	time.Sleep(r.wait)
+	for i := range p {
+		p[i] = 0x11
+	}
+	return len(p), nil
+}
+
+// TestShopRestart_DeadlineInStoreIsTimeout は、全体の期限が DB の処理の途中で切れたとき、開けなかった文で返し、
+// 記録の種類を timeout にすることを確かめます（review-brief-13 の R8-2）。
+// 不変条件: SHOP-INV-22
+func TestShopRestart_DeadlineInStoreIsTimeout(t *testing.T) {
+	e := newCheckoutShopHooks(t, checkoutOpts{random: slowReader{wait: 500 * time.Millisecond}}, func(h *shop.TestHooks) { h.CheckoutDeadline = 200 * time.Millisecond })
+	b := e.browser()
+	b.add(e.it.A, "1")
+	_, form := b.ready("1", "13")
+	w := b.checkout(form)
+	if w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("checkout = %d", w.Code)
+	}
+	mustContain(t, w.Body.String(), checkoutUnavailable)
+	if c, _ := e.stripe.counts(); c != 0 || e.orders() != 0 {
+		t.Errorf("creates %d, orders %d", c, e.orders())
+	}
+	failed := e.logLines("shop checkout failed")
+	if len(failed) != 1 || !strings.Contains(failed[0], "stage=store") || !strings.Contains(failed[0], "kind=timeout") {
+		t.Errorf("L-2 = %q", failed)
 	}
 }
