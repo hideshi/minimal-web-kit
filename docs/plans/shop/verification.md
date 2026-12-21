@@ -1167,3 +1167,43 @@ Fable のレビュー（[review-brief-11.md](review-brief-11.md)、読んだ版 
 
 手順1: 依頼者が SCR-3 を採り直した（Q-54。承認の状態を書き直した）。手順2（人が Stripe のテスト環境で確かめる）は残る。判定: **条件付き**のまま（手順2だけ）。依頼者は「TASK-20に進めて」と答えたので、TASK-8 の状態は「進行中」のまま、人の確認を待ちながら TASK-20 に進む。
 
+## TASK-20 決済の始め直しと補償
+
+依頼者の「いいよ、TASK-20に進めて」（2026-12-21）で始めた。承認境界3（Stripe への通信）は設計で人が採ったもの（DD-8 の手順2の終了と状態の読み取り）。`go.mod`・保存の表と列・CSS/JS は変えていない。
+
+### テストする境界
+
+- HTTP の試験（`test/shop_restart_test.go`）: `POST /cart/checkout` の応答、偽の Stripe（TASK-8 のもの。決済の画面の状態、終了の要求、状態を読む要求を足した）が受けた要求の数、DB の決済待ちの注文、ログの出来事の行。
+- ブラウザの試験（`test/browser/checkout_test.go`）: E2E-6。偽の決済の画面に「支払う」と期限切れの表示を足した。支払いの通知の受け口は TASK-9 なので、支払いは偽の Stripe の状態だけを変える。
+
+### 実行した検証
+
+| 区分 | ケース | 日時 | 版 | コマンド | 結果 |
+|---|---|---|---|---|---|
+| 当てはまらない | TC-78・TC-79・TC-80・TC-81 と R6-1 | 2026-12-21 19:50 | `ca800ed` | `go test ./test/ -run TestShopRestart -count=1` | 通った。実装の前は5つが正しい理由で落ちた（TC-78: 200 の画面、TC-79: 確認中の文が無く作成の要求も終了の要求も無い、TC-80: 状態を読む要求が0回、TC-81: 片方が 200、R6-1: 待って 303） |
+| 当てはまらない | TC-82・TC-191・TC-192・TC-200 | 2026-12-21 19:50 | `ca800ed` | 同上 | 通った。実装の前から通った（TC-82・TC-200 は決済待ちが無いときの道、TC-191・TC-192 は TASK-8 の補償で既に満たしていた） |
+| 当てはまらない | E2E-6 | 2026-12-21 19:50 | `ca800ed` | `cd test/browser && CHROME_PATH=/opt/pw-browsers/chromium go test ./ -run 'TestCheckout｜TestCartHTMX' -count=2` | 通った。実装の前の版では、戻ってもう一度押した後に2つ目の決済の画面へ移らずに落ちた |
+| 当てはまらない | OOP-CKO-1（`SetTestHooks` を呼ぶのは試験だけ） | 2026-12-21 19:50 | `ca800ed` | `go test ./test/ -run TestShopRestart_TestHooksOnlyFromTests -count=1` | 通った |
+| 当てはまらない | 全体 | 2026-12-21 19:50 | `ca800ed` | `go vet ./... && go test ./... -count=1` | `TestFetch_RealDialerBlocks` だけ落ちた（前から） |
+
+- TASK-8 で足した2つの試験（決済待ちがあれば作らない、同時の2回で作成1回）は、TASK-20 の振る舞い（TC-78・TC-81）と食い違うので、TC-78・TC-81 の試験に置き換えた。
+- E2E-6 の「偽の Stripe に終了の要求が1回」は、終わらせた数で数えた。支払い済みの画面にも終了の要求は送られ、拒まれる（DD-8 の手順2のとおり）。
+- R6-1 の直し方は、待たずに返すのでなく、待つ時間に上限（3秒）を付けた。TC-81（2つのタブを1つずつ処理し、作成の要求が2回）と両立させるため。上限を超えたら `checkout_unavailable`（503）。
+
+### 誤りを入れた版
+
+| 入れた誤り | 落ちた試験 |
+|---|---|
+| 前の画面が支払い済みでも作る | `TestShopRestart_PaidPreviousStops` |
+| 前の注文を消さない | `TestShopRestart_ExpiresThePrevious` |
+| 状態が期限切れでも止める | `TestShopRestart_UnclearPrevious` |
+| 待つ時間の上限を外す | `TestShopRestart_BusyOwnerDoesNotWait` |
+| 前の画面を終わらせない | `TestShopRestart_ExpiresThePrevious`・`TestShopRestart_TwoTabs` |
+
+- 等価として外した誤り: `DeletePendingOrder` の所有者の条件を外す（注文番号は一意なので、消す行は変わらない）。
+
+### 未実施の検証
+
+- 独立したレビュー。
+- 人が Stripe のテスト環境で、支払い済みの決済の画面に終了の要求を送ったときの応答（PS-38 の拒否）を確かめる（TASK-8 の項目に足す）。
+
