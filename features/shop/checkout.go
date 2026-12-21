@@ -24,7 +24,7 @@ const (
 	checkoutConsentNeeded  = "お知らせをメールで受け取ることへの同意が必要です。"
 	checkoutChanged        = "数量・受け取り方・都道府県か価格が、表示した時と変わったため、計算し直しました。送料と合計とご注文の条件を確かめて、もう一度「決済へ進む」を押してください。"
 	checkoutConsentChanged = "お知らせのメールの説明が変わったため、同意の印を外しました。説明を確かめて、受け取る場合はもう一度印を付けてください。"
-	checkoutPreviousPaid   = "前の決済の画面で、お支払いが済んでいます。確認できると、このカートは空になります。少し待ってから、この画面を開き直してください。"
+	checkoutPreviousPaid   = "前の決済の画面で、お支払いが済んでいます。確認できると、お支払い済みの商品はこのカートから外れます。少し待ってから、この画面を開き直してください。"
 	checkoutBelowMinimum   = "合計が50円に届かないため、このままではご注文いただけません。"
 	checkoutUnavailable    = "決済の画面を開けませんでした。カートの中身はそのままで、請求は起きていません。少し時間をおいて、もう一度「決済へ進む」を押してください。"
 	checkoutPreviousOpen   = "さきほど開いた決済の画面を閉じられませんでした。その画面がまだ開いていれば、そこでお支払いいただけます（二重に請求されることはありません）。ただし、その画面で払うと、その画面を開いた時の商品と金額でのご注文になります。今のカートの内容で進むには、少し時間をおいて、もう一度「決済へ進む」を押してください（長いときは1時間ほどかかります）。"
@@ -170,7 +170,7 @@ func (f *Feature) handleCheckout(w http.ResponseWriter, r *http.Request) {
 	// 前の決済待ちの注文があれば、前の決済の画面を終わらせてから作る（DD-8 の手順2。SHOP-INV-55）
 	switch f.restart(ctx, w, owner) {
 	case restartPaid:
-		// 支払いの反映でカートが空になっていることがあるので、行を読み直して出す
+		// 支払いの反映でカートの行が減っていることがあるので、行を読み直して出す
 		f.renderCart(w, r, cartPage{status: http.StatusOK, choice: choice, notice: checkoutPreviousPaid, previousPaid: true})
 		return
 	case restartOpen:

@@ -2,7 +2,7 @@
 
 物販の今の仕様の正本です。業務モデルと採らなかった案は [plans/shop/domain-model.md](../plans/shop/domain-model.md)、設計は [plans/shop/design.md](../plans/shop/design.md)、保存データは [data-inventory.md](../data-inventory.md) の16節にあります。不変条件の番号（`SHOP-INV-n`）は業務モデルの番号をそのまま使い、扱いは `docs/domain/auth.md` と同じです。
 
-物販は作っている途中です。この文書には、実装とテストのある規則だけを載せ、作業（[plans/shop/tasks.md](../plans/shop/tasks.md)）ごとに足します。SHOP-INV-13 はカートに入れられないことを除く部分（カートの作業で足す）、SHOP-INV-58 は受け取り方の設定の部分だけ、SHOP-INV-27 はカートを空にする部分だけ（所有者との結びつきを消す部分は後の作業で足す）、SHOP-INV-29 は決済と支払いの通知の部分だけ（注文の詳細とメールの部分は後の作業で足す）、SHOP-INV-66 は DB の制約で守る部分だけを実装しています（ほかの注文との送り状番号の照らし合わせは後の作業で足す）。
+物販は作っている途中です。この文書には、実装とテストのある規則だけを載せ、作業（[plans/shop/tasks.md](../plans/shop/tasks.md)）ごとに足します。SHOP-INV-13 はカートに入れられないことを除く部分（カートの作業で足す）、SHOP-INV-58 は受け取り方の設定の部分だけ、SHOP-INV-27 はカートから減らす部分だけ（所有者との結びつきを消す部分は後の作業で足す）、SHOP-INV-29 は決済と支払いの通知の部分だけ（注文の詳細とメールの部分は後の作業で足す）、SHOP-INV-66 は DB の制約で守る部分だけを実装しています（ほかの注文との送り状番号の照らし合わせは後の作業で足す）。
 
 ## 1. 用語
 
@@ -61,7 +61,7 @@
 | SHOP-INV-22 | 決済の画面を作れなかったとき（接続できない、時間切れ、拒否、429、5xx、応答の額か URL が合わない）は、決済待ちの注文を残さず、カートを変えず、決済の画面の URL を渡さない（請求は起きない）。カートの画面に開けなかったことを示し、もう一度押せる。記録の出来事 `shop checkout failed`（段と種類）を1行残す | `handleCheckout`・`compensate`・`logCheckoutFailed` |
 | SHOP-INV-24 | 注文が支払い済みになるのは、署名が正しく、署名の時刻が今から前後5分以内の、Stripe の支払い完了の通知を受けたときだけ。支払われたかは通知の本文でなく、Stripe から読み直した値で決める。決済の画面から支払わずに戻っても（`cancel_url` はカートの画面）、カートも注文も変わらない | `handleStripeWebhook`・`verifyStripeSignature`・`readPayment`・`checkoutForm`（`cancel_url`）・`handleCart` |
 | SHOP-INV-25 | 同じ出来事（同じ識別子）は1回だけ反映する。違う識別子で同じ決済の画面の完了が届いても、注文を変えるのは決済待ちのときだけ。出来事の記録と注文の更新は1つのトランザクションで書き、失敗したら 500 を返して Stripe に送り直させる | `shop_stripe_events`・`MarkPaid` |
-| SHOP-INV-27 | 注文が支払い済みになったら、その注文を始めた匿名の所有者のカートを、同じ保存で空にする | `MarkPaid` |
+| SHOP-INV-27 | 注文が支払い済みになったら、その注文を始めた匿名の所有者のカートから、注文した商品と数量の分だけを、同じ保存で減らす。決済の画面を開いた後に足した商品と、注文より多い数は残る | `MarkPaid`・`takeOrderedFromCart` |
 | SHOP-INV-28 | 住所の要る受け取り方で、カートで選んだ都道府県と、決済の画面の届け先の都道府県が違うか、届け先の都道府県を読めない注文には、要確認の印を付ける | `needsReview`・`prefectureCode`・`MarkPaid` |
 | SHOP-INV-29 | 届け先の氏名・住所・メールアドレス・電話番号を、DB・ログ・応答・バックアップのどれにも残さない。支払いの通知では、届け先の都道府県だけを読み、要確認の印を決めたら捨てる | `sessionPayment`・`stripeEvent`・`paidEvent` |
 | SHOP-INV-36 | 注文が支払い済みになったら、運営者への通知の送り先に、サイト名・「注文の新着」・件数だけを送る。注文の中身・金額・届け先は送らない | `rules`・`immediate`（`internal/notify`） |

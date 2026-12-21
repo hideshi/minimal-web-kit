@@ -436,6 +436,66 @@ func TestShopWebhook_ReviewMark(t *testing.T) {
 	}
 }
 
+// TestShopWebhook_KeepsWhatWasNotOrdered は、支払いの反映で、注文した商品と数量の分だけをカートから減らし、
+// 決済の画面を開いた後に足した分を残すことを確かめます（TC-245）。
+// 不変条件: SHOP-INV-27
+func TestShopWebhook_KeepsWhatWasNotOrdered(t *testing.T) {
+	e := newCheckoutShop(t, checkoutOpts{})
+	b, other := e.browser(), e.browser()
+	b.add(e.it.A, "1")
+	b.add(e.it.B, "2")
+	other.add(e.it.A, "2")
+	e.startedCheckout(b)
+	b.add(e.it.A, "2") // 1つ買う間に3つにした
+	b.add(e.it.C, "1") // 注文に無い商品を足した
+	if _, err := e.run.db.Exec(`UPDATE shop_cart_lines SET quantity = 1 WHERE item_id = ?`, e.it.B); err != nil {
+		t.Fatal(err) // 2つ買う間に1つに減らした
+	}
+	e.completed("evt_1", "cs_test_1", http.StatusOK)
+	if got := b.lines(); len(got) != 2 || got[e.it.A] != 2 || got[e.it.C] != 1 {
+		t.Errorf("cart = %v", got)
+	}
+	if got := other.lines(); len(got) != 1 || got[e.it.A] != 2 {
+		t.Errorf("another owner's cart = %v", got)
+	}
+	// 同じ支払いの再送と、別の出来事での通知は、残った分を減らさない
+	e.completed("evt_1", "cs_test_1", http.StatusOK)
+	e.completed("evt_2", "cs_test_1", http.StatusOK)
+	if got := b.lines(); len(got) != 2 || got[e.it.A] != 2 || got[e.it.C] != 1 {
+		t.Errorf("cart after redelivery = %v", got)
+	}
+}
+
+// TestShopCheckout_PaidDuringNextCheckout は、数量を増やして「決済へ進む」の途中で前の支払いが反映され、カートに差の数が残っても、
+// 古い見積もりで注文を保存しないことを確かめます（TC-246。DD-8 の手順4）。
+// 不変条件: SHOP-INV-27、SHOP-INV-55
+func TestShopCheckout_PaidDuringNextCheckout(t *testing.T) {
+	e, b := newPendingShop(t, checkoutOpts{})
+	b.add(e.it.A, "2")
+	_, form := b.ready("1", "13")
+	// 始め直しで前の注文が消える代わりに、作成の要求の間に、決済待ちだった注文が支払い済みになった状態を作る
+	if _, err := e.run.db.Exec(`UPDATE shop_orders SET owner_id = NULL`); err != nil {
+		t.Fatal(err)
+	}
+	e.stripe.set(func(f *fakeStripe) {
+		f.onCreate = func() {
+			if _, err := e.run.db.Exec(`UPDATE shop_orders SET owner_id = (SELECT owner_id FROM shop_cart_lines LIMIT 1) WHERE stripe_session_id = 'cs_test_1'`); err != nil {
+				t.Error(err)
+			}
+			e.completed("evt_1", "cs_test_1", http.StatusOK)
+		}
+	})
+	if w := b.checkout(form); w.Code != http.StatusOK {
+		t.Fatalf("checkout = %d", w.Code)
+	}
+	if e.orders() != 1 || e.paid() != 1 || b.lines()[e.it.A] != 2 {
+		t.Errorf("orders %d, paid %d, cart %v", e.orders(), e.paid(), b.lines())
+	}
+	if len(e.pendingSessions()) != 0 {
+		t.Error("a second order was saved from the old estimate")
+	}
+}
+
 // webhookSink は、運営者への通知の偽の送り先です。hooks.slack.com への要求だけを受け、ほかは本来の送り方で送ります。
 type webhookSink struct {
 	next   http.RoundTripper

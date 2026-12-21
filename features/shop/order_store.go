@@ -84,7 +84,7 @@ type paidResult struct {
 	Review  bool
 }
 
-// MarkPaid は、出来事の記録・注文を支払い済みにすること・所有者のカートを空にすることを、1つのトランザクションで行います。
+// MarkPaid は、出来事の記録・注文を支払い済みにすること・所有者のカートから注文した分を減らすことを、1つのトランザクションで行います。
 // 記録したことのある出来事では何もせず、注文は決済待ちのときだけ変えます。
 // 不変条件: SHOP-INV-25、SHOP-INV-27、SHOP-INV-28
 func (s *Store) MarkPaid(ctx context.Context, e paidEvent, now int64) (paidResult, error) {
@@ -118,7 +118,7 @@ func (s *Store) MarkPaid(ctx context.Context, e paidEvent, now int64) (paidResul
 			return err
 		}
 		if owner.Valid {
-			if _, err := c.ExecContext(ctx, `DELETE FROM shop_cart_lines WHERE owner_id = ?`, owner.String); err != nil {
+			if err := takeOrderedFromCart(ctx, c, owner.String, id, now); err != nil {
 				return err
 			}
 		}
@@ -126,6 +126,23 @@ func (s *Store) MarkPaid(ctx context.Context, e paidEvent, now int64) (paidResul
 		return nil
 	})
 	return out, err
+}
+
+// takeOrderedFromCart は、所有者のカートから、注文した商品と数量の分だけを減らします。決済の画面を開いた後に足した商品と、
+// 注文より多い数は残します（Q-57）。注文した数以下の行は消します。
+// 不変条件: SHOP-INV-27
+func takeOrderedFromCart(ctx context.Context, c *sql.Conn, owner string, orderID, now int64) error {
+	if _, err := c.ExecContext(ctx, `DELETE FROM shop_cart_lines WHERE owner_id = ? AND EXISTS (
+			SELECT 1 FROM shop_order_lines l WHERE l.order_id = ? AND l.item_id = shop_cart_lines.item_id AND l.quantity >= shop_cart_lines.quantity)`,
+		owner, orderID); err != nil {
+		return err
+	}
+	// 残った行のうち注文した商品のものは、注文より数が多い
+	_, err := c.ExecContext(ctx, `UPDATE shop_cart_lines SET updated_at = ?, quantity = quantity - (
+			SELECT l.quantity FROM shop_order_lines l WHERE l.order_id = ? AND l.item_id = shop_cart_lines.item_id)
+		WHERE owner_id = ? AND item_id IN (SELECT item_id FROM shop_order_lines WHERE order_id = ?)`,
+		now, orderID, owner, orderID)
+	return err
 }
 
 // PurgeStripeEvents は、before より前に受けた出来事の記録を、古い順に limit 件まで消し、消した数を返します（DD-7 の J-5）。
