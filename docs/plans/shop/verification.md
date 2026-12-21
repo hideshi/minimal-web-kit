@@ -1350,3 +1350,21 @@ Fable のレビュー（[review-brief-14.md](review-brief-14.md)、読んだ版 
 - 残った一時のもの: Go のモジュールのキャッシュだけ。OOP-CART-1 と同じ扱い。
 - TASK-20 の完了前の監査の手順1（`ceab2ee`・`ca52ef2` を独立した担当が読む）は、このレビューで済んだ。TASK-20 に残るのは手順2（人が Stripe のテスト環境で確かめる）だけ。
 - TASK-9 の完了前の監査は、Q-57 の回答で実装が変わりうるので、回答の後に行う。
+
+### 支払いの反映でカートから減らす範囲の直し（Q-57。2026-12-21）
+
+依頼者の「いいよ、注文した分だけ減らす案で進めて」で直した。SHOP-INV-27・AC-28・EV-1・TC-103・DD-4・DD-6・DD-7・DD-8 の文を合わせ、TC-245・TC-246 を足した。保存の表と列は変えていない。
+
+| 区分 | ケース | 日時 | 版 | コマンド | 結果 |
+|---|---|---|---|---|---|
+| 当てはまらない | TC-245・TC-246 | 2026-12-21 21:17 | `446d9ae` | `go test ./test/ -run 'TestShopWebhook_KeepsWhatWasNotOrdered｜TestShopCheckout_PaidDuringNextCheckout' -count=1`（全体の実行の中） | 通った。直す前は、カートが空になって両方落ちた |
+| 当てはまらない | 全体 | 2026-12-21 21:17 | `446d9ae` | `go vet ./...` と `go test ./... -count=1`（`test/` は2つに分けて同時に流した） | `TestFetch_RealDialerBlocks` だけ落ちた（前から） |
+| 当てはまらない | ブラウザ | 2026-12-21 21:17 | `446d9ae` | `cd test/browser && CHROME_PATH=/opt/pw-browsers/chromium go test ./ -run 'TestCheckout｜TestCartHTMX' -count=1` | 通った |
+
+| 入れた誤り | 落ちた試験 |
+|---|---|
+| 注文と同じ数の行を消さない | `TestShopWebhook_CompletedMarksPaid` ほか（行の数の制約で保存に失敗する） |
+| 数を減らすとき、所有者で絞らない | `TestShopWebhook_CompletedMarksPaid`・`TestShopWebhook_KeepsWhatWasNotOrdered` |
+
+- 「お支払いの確認中」の文が合わなくなるので変えた。人に採ってもらう（Q-58）。V-3（既に反映されていたときの文のずれ）も、この文で小さくなった。
+- 形式モデル（`models/Checkout.tla`）の `CartCheck` は「カートが空でないこと」を確かめる形で、支払いでカートが空になる前提。実装は、行の集まりと数が見積もりと同じことを確かめる。注文した行は支払いで必ず減るか消えるので、見積もりに注文した商品が残っていれば止まる。モデルは直していない（TC-246 で確かめた）。

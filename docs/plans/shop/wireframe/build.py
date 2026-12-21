@@ -501,7 +501,7 @@ def cart_page(lines, method_key, pref, *, consent_err=False, submit_errors=(), t
         togo = "<p>送料無料の対象です。</p>"
     recalc = submit("数量と送料を計算し直す", "secondary", formaction="#", novalidate=True)  # 同意の前でも送れる（指摘 R-1）
     proceed = recalc if confirming else f'{recalc}{submit("決済へ進む")}'
-    conf = notice("前の決済の画面で、お支払いが済んでいます。確認できると、このカートは空になります。少し待ってから、この画面を開き直してください。") if confirming else ""
+    conf = notice("前の決済の画面で、お支払いが済んでいます。確認できると、お支払い済みの商品はこのカートから外れます。少し待ってから、この画面を開き直してください。") if confirming else ""
     once = f'<p><strong>合計 {h(total_txt)}（税込・{count}点）</strong></p>' if total_txt != "—" and not confirming else ""  # 案 D
     return f"""<h1>カート</h1>
 {notice(flash)}{conf}{top}{summary}

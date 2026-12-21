@@ -26,7 +26,7 @@
 | TASK-20 | 決済の始め直しと補償 | AC-61 | なし | E2E-6、TC-78、TC-79、TC-80、TC-81、TC-82、TC-191、TC-192、TC-200 | TASK-8 | 進行中 | なし |
 | TASK-21 | 1回の注文の上限を商品ごとに決める（Q-44） | AC-4、AC-6、AC-89、AC-90 | なし | TC-12、TC-13、TC-14、TC-15、TC-216、TC-217、TC-218、TC-219、TC-220、TC-221、TC-223、TC-224 | TASK-6 | 終わり | なし |
 | TASK-22 | カートの送料と合計を、欄を変えたときに計算し直す（htmx。Q-45） | AC-6、AC-14 | なし | TC-229、TC-230、TC-231、TC-232、TC-235、TC-236、TC-237、TC-238、TC-239 | TASK-7 | 終わり | なし |
-| TASK-9 | Stripe の通知の受け口と支払い済みへの反映 | AC-31、AC-32、AC-33、AC-36、AC-43、AC-71、AC-85 | なし | TC-92、TC-93、TC-95、TC-96、TC-97、TC-98、TC-99、TC-105、TC-107、TC-108、TC-109、TC-110、TC-111、TC-181、TC-182 | TASK-8 | 進行中 | なし |
+| TASK-9 | Stripe の通知の受け口と支払い済みへの反映 | AC-28、AC-31、AC-32、AC-33、AC-36、AC-43、AC-61、AC-71、AC-85 | なし | TC-92、TC-93、TC-95、TC-96、TC-97、TC-98、TC-99、TC-105、TC-107、TC-108、TC-109、TC-110、TC-111、TC-181、TC-182、TC-245、TC-246 | TASK-8 | 進行中 | なし |
 | TASK-10 | 完了の案内、期限切れの注文、所有者との結びつきを外す | AC-28、AC-34、AC-35、AC-63、AC-64 | なし | E2E-7、TC-18、TC-59、TC-94、TC-100、TC-101、TC-102、TC-103、TC-104、TC-112、TC-113、TC-182、TC-195、TC-203 | TASK-9 | 未着手 | なし |
 | TASK-11 | 注文の一覧と詳細（届け先の読み取り） | AC-37、AC-38、AC-40、AC-41、AC-65、AC-73 | なし | E2E-11、TC-85、TC-86、TC-92、TC-106、TC-114、TC-115、TC-116、TC-119、TC-120、TC-121、TC-136、TC-181 | TASK-9 | 未着手 | なし |
 | TASK-12 | 注文の編集と状態の遷移 | AC-39、AC-55、AC-66、AC-74、AC-81 | なし | TC-72、TC-91、TC-117、TC-118、TC-122、TC-123、TC-124、TC-126、TC-127、TC-134、TC-135、TC-137、TC-182、TC-188 | TASK-10、TASK-11 | 未着手 | なし |
@@ -112,10 +112,10 @@
 | REQ-5 | AC-25 | SHOP-INV-20 | TC-61 | TASK-8 |
 | REQ-5 | AC-26 | SHOP-INV-20 | TC-62、TC-63 | TASK-8 |
 | REQ-5 | AC-27 | SHOP-INV-24 | E2E-4、TC-67 | TASK-8 |
-| REQ-5 | AC-28 | SHOP-INV-27 | E2E-1、TC-103、TC-104、TC-112 | TASK-10、TASK-15 |
+| REQ-5 | AC-28 | SHOP-INV-27 | E2E-1、TC-103、TC-104、TC-112、TC-245、TC-246 | TASK-9、TASK-10、TASK-15 |
 | REQ-5 | AC-29 | SHOP-INV-22 | E2E-5、TC-65、TC-66、TC-192 | TASK-8、TASK-20 |
 | REQ-5 | AC-30 | SHOP-INV-23、SHOP-INV-54 | TC-68、TC-69、TC-70 | TASK-7、TASK-8 |
-| REQ-5 | AC-61 | SHOP-INV-55 | E2E-6、TC-78、TC-79、TC-80、TC-81、TC-82、TC-191、TC-200 | TASK-20 |
+| REQ-5 | AC-61 | SHOP-INV-55 | E2E-6、TC-78、TC-79、TC-80、TC-81、TC-82、TC-191、TC-200、TC-246 | TASK-9、TASK-20 |
 | REQ-5 | AC-62 | SHOP-INV-56 | TC-63、TC-64、TC-240、TC-241、TC-242 | TASK-8 |
 | REQ-5 | AC-63 | SHOP-INV-59 | E2E-1、TC-104、TC-112、TC-113、TC-195 | TASK-10、TASK-15 |
 | REQ-5 | AC-79 | SHOP-INV-67 | TC-83、TC-84 | TASK-8 |
@@ -280,3 +280,4 @@ Fable のレビュー（[review-brief-5.md](review-brief-5.md) の結果。判�
 | TASK-20 の直し（review-brief-12） | `32db792` | R7-1・R7-2・R7-5 の直し。`checkout.go`（終了の応答の識別子と状態を確かめる、読んだ応答の識別子を確かめる、全体の期限 `checkoutDeadline`）・`shop.go`（`TestHooks.CheckoutDeadline`）、`test/shop_checkout_test.go`（偽の Stripe の応答の本文を差し替える口）・`test/shop_restart_test.go`（R7-1・R7-2 の試験）、`design.md`（DD-8 の手順1・2） | [verification.md](verification.md) の「TASK-20 のレビュー（review-brief-12）の結果と扱い」 |
 | TASK-20 の直し（review-brief-13・Q-55） | `ceab2ee`・`ca52ef2` | R8-2・R8-3 の直しと E2E-6 の数え方。`checkout.go`（期限切れの記録の種類）、`test/shop_restart_test.go`、`test/browser/checkout_test.go`、`acceptance.md`（E2E-6） | [verification.md](verification.md) の「TASK-20 の直しの再レビュー（review-brief-13）の結果と扱い」と「E2E-6 の数え方（Q-55）」 |
 | TASK-9 | `76923bd` | `features/shop/webhook.go`（受け口、署名、反映の手順）・`order.go`（要確認の判断、都道府県の読み取り）・`stripe.go`（`readPayment`）・`order_store.go`（`MarkPaid`・`PurgeStripeEvents`、`DeletePendingOrder` が注文の残りを返す）・`checkout.go`（R7-3）・`shop.go`（経路、`Purge`）・`logging.go`、Core の `internal/web` の `HandleLimited`、`internal/notify`（2つの種類）、`test/shop_webhook_test.go`・`features/shop/order_test.go`・`internal/web/maxbytes_test.go`・`test/deploy_routes_test.go`、`docs/domain/shop.md`（SHOP-INV-24・25・27〜29・36・63）・`notify.md`、`docs/deploy.md`、`README.md`、上流の文書（PS-47、DD-4、DD-9 の L-16、Q-56） | [verification.md](verification.md) の「TASK-9 Stripe の通知の受け口と支払い済みへの反映」 |
+| TASK-9 の直し（review-brief-14・Q-57） | `446d9ae` | `order_store.go`（`takeOrderedFromCart`）、`checkout.go`（「お支払いの確認中」の文）、`test/shop_webhook_test.go`・`test/shop_restart_test.go`、`docs/domain/shop.md`（SHOP-INV-27）、`docs/data-inventory.md`、上流の文書（SHOP-INV-27、AC-28、EV-1、TC-103・TC-245・TC-246、DD-4・DD-6・DD-7・DD-8、SCR-3、Q-57・Q-58） | [verification.md](verification.md) の「支払いの反映でカートから減らす範囲の直し（Q-57。2026-12-21）」 |
