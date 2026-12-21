@@ -1086,8 +1086,8 @@ Fable のレビュー（[review-brief-10.md](review-brief-10.md)、読んだ版 
 
 | 指摘 | 重大度 | 中身 | 扱い |
 |---|---|---|---|
-| R5-1 | 中 | 決済の画面に出す文（`custom_text.submit`）の長さを切らない。目安の長い受注生産の品を8つ入れると1,597文字になり、上限を超えると Stripe が作成を拒み、何度押しても開けない | 上限は1200文字と確かめた（PS-45）。超えたときの文を人に問う（Q-51）。回答の後に直す |
-| R5-2 | 中 | 合計が Stripe の最低額に届かない注文も、作成の要求を送る | 最低額は円で50円と確かめた（PS-46）。扱いを人に問う（Q-52。レビューの P-1）。回答の後に直す |
+| R5-1 | 中 | 決済の画面に出す文（`custom_text.submit`）の長さを切らない。目安の長い受注生産の品を8つ入れると1,597文字になり、上限を超えると Stripe が作成を拒み、何度押しても開けない | 上限は1200文字と確かめた（PS-45）。超えたときの文を人に問い（Q-51）、採った文で直した（`9013e8a`。SHOP-INV-72、TC-244） |
+| R5-2 | 中 | 合計が Stripe の最低額に届かない注文も、作成の要求を送る | 最低額は円で50円と確かめた（PS-46）。扱いを人に問い（Q-52。レビューの P-1）、案Aで直した（`9013e8a`。SHOP-INV-71、TC-243、エラー `below_minimum`。SCR-3 の「失敗」に文を足した） |
 | R5-3 | 低 | 決済待ちの注文を期限を見ずに数えるので、一度戻った人はこの版ではずっと進めない | V-1 と同じ。TASK-20 の終わりの条件に、期限を過ぎた決済待ちで詰まらないことを書いた（[tasks.md](tasks.md)） |
 | R5-4 | 低 | 排他を所有者の hash で分けた64個にしていたので、同じ枠に当たった別の人が Stripe への要求の間待つ | 直した（`f8164fd`）。所有者ごとの排他にし、使い終えたら消す。試験 `TestShopCheckout_OtherOwnersDoNotWait` |
 | R5-5 | 低 | (a)「失敗」の一覧が部品 `error` でない独自の形。(b) 乱数の読み取りの失敗が記録で `kind=db`。(c) 作成の途中で接続が切れると補償できない | (a) 残した。部品 `error` は文字列だけを受けるので、一覧を入れるために同じクラスと `role="alert"`（`alert alert-warning`）で書いた。見た目と読み上げは部品と同じ。(b) 直した（`f8164fd`。種類 `internal` を足した）。(c) 設計どおり。DD-8 に1行足した |
@@ -1108,3 +1108,13 @@ Fable のレビュー（[review-brief-10.md](review-brief-10.md)、読んだ版 
 | 排他をすべての所有者で1つにする | `TestShopCheckout_OtherOwnersDoNotWait` |
 | 排他を取らない | `TestShopCheckout_DoubleClickMakesOne` |
 | 乱数の失敗を `kind=db` にする | `TestShopCheckout_RandomFailureIsInternal` |
+| 当てはまらない | TC-243・TC-244（Q-51・Q-52 の直し。実装の前に書き、49円の注文が決済の画面へ移る・文が1589文字のまま、で落ちることを確かめた） | 2026-12-21 18:55 | `9013e8a` | `go test ./test/ -run 'TestShopCheckout_(BelowMinimum｜LongDelivery)' -count=1` | 通った |
+| 当てはまらない | 全体 | 2026-12-21 18:55 | `9013e8a` | `go vet ./... && go test ./... -count=1` | `TestFetch_RealDialerBlocks` だけ落ちた（前から） |
+
+| 入れた誤り（`9013e8a` の直し） | 落ちた試験 |
+|---|---|
+| 最低額の比べ方を「以下」にする（50円も止める） | `TestShopCheckout_BelowMinimumStops` |
+| 文の上限を1000文字ゆるめる | `TestShopCheckout_LongDeliveryTextIsReplaced` |
+
+- 住所の要らない受け取り方の文（受け取り方の説明）は置き換えない。説明の欄の上限は500文字（`shipping.go` の `maxDescriptionRunes`）なので、文は約560文字にサイトの URL と S-13 のパスを足した長さで、URL が極端に長くない限り1200文字に収まる（読んで導いた）。
+
