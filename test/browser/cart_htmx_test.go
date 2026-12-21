@@ -176,6 +176,21 @@ func TestCartHTMX_RecalculatesWhenFieldsChange(t *testing.T) {
 		t.Error("the consent is in the URL")
 	}
 
+	// 続けて2つの欄を変えても、送信を途中で捨てずに1本ずつ送る（hx-sync の queue last）。送信中に変えた欄は、
+	// 前の応答の差し替えで保存した値に戻ることがある（verification.md の TASK-22 の既知の限界）が、画面とカートの中身は食い違わない
+	_ = evaluate[any](t, b, change(fmt.Sprintf("qty-%d", f.stick), "2")+`;`+change(qty, "2"))
+	b.waitFor(t, `document.getElementById("cart-status").textContent.includes("点")`)
+	b.waitFor(t, idle)
+	b.noErrors(t)
+	for _, item := range []int64{f.glove, f.stick} {
+		if got, want := evaluate[string](t, b, fmt.Sprintf(`document.getElementById("qty-%d").value`, item)), fmt.Sprint(f.qty(item)); got != want {
+			t.Errorf("item %d: the screen shows %s, the cart holds %s", item, got, want)
+		}
+	}
+	if got, want := evaluate[string](t, b, `document.getElementById("cart-status").textContent`), fmt.Sprintf("・%d点。", f.qty(f.glove)+f.qty(f.stick)); !strings.Contains(got, want) {
+		t.Errorf("status %q lacks %q", got, want)
+	}
+
 	// 0 で外すと、その行が消える。最後の行を外すと、空のカートの画面を開き直す
 	_ = evaluate[any](t, b, change(qty, "0"))
 	b.waitFor(t, `!document.getElementById("`+qty+`")`)

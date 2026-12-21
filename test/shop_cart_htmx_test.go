@@ -89,3 +89,22 @@ func TestShopCartHTMX_LimitErrorInPlace(t *testing.T) {
 		t.Errorf("line = %d, want 1", got)
 	}
 }
+
+// TestShopCartHTMX_OpeningDoesNotAnnounce は、カートの画面を開いたときは（htmx の見出しつきの GET でも）読み上げの領域を空にし、
+// 空のカートを開き直させる応答を返さないことを確かめます（読み上げは欄を変えたときだけ。TC-232 の補い）。
+func TestShopCartHTMX_OpeningDoesNotAnnounce(t *testing.T) {
+	e := newShopCatalog(t, true)
+	it := e.seedF1()
+	b := e.browser()
+	const quiet = `<p id="cart-status" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true"></p>`
+	if w := b.send(http.MethodGet, "/cart", nil, map[string]string{"HX-Request": "true"}); w.Code != http.StatusOK || w.Header().Get("HX-Redirect") != "" {
+		t.Errorf("empty cart with HX-Request: code %d, HX-Redirect %q", w.Code, w.Header().Get("HX-Redirect"))
+	}
+	b.add(it.A, "1")
+	for name, w := range map[string]*httptest.ResponseRecorder{
+		"plain":      b.get("/cart?method=1&pref=13"),
+		"hx-request": b.send(http.MethodGet, "/cart?method=1&pref=13", nil, map[string]string{"HX-Request": "true"}),
+	} {
+		t.Run(name, func(t *testing.T) { mustContain(t, w.Body.String(), quiet, totalRow("送料", "¥800（東京都）")) })
+	}
+}
