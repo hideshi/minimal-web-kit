@@ -1,16 +1,25 @@
+{{define "page_head"}}{{if .Scripts}}
+<meta name="htmx-config" content='{"allowEval":false,"allowScriptTags":false,"includeIndicatorStyles":false,"selfRequestsOnly":true,"historyCacheSize":0,"historyRestoreAsHxRequest":false,"refreshOnHistoryMiss":true,"attributesToSettle":["class"],"scrollIntoViewOnBoost":false,"defaultFocusScroll":false}'>
+<script src="{{asset "js/htmx.min.js"}}" defer></script>
+{{end}}{{end}}
 {{define "content"}}
 <h1>カート</h1>
 {{template "notice" .Notice}}
 {{template "error" .FormError}}
 {{with .Cart}}{{if .Rows}}
-<div class="card">
+<div class="card" id="cart-summary">
 <p>{{.Totals.SummaryLine}}</p>
 {{with .Totals.SummaryShip}}<p>{{.}}</p>{{end}}
 <p><a href="#cart-checkout">受け取り方と決済へ</a></p>
 </div>
-<form method="post" action="/cart">
+<p id="cart-status" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true">{{if $.Live}}{{.Totals.SummaryLine}}{{with .Totals.SummaryShip}}。{{.}}{{end}}{{end}}</p>
+<form id="cart-form" method="post" action="/cart">
 <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+{{/* 欄を変えると htmx がフォームの値を送り、計算し直した画面から合計の節・要約の箱・カートの中身だけを差し替える（TASK-22）。
+     form ではなく中の div に付けるのは、htmx が form に付けると送る前にブラウザの入力の検査（同意の印など required）で止めるため。JavaScript なしではボタンで送る */}}
+<div id="cart-fields" hx-post="/cart" hx-trigger="change" hx-target="#cart-result" hx-select="#cart-result" hx-swap="outerHTML" hx-select-oob="#cart-summary,#cart-lines,#cart-status:innerHTML" hx-sync="this:queue last">
 <h2>カートの中身（価格は税込）</h2>
+<div id="cart-lines">
 <ul class="cart-lines" role="list">
 {{range .Rows}}<li class="card cart-line">
 <div class="cart-line-info">
@@ -28,10 +37,12 @@
 </li>
 {{end}}</ul>
 {{with $.Ask}}<p><a href="{{.Href}}"{{if .External}} target="_blank" rel="noopener noreferrer"{{end}}>{{.Text}}</a></p>{{end}}
+</div>
 <p><a href="/catalog">買い物を続ける</a></p>
 <h2 id="cart-checkout" tabindex="-1">受け取り方と送料</h2>
 {{template "choices" .Totals.Methods}}
 {{template "field" .Totals.Pref}}
+<div id="cart-result">
 <div class="table-container" id="cart-total" tabindex="-1">
 <table>
 <caption>合計（税込）</caption>
@@ -58,6 +69,8 @@
 <p>{{$.Cart.Totals.ConsentText}}（<a href="/privacy">プライバシーポリシー</a>）。</p>
 {{template "field" .}}{{end}}
 <p>{{.Totals.RepeatLine}}</p>
+</div>
+</div>
 <div class="action-bar">
 <button type="submit" class="btn btn-secondary" formnovalidate>数量と送料を計算し直す</button>
 <button type="submit" class="btn btn-primary" formaction="/cart/checkout">決済へ進む</button>

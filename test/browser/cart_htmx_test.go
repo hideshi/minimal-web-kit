@@ -1,0 +1,197 @@
+package browser
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/chromedp/chromedp"
+
+	"minimal-web-kit/features"
+	"minimal-web-kit/features/auth"
+	"minimal-web-kit/features/catalog"
+	"minimal-web-kit/features/shop"
+	"minimal-web-kit/internal/app"
+	"minimal-web-kit/internal/store"
+)
+
+// cartFixture は、カートの送料と合計を htmx で計算し直す試験（docs/plans/shop/tasks.md の TASK-22。Q-45）の構成です。
+// htmx の送信は本当の Origin を付けるので、AUTH_ORIGIN と SITE_URL を試験のサーバーのオリジンにして起動する。
+type cartFixture struct {
+	origin       string
+	cookie       *http.Cookie
+	glove, stick int64
+	qty          func(item int64) int
+}
+
+func newCartFixture(t *testing.T) cartFixture {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	origin := fmt.Sprintf("http://localhost:%d", ln.Addr().(*net.TCPAddr).Port)
+	dir := t.TempDir()
+	env := map[string]string{
+		"AUTH_ORIGIN": origin, "AUTH_RP_ID": "localhost", "SITE_URL": origin, "SITE_NAME": "見本のサイト",
+		"SHOP_STRIPE_API_BASE": "", "SHOP_STOCK_LEAD_TIME": "ご入金の確認後、5日以内に発送します。", "SHOP_LEGAL_PAGE_PATH": "/legal",
+		"SHOP_ACCEPTANCE_MAIL": "all", "SHOP_SHIPMENT_MAIL": "", "SHOP_STRIPE_CHECKOUT_HOSTS": "checkout.stripe.com",
+		"SHOP_MAIL_FROM": "shop@example.test", "SHOP_SELLER_NAME": "見本の工房",
+	}
+	for name, value := range map[string]string{"SHOP_STRIPE_SECRET_KEY_FILE": "sk_test_cart", "SHOP_STRIPE_WEBHOOK_SECRET_FILE": "whsec_cart"} {
+		file := filepath.Join(dir, name)
+		if err := os.WriteFile(file, []byte(value), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		env[name] = file
+	}
+	for k, v := range env {
+		t.Setenv(k, v)
+	}
+	core, err := store.NewSQLiteStore(filepath.Join(dir, "app.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { core.Close() })
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	reg := features.NewRegistry()
+	reg.Register(auth.NewFeature(logger))
+	reg.Register(catalog.NewFeature(logger))
+	reg.Register(shop.NewFeature(logger))
+	for _, f := range reg.All() {
+		if err := f.Init(core.DB()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	routes, err := app.BuildRoutes(core, reg, false, logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewUnstartedServer(routes)
+	_ = srv.Listener.Close()
+	srv.Listener = ln
+	srv.Start()
+	t.Cleanup(srv.Close)
+
+	db := core.DB()
+	items := catalog.NewStore(db)
+	ctx := context.Background()
+	f := cartFixture{origin: origin}
+	f.glove, _ = items.Save(ctx, 0, catalog.Input{Title: "試験の手袋"})
+	f.stick, _ = items.Save(ctx, 0, catalog.Input{Title: "試験の棒"})
+	token := "0123456789abcdef0123456789abcdef"
+	sum := sha256.Sum256([]byte(token))
+	for _, q := range []string{
+		`INSERT INTO shop_methods (id, name, needs_address, counting, free_from_yen, sort) VALUES (1, '宅配便', 1, 'per_class', 30000, 1)`,
+		`INSERT INTO shop_methods (id, name, description, needs_address, flat_yen, sort) VALUES (2, '手渡し', 'ご注文の後、メールで日時と場所をご相談します。', 0, 500, 2)`,
+		`INSERT INTO shop_zones (id, name, sort) VALUES (1, '関東', 1)`,
+		`INSERT INTO shop_zone_prefectures (pref_code, zone_id) VALUES (13, 1)`,
+		`INSERT INTO shop_rates (method_id, zone_id, class_id, yen) VALUES (1, 1, 1, 800)`,
+		fmt.Sprintf(`INSERT INTO shop_item_terms (item_id, price_yen) VALUES (%d, 3000), (%d, 9000)`, f.glove, f.stick),
+		`INSERT INTO owners (id, created_at) VALUES ('cart-owner', 0)`,
+		`INSERT INTO sessions (token_hash, owner_id, created_at, last_seen_at) VALUES ('` + hex.EncodeToString(sum[:]) + `', 'cart-owner', strftime('%s','now'), strftime('%s','now'))`,
+		fmt.Sprintf(`INSERT INTO shop_cart_lines (owner_id, item_id, quantity, seen_price_yen, added_at, updated_at) VALUES ('cart-owner', %d, 1, 3000, 1, 1), ('cart-owner', %d, 1, 9000, 2, 2)`, f.glove, f.stick),
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, id := range []int64{f.glove, f.stick} {
+		if err := items.SetPublished(ctx, id, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.cookie = &http.Cookie{Name: "session", Value: token}
+	f.qty = func(item int64) int {
+		var n int
+		_ = db.QueryRow(`SELECT COALESCE((SELECT quantity FROM shop_cart_lines WHERE owner_id = 'cart-owner' AND item_id = ?), 0)`, item).Scan(&n)
+		return n
+	}
+	return f
+}
+
+// change は、欄の値を変え、利用者が変えたときと同じ change の出来事を起こします（選択の欄の開いた一覧はブラウザの標準の動き）。
+func change(id, value string) string {
+	return fmt.Sprintf(`(() => { const e = document.getElementById(%q); e.value = %q; e.dispatchEvent(new Event("change", {bubbles: true})); })()`, id, value)
+}
+
+// idle は、htmx の送信が終わっていることです（送信中は送った要素に htmx-request が付く）。
+const idle = `!document.querySelector(".htmx-request")`
+
+const totalCell = `[...document.querySelectorAll("#cart-total th")].find(th => th.textContent === "送料").nextElementSibling.textContent`
+
+// TestCartHTMX_RecalculatesWhenFieldsChange は、受け取り方・都道府県・数量・同意を変えると、ボタンを押さずに
+// 送料と合計・要約の箱・カートの中身が差し替わり、フォーカスと同意の印が残り、読み上げの領域に合計が入ることを確かめます（TC-232）。
+func TestCartHTMX_RecalculatesWhenFieldsChange(t *testing.T) {
+	f := newCartFixture(t)
+	b := newBrowser(t)
+	b.do(t, setCookie(f.origin, f.cookie), chromedp.Navigate(f.origin+"/cart"))
+	b.waitFor(t, `window.htmx && document.getElementById("cart-result")`)
+
+	// 受け取り方を選ぶ: 住所の要る受け取り方なので、都道府県を待つ文に変わる
+	b.do(t, chromedp.Click(`input[name="method"][value="1"]`))
+	b.waitFor(t, `(`+totalCell+`) === "お届け先の都道府県を選ぶと計算します"`)
+	if got := evaluate[string](t, b, `document.activeElement.name`); got != "method" {
+		t.Errorf("focus after choosing a method: %q", got)
+	}
+
+	// 都道府県を選ぶ: 送料と合計が出て、要約の箱と読み上げの領域も変わり、フォーカスは都道府県の欄のまま
+	b.do(t, chromedp.Focus("#cart-pref"))
+	_ = evaluate[any](t, b, change("cart-pref", "13"))
+	b.waitFor(t, `(`+totalCell+`) === "¥800（東京都）"`)
+	b.waitFor(t, `document.getElementById("cart-status").textContent === "合計 ¥12,800（税込）・2点。送料: ¥800"`)
+	if got := evaluate[string](t, b, `document.getElementById("cart-summary").textContent`); !strings.Contains(got, "合計 ¥12,800（税込）・2点") {
+		t.Errorf("summary = %q", got)
+	}
+	if got := evaluate[string](t, b, focused); got != "cart-pref" {
+		t.Errorf("focus after choosing a prefecture: %q", got)
+	}
+
+	// 同意に印を付けてから数量を変える: 印は残り、数量はカートに保存され、フォーカスは数量の欄に戻る
+	b.do(t, chromedp.Click("#cart-consent"))
+	b.waitFor(t, `document.getElementById("cart-consent") && document.getElementById("cart-consent").checked`)
+	qty := fmt.Sprintf("qty-%d", f.glove)
+	b.waitFor(t, idle)
+	_ = evaluate[any](t, b, `document.getElementById("`+qty+`").focus()`)
+	_ = evaluate[any](t, b, change(qty, "3"))
+	b.waitFor(t, `document.getElementById("cart-status").textContent.startsWith("合計 ¥18,800")`)
+	b.waitFor(t, `(`+focused+`) === "`+qty+`"`)
+	if !evaluate[bool](t, b, `document.getElementById("cart-consent").checked`) {
+		t.Error("the consent was cleared by the update")
+	}
+	if got := f.qty(f.glove); got != 3 {
+		t.Errorf("glove quantity = %d, want 3", got)
+	}
+	if strings.Contains(evaluate[string](t, b, `location.href`), "consent") {
+		t.Error("the consent is in the URL")
+	}
+
+	// 0 で外すと、その行が消える。最後の行を外すと、空のカートの画面を開き直す
+	_ = evaluate[any](t, b, change(qty, "0"))
+	b.waitFor(t, `!document.getElementById("`+qty+`")`)
+	_ = evaluate[any](t, b, change(fmt.Sprintf("qty-%d", f.stick), "0"))
+	b.waitFor(t, `document.body.textContent.includes("カートに商品はありません。")`)
+	b.noErrors(t)
+}
+
+// TestCartHTMX_WorksWithoutScript は、JavaScript を止めたブラウザでも、ボタンで送料と合計が出ることを確かめます（TC-31 のブラウザでの確かめ）。
+func TestCartHTMX_WorksWithoutScript(t *testing.T) {
+	f := newCartFixture(t)
+	b := newBrowser(t)
+	b.do(t, disableScripts(), setCookie(f.origin, f.cookie), chromedp.Navigate(f.origin+"/cart"))
+	b.waitFor(t, `document.readyState === "complete"`)
+	b.do(t, chromedp.Click(`input[name="method"][value="1"]`))
+	_ = evaluate[any](t, b, `document.getElementById("cart-pref").value = "13"`)
+	b.do(t, chromedp.Click(`#cart-form button.btn-secondary`))
+	b.waitFor(t, `location.search.includes("notice=updated") && (`+totalCell+`) === "¥800（東京都）"`)
+}

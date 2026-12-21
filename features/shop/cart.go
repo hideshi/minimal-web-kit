@@ -309,6 +309,13 @@ func (f *Feature) showCart(w http.ResponseWriter, r *http.Request, status int, o
 			return
 		}
 	}
+	live := isHTMX(r)
+	if live && len(lines) == 0 {
+		// 最後の行を外した。差し替える節が無くなるので、画面ごと開き直させる
+		w.Header().Set("HX-Redirect", updatedCartURL())
+		w.WriteHeader(http.StatusOK)
+		return
+	}
 	errs := map[int64]string{}
 	askText := ""
 	for id, e := range over {
@@ -341,7 +348,7 @@ func (f *Feature) showCart(w http.ResponseWriter, r *http.Request, status int, o
 	if askText != "" {
 		ask = f.contactAsk(askText)
 	}
-	data := map[string]any{"Title": "カート", "Cart": v, "Notice": notice, "FormError": formError, "Ask": ask}
+	data := map[string]any{"Title": "カート", "Cart": v, "Notice": notice, "FormError": formError, "Ask": ask, "Live": live, "Scripts": len(v.Rows) > 0}
 	if status == http.StatusOK && len(v.Rows) > 0 {
 		// 「決済へ進む」の後に Stripe の決済の画面へ 303 で移すため、決済へ進むフォームのある応答だけ form-action を広げる（DD-10 の G-10。CR-16）
 		data["checkoutForm"] = true
@@ -388,7 +395,12 @@ func (f *Feature) handleUpdate(w http.ResponseWriter, r *http.Request) {
 		f.cartFail(w, err)
 		return
 	}
-	// 選んだ受け取り方・都道府県・同意は保存せず、移る先の URL で運ぶ（保存データを増やさない。verification.md の TASK-7）
+	if isHTMX(r) {
+		// htmx の送信には、移動でなく計算し直した画面を返す。同意の印は、このフォームで本人が付けたものだけを残す（TASK-22）
+		f.showCart(w, r, http.StatusOK, nil, "", "", choice)
+		return
+	}
+	// 選んだ受け取り方・都道府県は保存せず、移る先の URL で運ぶ（保存データを増やさない。同意は運ばない。Q-45）
 	target := notice.URL("/cart", "updated")
 	if q := choice.query(); q != "" {
 		target += "&" + q
@@ -446,6 +458,10 @@ func (f *Feature) renderCartPage(w http.ResponseWriter, r *http.Request, status 
 	if page == "cart.html" && data["checkoutForm"] == true {
 		web.AllowFormAction(w, f.cfg.CheckoutOrigins...)
 	}
+	if page == "cart.html" && data["Scripts"] == true {
+		// 行のあるカートの画面だけ、htmx を読み込むため自サイトのJSを許す（TASK-22。Q-45 で承認。AGENTS.md）
+		web.AllowScripts(w)
+	}
 	w.Header().Set("Cache-Control", "no-store, max-age=0")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
@@ -461,6 +477,14 @@ func (f *Feature) cartFail(w http.ResponseWriter, err error) {
 	// 値を含まないエラーの種類（型の名前）だけを出す（CR-12）
 	f.logger.Error("shop cart failed", web.RequestIDAttr(w), slog.String("error_kind", fmt.Sprintf("%T", err)))
 	http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+}
+
+// updatedCartURL は、更新の案内つきのカートの画面の URL です。
+func updatedCartURL() string { return notice.URL("/cart", "updated") }
+
+// isHTMX は、カートの画面の htmx からの送信かです（その応答は移動でなく画面を返す。見出しは偽れるが、変わるのは応答の形だけ）。
+func isHTMX(r *http.Request) bool {
+	return r.Method == http.MethodPost && r.Header.Get("HX-Request") == "true"
 }
 
 // now は今の時刻（UNIX 秒）です。

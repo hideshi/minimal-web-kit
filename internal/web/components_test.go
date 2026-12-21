@@ -298,6 +298,22 @@ func TestAllowFormAction(t *testing.T) {
 	if got := w.Header().Get("Content-Security-Policy"); got != "default-src 'none'" {
 		t.Fatalf("custom CSP changed: %q", got)
 	}
+	// 自サイトのJSを許した応答（カートの画面は htmx を読み込む。TASK-22）でも、form-action だけを足す。順はどちらでもよい
+	for _, order := range []string{"scripts first", "form-action first"} {
+		w := httptest.NewRecorder()
+		w.Header().Set("Content-Security-Policy", defaultCSP)
+		if order == "scripts first" {
+			AllowScripts(w)
+			AllowFormAction(w, "https://checkout.stripe.com")
+		} else {
+			AllowFormAction(w, "https://checkout.stripe.com")
+			AllowScripts(w)
+		}
+		want := strings.Replace(scriptCSP, "form-action 'self';", "form-action 'self' https://checkout.stripe.com;", 1)
+		if got := w.Header().Get("Content-Security-Policy"); got != want {
+			t.Errorf("%s: %q, want %q", order, got, want)
+		}
+	}
 }
 
 // TestComboboxScript_NoUnsafeAPIs は、部品のJSがHTMLの文字列化・eval・通信・保存・インラインstyleを使わないことを検査します。

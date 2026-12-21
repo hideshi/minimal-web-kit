@@ -95,6 +95,8 @@ func TestTemplate_StaticAssetsUseAsset(t *testing.T) {
 var htmxScreens = map[string][]string{
 	"../features/catalog/views/list.html":      {`<script src="{{.CatalogScriptURL}}" defer></script>`},
 	"../features/lending/views/slip_form.html": {`<script src="{{.LendingScriptURL}}" defer></script>`},
+	// 物販のカート（TASK-22。Q-45 で承認）。つなぎのJSは持たない（htmx の属性だけで差し替える）
+	"../features/shop/views/cart.html": {},
 }
 
 const htmxScriptTag = `<script src="{{asset "js/htmx.min.js"}}" defer></script>`

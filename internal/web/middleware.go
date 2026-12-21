@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -70,20 +71,31 @@ const analyticsCSP = "default-src 'self'; style-src 'self'; script-src 'self' ht
 	"img-src 'self' https://www.googletagmanager.com https://*.google-analytics.com; " +
 	"form-action 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self';"
 
+// formActionPart は、CSP の form-action の部分です（AllowFormAction で足したオリジンを含む）。
+var formActionPart = regexp.MustCompile(`form-action 'self'(?: https://[^ ;'"\r\n]+)*;`)
+
+// baseCSP は、AllowFormAction で足したオリジンを除いた CSP です。既定か、自サイトのJSを許した CSP かを見分けるのに使います。
+func baseCSP(csp string) string {
+	return formActionPart.ReplaceAllLiteralString(csp, "form-action 'self';")
+}
+
 // AllowScripts は、この応答だけ自サイトのJSファイルを読み込めるようにします（インラインのJSと eval は許しません）。
 // 部品のJS等を読み込む画面で、描画に成功した後、WriteHeader より前に呼びます。
-// 既定のCSPのときだけ置き換え、機能が独自に設定したCSPは変えません。
+// 既定のCSP（AllowFormAction で form-action を足したものを含む）のときだけ置き換え、機能が独自に設定したCSPは変えません。
 func AllowScripts(w http.ResponseWriter) {
-	if w.Header().Get("Content-Security-Policy") == defaultCSP {
-		w.Header().Set("Content-Security-Policy", scriptCSP)
+	csp := w.Header().Get("Content-Security-Policy")
+	if baseCSP(csp) == defaultCSP {
+		w.Header().Set("Content-Security-Policy", strings.Replace(csp, "script-src 'none';", "script-src 'self';", 1))
 	}
 }
 
 // AllowFormAction は、この応答だけ CSP の form-action に origins を足します。フォームの送信の後に、サーバーが
 // 外部のページへ 303 で移す画面（物販のカートの「決済へ進む」）でだけ使います（承認境界5。docs/plans/shop/design.md の DD-10 の G-10）。
-// origins は https のオリジン（例: https://checkout.stripe.com）。既定のCSPのときだけ置き換え、機能が独自に設定したCSPは変えません。
+// origins は https のオリジン（例: https://checkout.stripe.com）。既定のCSPか、AllowScripts で自サイトのJSを許した CSP のときだけ置き換え、
+// 機能が独自に設定したCSPは変えません。
 func AllowFormAction(w http.ResponseWriter, origins ...string) {
-	if len(origins) == 0 || w.Header().Get("Content-Security-Policy") != defaultCSP {
+	csp := w.Header().Get("Content-Security-Policy")
+	if len(origins) == 0 || (csp != defaultCSP && csp != scriptCSP) {
 		return
 	}
 	for _, o := range origins {
@@ -91,7 +103,7 @@ func AllowFormAction(w http.ResponseWriter, origins ...string) {
 			return
 		}
 	}
-	w.Header().Set("Content-Security-Policy", strings.Replace(defaultCSP, "form-action 'self';", "form-action 'self' "+strings.Join(origins, " ")+";", 1))
+	w.Header().Set("Content-Security-Policy", strings.Replace(csp, "form-action 'self';", "form-action 'self' "+strings.Join(origins, " ")+";", 1))
 }
 
 // SecurityHeaders はセキュリティヘッダーを付与するミドルウェアです。

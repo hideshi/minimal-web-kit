@@ -92,7 +92,8 @@ func TestShopCartTotal_ChangeAndRecalculate(t *testing.T) {
 	}
 }
 
-// TestShopCartTotal_WorksWithoutScript は、スクリプトなしのフォームの送信だけで送料と合計が出て、応答にスクリプトが無いことを確かめます（TC-31）。
+// TestShopCartTotal_WorksWithoutScript は、スクリプトを動かさないフォームの送信（action と送信のボタン）だけで送料と合計が出て、
+// 応答のスクリプトは承認した htmx だけで、インラインのスクリプトが無いことを確かめます（TC-31。htmx は TASK-22 で足した）。
 // 不変条件: SHOP-INV-51
 func TestShopCartTotal_WorksWithoutScript(t *testing.T) {
 	e := newShopCatalog(t, true)
@@ -102,12 +103,12 @@ func TestShopCartTotal_WorksWithoutScript(t *testing.T) {
 	w := b.update(choose("1", "13", nil))
 	r := b.get(strings.SplitN(w.Header().Get("Location"), "#", 2)[0])
 	body := r.Body.String()
-	mustContain(t, body, totalRow("送料", "¥800（東京都）"), totalRow("合計", "¥3,800"))
-	if strings.Contains(body, "<script") {
-		t.Error("the cart page has a script")
+	mustContain(t, body, totalRow("送料", "¥800（東京都）"), totalRow("合計", "¥3,800"), `method="post" action="/cart"`, ">数量と送料を計算し直す</button>")
+	if n := strings.Count(body, "<script"); n != 1 || !strings.Contains(body, `js/htmx.min.js`) {
+		t.Errorf("the cart page has %d scripts, want only htmx", n)
 	}
-	if csp := r.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "script-src 'none'") {
-		t.Errorf("CSP = %q, want script-src 'none'", csp)
+	if csp := r.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "script-src 'self';") || strings.Contains(csp, "unsafe") {
+		t.Errorf("CSP = %q, want script-src 'self' only", csp)
 	}
 }
 
