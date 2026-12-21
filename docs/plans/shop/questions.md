@@ -550,3 +550,14 @@
 - 状態: 確定
 - 対象: [design.md](design.md) の DD-4・DD-5、[screens.md](screens.md) の SCR-3、[domain-model.md](domain-model.md) の業務規則
 - 回答の戻し先: 設計
+
+## Q-53
+
+- 質問文: 最低額で止める試験（TC-243）を受入条件 AC-29 に結ぶため、AC-29 の文の末尾に次の1文を足してよいですか。「合計が Stripe の最低額（円で50円）に届かないときは、決済の画面を作る要求を送らずにカートの画面に戻り、届かないことが表示される。」
+- 回答: 「いいよ」（2026-12-21）
+- 備考: Fable のレビュー（review-brief-11）の R6-5 の (a) から。受入条件を1つ足すより、決済の画面を作れない場合の扱いを AC-29 の1か所にまとめる
+- 論点の名: 最低額で止めることの受入条件
+- 状態: 確定
+- 対象: [requirements.md](requirements.md) の AC-29、[test-cases.md](test-cases.md) の TC-243、[design.md](design.md) の DD-5 の `below_minimum`
+- 回答の戻し先: 要件
+
