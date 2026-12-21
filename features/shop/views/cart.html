@@ -8,6 +8,11 @@
 <div id="cart-alert"{{if .Live}} hx-swap-oob="true"{{end}}>
 {{template "notice" .Notice}}
 {{template "error" .FormError}}
+{{/* 「決済へ進む」で進めなかった原因の一覧。リンクの先は直す欄そのもの（SCR-3 の「失敗」） */}}
+{{with .Failures}}<div class="alert alert-warning" role="alert">
+<p>決済へ進めませんでした。次を確かめてください。</p>
+<ul>{{range .}}<li>{{if .Href}}<a href="{{.Href}}">{{.Text}}</a>{{else}}{{.Text}}{{end}}</li>{{end}}</ul>
+</div>{{end}}
 </div>
 {{with .Cart}}{{if .Rows}}
 <div class="card" id="cart-summary"{{if $.Live}} hx-swap-oob="true"{{end}}>
@@ -27,6 +32,8 @@
 {{range .Rows}}<li class="card cart-line">
 <div class="cart-line-info" id="line-{{.ItemID}}-info"{{if $.Live}} hx-swap-oob="true"{{end}}>
 <h3>{{if .Href}}<a href="{{.Href}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</h3>
+{{/* 表示した時の数量。「決済へ進む」で今のカートと比べる（SHOP-INV-56。差し替える節の中に置く） */}}
+<input type="hidden" name="shown_qty-{{.ItemID}}" value="{{.ShownQty}}">
 {{if .Buyable}}<p class="nowrap">{{.UnitPrice}}（税込）</p>
 {{with .LeadNote}}<p>{{.}}</p>{{end}}
 <input type="hidden" name="price-{{.ItemID}}" value="{{.PriceInput}}">{{end}}
@@ -44,6 +51,10 @@
 {{template "choices" .Totals.Methods}}
 {{template "field" .Totals.Pref}}
 <div id="cart-figures"{{if $.Live}} hx-swap-oob="true"{{end}}>
+{{/* 表示した時の受け取り方・都道府県・合計。「決済へ進む」で今の計算と比べる（SHOP-INV-56。差し替える節の中に置く。RR-8） */}}
+<input type="hidden" name="shown_method" value="{{.Totals.ShownMethod}}">
+<input type="hidden" name="shown_pref" value="{{.Totals.ShownPref}}">
+<input type="hidden" name="shown_total" value="{{.Totals.ShownTotal}}">
 <div class="table-container" id="cart-total" tabindex="-1">
 <table>
 <caption>合計（税込）</caption>

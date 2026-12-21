@@ -79,10 +79,11 @@ func (c cartChoice) query() string {
 
 // shippingSettings は、送料の計算に読む設定です。
 type shippingSettings struct {
-	methods []ShipMethod
-	classes map[int64]Class
-	zoneOf  map[int]int64 // 都道府県 → 地域
-	rates   map[int64]map[rateCell]int
+	methods   []ShipMethod
+	classes   map[int64]Class
+	zoneOf    map[int]int64 // 都道府県 → 地域
+	zoneNames map[int64]string
+	rates     map[int64]map[rateCell]int
 }
 
 // ShippingSettings は、送料の計算に使う受け取り方・区分・地域・送料の表を読みます。
@@ -105,7 +106,9 @@ func (s *Store) ShippingSettings(ctx context.Context) (shippingSettings, error) 
 		return out, err
 	}
 	out.zoneOf = map[int]int64{}
+	out.zoneNames = map[int64]string{}
 	for _, z := range zones {
+		out.zoneNames[z.ID] = z.Name
 		for _, code := range z.Codes {
 			out.zoneOf[code] = z.ID
 		}
@@ -131,6 +134,19 @@ type cartTotals struct {
 	ConsentText    string
 	Consent        *form.Field
 	ConsentKey     string // 同意の欄の版（cartChoice の ConsentKey）
+
+	// 決済の開始が読む値（画面には出さない）。Computed は送料と合計を計算できたか。
+	Chosen          *ShipMethod
+	Computed        bool
+	ItemsYen        int
+	ShippingYen     int
+	TotalYen        int
+	ZoneName        string
+	ConsentRequired bool // 承諾等の通知を送る注文で、同意が要る（SHOP-INV-38）
+	// Shown は、「決済へ進む」に添える、表示した時の値です（SHOP-INV-56。htmx で差し替える節の中に置く）。
+	ShownMethod string
+	ShownPref   string
+	ShownTotal  string
 }
 
 // consentKeyLen は、同意の欄の版の長さ（16進の文字数）です。
@@ -164,6 +180,7 @@ func buildTotals(cfg Config, lines []cartLine, set shippingSettings, choice cart
 	}
 	items := ItemsTotal(calc)
 	t.ItemsTotal = yen(items)
+	t.ItemsYen = items
 
 	// 受け取り方の選択。1つだけなら初めから選ぶ（指摘 V-5）
 	var chosen *ShipMethod
@@ -197,6 +214,9 @@ func buildTotals(cfg Config, lines []cartLine, set shippingSettings, choice cart
 		var zone *Zone
 		if id, ok := set.zoneOf[choice.Pref]; ok {
 			zone = &Zone{ID: id}
+			if chosen.NeedsAddress {
+				t.ZoneName = set.zoneNames[id]
+			}
 		}
 		rates := RateTable{}
 		for cell, y := range set.rates[chosen.ID] {
@@ -227,7 +247,16 @@ func buildTotals(cfg Config, lines []cartLine, set shippingSettings, choice cart
 		}
 	}
 	countText := strconv.Itoa(count) + "点"
+	t.Chosen = chosen
+	if chosen != nil {
+		t.ShownMethod = strconv.FormatInt(chosen.ID, 10)
+	}
+	if choice.Pref > 0 {
+		t.ShownPref = strconv.Itoa(choice.Pref)
+	}
 	if computed {
+		t.Computed, t.ShippingYen, t.TotalYen = true, shipping, Total(items, shipping)
+		t.ShownTotal = strconv.Itoa(t.TotalYen)
 		total := yen(Total(items, shipping))
 		t.Total = total
 		t.SummaryLine = "合計 " + total + "（税込）・" + countText
@@ -274,6 +303,7 @@ func buildTotals(cfg Config, lines []cartLine, set shippingSettings, choice cart
 		t.ConsentText = text + "宛先: 決済の画面で入力するメールアドレス。送り元: " + cfg.MailFrom + "（" + cfg.SellerName + "）。形式: テキストのメール。" +
 			"メールアドレスは、ご注文に関するお知らせを送るためだけに使い、ほかの目的には使いません"
 		t.Consent = &form.Field{ID: "cart-consent", Name: "consent", Type: "checkbox", Label: label, Required: acceptance, Checked: choice.Consent}
+		t.ConsentRequired = acceptance
 		t.ConsentKey = consentKey(t.ConsentText, label)
 	}
 	return t

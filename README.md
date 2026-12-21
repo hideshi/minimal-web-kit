@@ -399,7 +399,9 @@ minimal-web-kit federated-account -sub <sub> -role admin
 | `SITE_URL` | 未設定。Siteを公開するURL（例: `https://example.com`）。設定するとcanonical・OGP・Xカード・`sitemap.xml` を出力する（絶対URLが必要なため）。LINEで一斉配信する記事の URL にも使う。物販を有効にしたときは必須 |
 | `SHOP_STRIPE_SECRET_KEY_FILE` / `SHOP_STRIPE_WEBHOOK_SECRET_FILE` | 未設定。物販を有効にしたときに必須。Stripe の秘密鍵と、Webhook の署名の秘密を1行で書いた、所有者だけが読めるファイルのパス（[物販](#物販)）。無い・誰でも読める・空のときは起動時にエラー |
 | `SHOP_STRIPE_API_BASE` | `https://api.stripe.com`。物販が要求を送る Stripe の接続先。https のオリジンだけ。試験で偽の Stripe に向けるときに変える |
-| `SHOP_STRIPE_CHECKOUT_HOSTS` | 未設定。カートの画面の応答だけ、CSP の `form-action` に足す Stripe の決済の画面のホスト（カンマ区切り、例: `checkout.stripe.com`）。ホスト名だけ（パスや `https://` は書かない）。形が違うと起動時にエラー |
+| `SHOP_STRIPE_CHECKOUT_HOSTS` | `checkout.stripe.com`。Stripe の決済の画面のホスト（カンマ区切り）。カートの画面の応答だけ CSP の `form-action` に足し、「決済へ進む」の後に移す先は、このホストの https の URL だけにする（Stripe で独自のドメインを使うときに足す）。ホスト名だけ（パスや `https://` は書かない）。形が違うと起動時にエラー |
+| `SHOP_STRIPE_LINK` | `off`。Stripe の決済の画面に Link（カードの情報を Stripe に保存して次から使う仕組み）を出すか。`on`・`off`。どちらでも支払い方法はカードだけ |
+| `SHOP_ORDER_PREFIX` | `ORD-`。注文番号の頭に付ける文字（1〜8文字の英大文字・数字・`-`）。番号はこの後に、乱数で選んだ8文字が続く。形が違うと起動時にエラー |
 | `SHOP_STOCK_LEAD_TIME` | 未設定。物販を有効にしたときに必須。在庫品（受注生産でない商品）の発送の目安の文（例: `ご入金の確認後、3日以内に発送します。`）。1〜200文字・1行。カートと項目の詳細に出す |
 | `SHOP_LEGAL_PAGE_PATH` | 未設定。物販を有効にしたときに必須。特定商取引法に基づく表記のページの、同じサイトのパス（例: `/legal`）。カートのご注文の条件からリンクする |
 | `SHOP_ACCEPTANCE_MAIL` | `made_to_order`。ご注文受付のお知らせ（承諾等の通知）を送る範囲。`none`・`made_to_order`（受注生産の商品を含む注文だけ）・`all`。送るときは、カートに同意の欄（必須）が出る |

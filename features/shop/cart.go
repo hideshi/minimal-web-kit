@@ -223,6 +223,7 @@ type cartRow struct {
 	ShipNote   string // 選んだ受け取り方と都道府県では送れない行の文（SHOP-INV-14）
 	NoteID     string // 行の誤りの文の id の頭（数量の欄の aria-describedby に結ぶ。CR-3）
 	Quantity   form.Field
+	ShownQty   int    // 表示した時の数量（「決済へ進む」で今のカートと比べる。SHOP-INV-56）
 	PriceInput int    // 今の単価（見せた価格として送り返す）。0なら送らない
 	OverNote   string // 上限を下げた後に上限より多い行の案内（SHOP-INV-70）
 	Error      string
@@ -249,7 +250,7 @@ func buildCart(lines []cartLine, errs map[int64]string, stockLead string) cartVi
 	}
 	for _, l := range lines {
 		id := strconv.FormatInt(l.ItemID, 10)
-		row := cartRow{ItemID: l.ItemID, Title: l.Title, Buyable: l.Buyable, Error: errs[l.ItemID]}
+		row := cartRow{ItemID: l.ItemID, Title: l.Title, Buyable: l.Buyable, Error: errs[l.ItemID], ShownQty: l.Quantity}
 		if !l.Exists {
 			row.Title = goneItemTitle
 		}
@@ -302,8 +303,29 @@ func (f *Feature) handleCart(w http.ResponseWriter, r *http.Request) {
 
 // showCart は、カートの画面を出します。over は上限を超えた行（あれば、行のエラーとお問い合わせの案内を出す）です。
 func (f *Feature) showCart(w http.ResponseWriter, r *http.Request, status int, over cartLimitError, notice, formError string, choice cartChoice) {
-	var lines []cartLine
-	if owner := web.GetOwnerID(r.Context()); owner != "" {
+	f.renderCart(w, r, cartPage{status: status, over: over, notice: notice, formError: formError, choice: choice})
+}
+
+// cartPage は、カートの画面を出すときの値です。
+type cartPage struct {
+	status    int
+	over      cartLimitError
+	notice    string
+	formError string
+	choice    cartChoice
+	// lines は読み込み済みのカートの行です（loaded が真のとき。読み込みを1回にする。review-brief-9 の R4-3）。
+	lines  []cartLine
+	loaded bool
+	// failures は「決済へ進む」で進めなかった原因の一覧です（SCR-3 の「失敗」）。fieldErrs は欄のエラーを出す欄です。
+	failures  []checkoutFailure
+	fieldErrs checkoutFieldErrors
+}
+
+// renderCart は、カートの画面を出します。
+func (f *Feature) renderCart(w http.ResponseWriter, r *http.Request, p cartPage) {
+	status, over, choice := p.status, p.over, p.choice
+	lines := p.lines
+	if owner := web.GetOwnerID(r.Context()); owner != "" && !p.loaded {
 		var err error
 		if lines, err = f.store.CartLines(r.Context(), string(owner), f.now()); err != nil {
 			f.cartFail(w, err)
@@ -342,12 +364,13 @@ func (f *Feature) showCart(w http.ResponseWriter, r *http.Request, status int, o
 			row := &v.Rows[i]
 			row.ShipNote = notes[row.ItemID]
 		}
+		p.fieldErrs.apply(&v.Totals)
 	}
 	var ask *contactAskView
 	if askText != "" {
 		ask = f.contactAsk(askText)
 	}
-	data := map[string]any{"Title": "カート", "Cart": v, "Notice": notice, "FormError": formError, "Ask": ask, "Live": live, "Scripts": len(v.Rows) > 0}
+	data := map[string]any{"Title": "カート", "Cart": v, "Notice": p.notice, "FormError": p.formError, "Failures": p.failures, "Ask": ask, "Live": live, "Scripts": len(v.Rows) > 0}
 	if live {
 		// 欄を変えたときの自動の計算し直しでは、入力の欄をサーバーから書き戻さない（送信中に変えた値と同意の印を消さない。Q-46 の案A）。
 		// 数量の欄を書き戻すのは、何も変えなかった応答（上限・形の誤り）だけ。保存したカートの数量を見せる
@@ -370,8 +393,9 @@ func (f *Feature) showCart(w http.ResponseWriter, r *http.Request, status int, o
 		}
 		data["LiveError"] = strings.Join(said, " ")
 	}
-	if status == http.StatusOK && len(v.Rows) > 0 {
-		// 「決済へ進む」の後に Stripe の決済の画面へ 303 で移すため、決済へ進むフォームのある応答だけ form-action を広げる（DD-10 の G-10。CR-16）
+	if len(v.Rows) > 0 && status != http.StatusBadRequest {
+		// 「決済へ進む」の後に Stripe の決済の画面へ 303 で移すため、決済へ進むフォームのある応答だけ form-action を広げる（DD-10 の G-10。CR-16）。
+		// 決済の画面を開けなかった応答（503）も、もう一度押せるように同じにする（AC-29）
 		data["checkoutForm"] = true
 	}
 	f.renderCartPage(w, r, status, "cart.html", data)
@@ -422,7 +446,19 @@ func (f *Feature) handleUpdate(w http.ResponseWriter, r *http.Request) {
 	switch err := f.store.UpdateCart(r.Context(), string(owner), changes, f.now()); {
 	case errors.As(err, &over):
 		// 上限を超える数量は、今カートにある数を添えて戻す（何も変えない）
-		f.showCart(w, r, http.StatusOK, over, "", "", choice)
+		lines, err := f.store.CartLines(r.Context(), string(owner), f.now())
+		if err != nil {
+			f.cartFail(w, err)
+			return
+		}
+		if isHTMX(r) && !sameLineSet(changes, lines) {
+			// 送られた行の集まりが今のカートと違う（ほかのタブで外した・足した）。差し替えでは行が増減しないので、
+			// 誤りの応答でも画面ごと開き直させる（review-brief-9 の R4-2）
+			w.Header().Set("HX-Redirect", "/cart")
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		f.renderCart(w, r, cartPage{status: http.StatusOK, over: over, choice: choice, lines: lines, loaded: true})
 		return
 	case err != nil:
 		f.cartFail(w, err)
@@ -440,11 +476,13 @@ func (f *Feature) handleUpdate(w http.ResponseWriter, r *http.Request) {
 				reopen = true
 			}
 		}
+		var lines []cartLine
 		if !reopen {
 			// 送られた行の集まりが今のカートと違う（ほかのタブで外した・足した）。差し替えでは行が増減しないので、
-			// 画面ごと開き直させる（再々レビューの R3-2。決済へ進むときも同じ違いで止める。TASK-8）
-			lines, err := f.store.CartLines(r.Context(), string(owner), f.now())
-			if err != nil {
+			// 画面ごと開き直させる（再々レビューの R3-2。決済へ進むときも同じ違いで止める。TASK-8）。
+			// 読んだ行は画面にも使う（読み込みを1回にする。review-brief-9 の R4-3）
+			var err error
+			if lines, err = f.store.CartLines(r.Context(), string(owner), f.now()); err != nil {
 				f.cartFail(w, err)
 				return
 			}
@@ -456,7 +494,7 @@ func (f *Feature) handleUpdate(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		// htmx の送信には、移動でなく計算し直した画面を返す。差し替えるのは表示の部分だけ（TASK-22、Q-46）
-		f.showCart(w, r, http.StatusOK, nil, "", "", choice)
+		f.renderCart(w, r, cartPage{status: http.StatusOK, choice: choice, lines: lines, loaded: true})
 		return
 	}
 	// 選んだ受け取り方・都道府県は保存せず、移る先の URL で運ぶ（保存データを増やさない。同意は運ばない。Q-45）

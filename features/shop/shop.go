@@ -8,7 +8,9 @@ import (
 	"html/template"
 	"log/slog"
 	"net/http"
+	"io"
 	"os"
+	"sync"
 	"time"
 
 	"minimal-web-kit/features"
@@ -40,6 +42,38 @@ type Feature struct {
 	publicPages map[string]*template.Template
 	// clock は試験で時刻を固定するときだけ設定します。nil なら今の時刻です。
 	clock func() time.Time
+	// random は注文番号の乱数の読み手です（R-12）。nil なら crypto/rand です。
+	random io.Reader
+	// stripe は Stripe の API の呼び手です（Init で作る）。stripeTimeout は試験が差し替えた時間切れ（0 なら既定）です。
+	stripe        *stripeClient
+	stripeTimeout time.Duration
+	// checkoutLocks は、所有者ごとに決済の開始を1つずつにする排他です（SHOP-INV-55。プロセスの中だけ）。
+	// 所有者の識別子の hash で分けた決まった数の排他にする（所有者ごとに作ると、数が増え続ける）
+	checkoutLocks [64]sync.Mutex
+}
+
+// TestHooks は、試験が差し替える時刻・乱数・Stripe の時間切れです（design.md の DD-2 の R-12 と「試験のための入口」）。
+// 製品のコードは使いません。空の欄は差し替えません。
+type TestHooks struct {
+	Now           func() time.Time
+	Random        io.Reader
+	StripeTimeout time.Duration
+}
+
+// SetTestHooks は、試験のための差し替えを入れます。Init の前でも後でも呼べます。
+func (f *Feature) SetTestHooks(h TestHooks) {
+	if h.Now != nil {
+		f.clock = h.Now
+	}
+	if h.Random != nil {
+		f.random = h.Random
+	}
+	if h.StripeTimeout > 0 {
+		f.stripeTimeout = h.StripeTimeout
+		if f.stripe != nil {
+			f.stripe.http.Timeout = h.StripeTimeout
+		}
+	}
 }
 
 func NewFeature(logger *slog.Logger) *Feature {
@@ -84,6 +118,11 @@ func (f *Feature) Init(db *sql.DB) error {
 	}
 	f.cfg = cfg
 	f.store = NewStore(db)
+	timeout := defaultStripeTimeout
+	if f.stripeTimeout > 0 {
+		timeout = f.stripeTimeout
+	}
+	f.stripe = newStripeClient(cfg.StripeAPIBase, cfg.keys.secret, timeout)
 	if f.ext, err = newCatalogExtension(f.store, cfg.StockLeadTime); err != nil {
 		return fmt.Errorf("shop views: %w", err)
 	}
@@ -118,6 +157,7 @@ func (f *Feature) RegisterIsolatedRoutes(mux *web.IsolatedMux) {
 		mux.Handle("GET /cart", f.sm.ResolveOwner(http.HandlerFunc(f.handleCart)))
 		mux.Handle("POST /cart", f.sm.ResolveOwner(http.HandlerFunc(f.handleUpdate)))
 		mux.Handle("POST /cart/items", f.sm.ResolveOwner(http.HandlerFunc(f.handleAdd)))
+		mux.Handle("POST /cart/checkout", f.sm.ResolveOwner(http.HandlerFunc(f.handleCheckout)))
 	}
 	if f.admin != nil {
 		f.registerAdmin(mux)

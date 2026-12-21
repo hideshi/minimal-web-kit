@@ -42,7 +42,11 @@ type Config struct {
 	// MailFrom と SellerName は、同意の欄に書く送り元です（S-11 の SHOP_MAIL_FROM と S-12 の SHOP_SELLER_NAME。SHOP-INV-38）。
 	MailFrom   string
 	SellerName string
-	keys       stripeKeys
+	// StripeLink は、Stripe Link を決済の画面に出すかです（S-3。既定は出さない。SHOP-INV-67）。
+	StripeLink bool
+	// OrderPrefix は、注文番号の接頭辞です（S-5。SHOP-INV-53）。
+	OrderPrefix string
+	keys        stripeKeys
 }
 
 // 承諾等の通知を送る範囲（CL-3）。
@@ -114,7 +118,46 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 	if err := cfg.loadCartSettings(getenv); err != nil {
 		return Config{}, err
 	}
+	if err := cfg.loadCheckoutSettings(getenv); err != nil {
+		return Config{}, err
+	}
 	return cfg, nil
+}
+
+// defaultOrderPrefix は、注文番号の接頭辞の既定です（S-5）。
+const defaultOrderPrefix = "ORD-"
+
+// loadCheckoutSettings は、決済の開始が使う設定（S-3・S-5）を読みます。
+// 不変条件: SHOP-INV-53、SHOP-INV-67
+func (cfg *Config) loadCheckoutSettings(getenv func(string) string) error {
+	switch getenv("SHOP_STRIPE_LINK") {
+	case "", "off":
+	case "on":
+		cfg.StripeLink = true
+	default:
+		return configError("SHOP_STRIPE_LINK", "must be on or off")
+	}
+	cfg.OrderPrefix = getenv("SHOP_ORDER_PREFIX")
+	if cfg.OrderPrefix == "" {
+		cfg.OrderPrefix = defaultOrderPrefix
+	}
+	if !orderPrefix(cfg.OrderPrefix) {
+		return configError("SHOP_ORDER_PREFIX", "must be 1 to 8 characters of A-Z, 0-9 and -")
+	}
+	return nil
+}
+
+// orderPrefix は、注文番号の接頭辞の形（1〜8文字の英大文字・数字・-）かです。
+func orderPrefix(p string) bool {
+	if p == "" || len(p) > 8 {
+		return false
+	}
+	for _, r := range p {
+		if !(r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-') {
+			return false
+		}
+	}
+	return true
 }
 
 // maxStockLeadRunes は、在庫品の発送の目安の文の長さの上限です（項目の発送までの目安と同じ）。

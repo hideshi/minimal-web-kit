@@ -34,6 +34,7 @@ type cartFixture struct {
 	cookie       *http.Cookie
 	glove, stick int64
 	qty          func(item int64) int
+	orders       func(status string) int // その状態の注文の数
 	// slow と fail は、カートの POST を遅らせる・500 で返す切り替えです（送信中の操作と失敗を作る。再レビューの RR-4）
 	slow, fail *atomic.Bool
 	// failed は、fail で 500 を返した数です（失敗の応答が返ったことを待つ。再々レビューの R3-3）
@@ -42,6 +43,12 @@ type cartFixture struct {
 
 // newCartFixture は、試験のサーバーを起動します。override は、設定の名前と値の組で、既定の設定を差し替えます。
 func newCartFixture(t *testing.T, override ...string) cartFixture {
+	t.Helper()
+	return newCartFixtureWith(t, nil, override...)
+}
+
+// newCartFixtureWith は、物販の試験の差し替え（時刻・乱数・Stripe の時間切れ）を入れて newCartFixture と同じものを作ります。
+func newCartFixtureWith(t *testing.T, hooks *shop.TestHooks, override ...string) cartFixture {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -77,7 +84,11 @@ func newCartFixture(t *testing.T, override ...string) cartFixture {
 	reg := features.NewRegistry()
 	reg.Register(auth.NewFeature(logger))
 	reg.Register(catalog.NewFeature(logger))
-	reg.Register(shop.NewFeature(logger))
+	sf := shop.NewFeature(logger)
+	if hooks != nil {
+		sf.SetTestHooks(*hooks)
+	}
+	reg.Register(sf)
 	for _, f := range reg.All() {
 		if err := f.Init(core.DB()); err != nil {
 			t.Fatal(err)
@@ -139,6 +150,11 @@ func newCartFixture(t *testing.T, override ...string) cartFixture {
 	f.qty = func(item int64) int {
 		var n int
 		_ = db.QueryRow(`SELECT COALESCE((SELECT quantity FROM shop_cart_lines WHERE owner_id = 'cart-owner' AND item_id = ?), 0)`, item).Scan(&n)
+		return n
+	}
+	f.orders = func(status string) int {
+		var n int
+		_ = db.QueryRow(`SELECT count(*) FROM shop_orders WHERE status = ?`, status).Scan(&n)
 		return n
 	}
 	return f

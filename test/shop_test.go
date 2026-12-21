@@ -38,6 +38,7 @@ type shopStart struct {
 	siteURL        *string
 	contact        bool              // お問い合わせの行き先を申告する機能も登録する
 	env            map[string]string // shopTestEnv の上に重ねる設定
+	hooks          *shop.TestHooks   // 時刻・乱数・Stripe の時間切れの差し替え（決済の試験。TASK-8）
 }
 
 // shopTestEnv は、物販の試験の既定の設定です（Stripe の鍵と SITE_URL を除く）。
@@ -75,6 +76,7 @@ type shopRun struct {
 	db      *sql.DB
 	routes  http.Handler
 	catalog *catalog.Feature
+	shop    *shop.Feature
 	err     error
 	logs    *bytes.Buffer
 }
@@ -120,7 +122,11 @@ func bootShop(t *testing.T, s shopStart, withShop bool) shopRun {
 		reg.Register(run.catalog)
 	}
 	if withShop {
-		reg.Register(shop.NewFeature(logger))
+		run.shop = shop.NewFeature(logger)
+		if s.hooks != nil {
+			run.shop.SetTestHooks(*s.hooks)
+		}
+		reg.Register(run.shop)
 	}
 	if s.contact {
 		reg.Register(shopFakeContact{})

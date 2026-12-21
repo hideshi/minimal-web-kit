@@ -1,0 +1,186 @@
+package browser
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"html"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/chromedp/cdproto/cdp"
+	"github.com/chromedp/cdproto/network"
+	"github.com/chromedp/chromedp"
+
+	"minimal-web-kit/features/shop"
+)
+
+// checkoutStripe は、決済の画面の作成を受け、決済の画面（支払わずに戻るリンクだけ）を出す偽の Stripe です（TASK-8 の E2E-4・E2E-5）。
+// ブラウザは本物と同じ https://checkout.stripe.com/… へ移り、Chrome の名前の引き方の差し替えで、このサーバーに着く。
+type checkoutStripe struct {
+	srv *httptest.Server
+
+	mu      sync.Mutex
+	creates int
+	cancel  map[string]string // 決済の画面の識別子 → cancel_url
+	status  int               // 0 でなければ、作成の要求にこの状態コードを返す
+	delay   time.Duration     // 作成の応答を返すまで待つ
+}
+
+func newCheckoutStripe(t *testing.T) *checkoutStripe {
+	t.Helper()
+	s := &checkoutStripe{cancel: map[string]string{}}
+	s.srv = httptest.NewTLSServer(http.HandlerFunc(s.serve))
+	t.Cleanup(s.srv.Close)
+	return s
+}
+
+func (s *checkoutStripe) serve(w http.ResponseWriter, r *http.Request) {
+	switch {
+	case r.Method == http.MethodPost && r.URL.Path == "/v1/checkout/sessions":
+		_ = r.ParseForm()
+		s.mu.Lock()
+		s.creates++
+		id := "cs_test_" + strconv.Itoa(s.creates)
+		status, delay := s.status, s.delay
+		if status == 0 && delay == 0 {
+			s.cancel[id] = r.PostForm.Get("cancel_url")
+		}
+		s.mu.Unlock()
+		if delay > 0 {
+			select {
+			case <-time.After(delay):
+			case <-r.Context().Done():
+				return
+			}
+		}
+		if status != 0 {
+			w.WriteHeader(status)
+			return
+		}
+		total := 0
+		for i := 0; r.PostForm.Has(fmt.Sprintf("line_items[%d][quantity]", i)); i++ {
+			u, _ := strconv.Atoi(r.PostForm.Get(fmt.Sprintf("line_items[%d][price_data][unit_amount]", i)))
+			q, _ := strconv.Atoi(r.PostForm.Get(fmt.Sprintf("line_items[%d][quantity]", i)))
+			total += u * q
+		}
+		ship, _ := strconv.Atoi(r.PostForm.Get("shipping_options[0][shipping_rate_data][fixed_amount][amount]"))
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"id": id, "url": "https://checkout.stripe.com/c/pay/" + id, "amount_total": total + ship, "currency": "jpy", "status": "open"})
+	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/c/pay/"):
+		s.mu.Lock()
+		back := s.cancel[strings.TrimPrefix(r.URL.Path, "/c/pay/")]
+		s.mu.Unlock()
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		fmt.Fprintf(w, `<!DOCTYPE html><html lang="ja"><title>偽の決済の画面</title><h1>偽の決済の画面</h1><a id="back" href="%s">戻る</a></html>`, html.EscapeString(back))
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+// newCheckoutBrowser は、checkout.stripe.com を偽の Stripe に向けた Chrome です（偽のサーバーの証明書は checkout.stripe.com のものではないので、証明書の誤りを無視する）。
+func newCheckoutBrowser(t *testing.T, s *checkoutStripe) *browser {
+	t.Helper()
+	u, _ := url.Parse(s.srv.URL)
+	return newBrowserWith(t,
+		chromedp.Flag("host-resolver-rules", "MAP checkout.stripe.com "+u.Host),
+		chromedp.Flag("ignore-certificate-errors", true),
+		chromedp.Flag("no-proxy-server", true),
+	)
+}
+
+// readyToPay は、E2E-1 と同じカートで、宅配便・東京都を選び、同意に印を付けます。
+func readyToPay(t *testing.T, b *browser) {
+	t.Helper()
+	b.waitFor(t, `window.htmx && document.getElementById("cart-fields")`)
+	b.do(t, chromedp.Click(`input[name="method"][value="1"]`))
+	b.waitFor(t, idle+` && document.getElementById("cart-status").textContent.length > 0`)
+	_ = evaluate[any](t, b, change("cart-pref", "13"))
+	b.waitFor(t, idle+` && (`+totalCell+`) === "¥800（東京都）"`)
+	b.do(t, chromedp.Click("#cart-consent"))
+	b.waitFor(t, idle)
+}
+
+// siteCookie は、キットのセッションの Cookie と同じ SameSite=Lax で Cookie を置きます（決済の画面から戻る移動は別のサイトからの移動なので、
+// Strict の Cookie は送られない。キットの Cookie が Lax であることで、戻った時にカートが見える）。
+func siteCookie(serverURL string, c *http.Cookie) chromedp.Action[chromedp.Void] {
+	return chromedp.Func(func(ctx context.Context, target *chromedp.Target) error {
+		if _, err := cdp.Call(ctx, target, network.Enable, network.EnableParams{}); err != nil {
+			return err
+		}
+		_, err := cdp.Call(ctx, target, network.SetCookie, network.SetCookieParams{Name: c.Name, Value: c.Value, URL: serverURL, SameSite: network.CookieSameSiteLax})
+		return err
+	})
+}
+
+const pressCheckout = `document.querySelector('#cart-form button[formaction="/cart/checkout"]').click()`
+
+// TestCheckout_BackFromStripeChangesNothing は、「決済へ進む」で偽の Stripe の決済の画面へ移り、支払わずに戻ると、
+// カートの画面に戻って中身が前のままで、支払い済みの注文が無いことを確かめます（E2E-4。AC-27）。
+func TestCheckout_BackFromStripeChangesNothing(t *testing.T) {
+	s := newCheckoutStripe(t)
+	f := newCartFixture(t, "SHOP_STRIPE_API_BASE", s.srv.URL)
+	b := newCheckoutBrowser(t, s)
+	b.do(t, siteCookie(f.origin, f.cookie), chromedp.Navigate(f.origin+"/cart"))
+	readyToPay(t, b)
+	_ = evaluate[any](t, b, pressCheckout)
+	b.waitFor(t, `location.href === "https://checkout.stripe.com/c/pay/cs_test_1"`)
+	b.do(t, chromedp.Click("#back"))
+	b.waitFor(t, `location.href === "`+f.origin+`/cart" && document.getElementById("cart-fields")`)
+	if f.qty(f.glove) != 1 || f.qty(f.stick) != 1 {
+		t.Errorf("cart = glove %d, stick %d", f.qty(f.glove), f.qty(f.stick))
+	}
+	if paid, pending := f.orders("paid"), f.orders("pending"); paid != 0 || pending != 1 {
+		t.Errorf("paid %d, pending %d", paid, pending)
+	}
+}
+
+// TestCheckout_RetryAfterStripeFails は、偽の Stripe が作成の要求に 500 を返し、次に時間切れにしたとき、そのたびにカートの画面で
+// 開けなかったことを示し、戻した後の3回目で決済の画面へ移り、決済待ちの注文が1件だけであることを確かめます（E2E-5。AC-29）。
+func TestCheckout_RetryAfterStripeFails(t *testing.T) {
+	s := newCheckoutStripe(t)
+	f := newCartFixtureWith(t, &shop.TestHooks{StripeTimeout: 500 * time.Millisecond}, "SHOP_STRIPE_API_BASE", s.srv.URL)
+	b := newCheckoutBrowser(t, s)
+	b.do(t, siteCookie(f.origin, f.cookie), chromedp.Navigate(f.origin+"/cart"))
+	readyToPay(t, b)
+	const failed = `document.querySelector("#cart-alert [role=alert]") && document.querySelector("#cart-alert").textContent.includes("決済の画面を開けませんでした。カートの中身はそのままで、請求は起きていません。少し時間をおいて、もう一度「決済へ進む」を押してください。")`
+
+	s.mu.Lock()
+	s.status = http.StatusInternalServerError
+	s.mu.Unlock()
+	_ = evaluate[any](t, b, pressCheckout)
+	b.waitFor(t, failed)
+
+	s.mu.Lock()
+	s.status, s.delay = 0, 2*time.Second
+	s.mu.Unlock()
+	_ = evaluate[any](t, b, `document.getElementById("cart-alert").textContent = ""`)
+	// 失敗の画面でも、同意の印は送った時のまま残る
+	if !evaluate[bool](t, b, `document.getElementById("cart-consent").checked`) {
+		t.Error("the consent was cleared by the failure")
+		b.do(t, chromedp.Click("#cart-consent"))
+	}
+	_ = evaluate[any](t, b, pressCheckout)
+	b.waitFor(t, failed)
+	if f.orders("pending") != 0 || f.qty(f.glove) != 1 || f.qty(f.stick) != 1 {
+		t.Errorf("after failures: pending %d, cart glove %d stick %d", f.orders("pending"), f.qty(f.glove), f.qty(f.stick))
+	}
+
+	s.mu.Lock()
+	s.delay = 0
+	s.mu.Unlock()
+	if !evaluate[bool](t, b, `document.getElementById("cart-consent").checked`) {
+		b.do(t, chromedp.Click("#cart-consent"))
+	}
+	_ = evaluate[any](t, b, pressCheckout)
+	b.waitFor(t, `location.href.startsWith("https://checkout.stripe.com/c/pay/")`)
+	if paid, pending := f.orders("paid"), f.orders("pending"); paid != 0 || pending != 1 {
+		t.Errorf("paid %d, pending %d", paid, pending)
+	}
+}

@@ -84,14 +84,15 @@
 
 {{/*
   同じ名前のラジオ・チェックボックスの組。引数は form.Choices。fieldset と legend で囲み、説明・エラーを組に関連付ける。
-  選択肢が1つだけのチェックボックスには使わない（ラベルで囲んだ input を直接書く代わりに field を使う）
+  選択肢が1つだけのチェックボックスには使わない（ラベルで囲んだ input を直接書く代わりに field を使う）。
+  最初の選択肢の input に ID を付ける（誤りの一覧のページ内のリンクから、組の最初の欄へ移れるように）
 */}}
 {{define "choices"}}
 <fieldset class="form-group choices{{if .Inline}} choices-inline{{end}}"{{if or .Hint .Error}} aria-describedby="{{if .Hint}}{{.ID}}-hint{{end}}{{if and .Hint .Error}} {{end}}{{if .Error}}{{.ID}}-error{{end}}"{{end}}>
   <legend>{{.Legend}}{{if .Required}}<span class="field-mark">（必須）</span>{{end}}</legend>
   {{if .Hint}}<p class="field-hint" id="{{.ID}}-hint">{{.Hint}}</p>{{end}}
   {{if .Error}}<p class="field-error" id="{{.ID}}-error">{{.Error}}</p>{{end}}
-  <div class="choices-options">{{range .Options}}<label class="choice"><input type="{{if $.Multiple}}checkbox{{else}}radio{{end}}" name="{{$.Name}}" value="{{.Value}}"{{if .Selected}} checked{{end}}{{if and $.Required (not $.Multiple)}} required{{end}}{{if .Invalid}} aria-invalid="true"{{end}}> {{.Label}}</label>{{else}}{{if $.Empty}}<p>{{$.Empty}}</p>{{end}}{{end}}</div>
+  <div class="choices-options">{{range $i, $o := .Options}}<label class="choice"><input type="{{if $.Multiple}}checkbox{{else}}radio{{end}}"{{if and (eq $i 0) $.ID}} id="{{$.ID}}"{{end}} name="{{$.Name}}" value="{{$o.Value}}"{{if $o.Selected}} checked{{end}}{{if and $.Required (not $.Multiple)}} required{{end}}{{if $o.Invalid}} aria-invalid="true"{{end}}> {{$o.Label}}</label>{{else}}{{if $.Empty}}<p>{{$.Empty}}</p>{{end}}{{end}}</div>
 </fieldset>
 {{end}}
 
