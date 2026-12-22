@@ -116,20 +116,28 @@ func (s *Store) MarkMailManual(ctx context.Context, order int64, kind string, no
 	return n > 0, err
 }
 
+// mailState は、注文の1つの送信の今です。Sending は、担当が送っている最中（実行の権利がある）ことです。
+type mailState struct {
+	Status, Failure string
+	Attempts        int
+	Sending         bool
+}
+
 // OrderMails は、注文の送信の状態を、種類ごとに返します。
-func (s *Store) OrderMails(ctx context.Context, order int64) (map[string]string, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT kind, status FROM shop_mails WHERE order_id = ?`, order)
+func (s *Store) OrderMails(ctx context.Context, order int64) (map[string]mailState, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT kind, status, COALESCE(last_failure, ''), attempts, lease_until IS NOT NULL FROM shop_mails WHERE order_id = ?`, order)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	out := map[string]string{}
+	out := map[string]mailState{}
 	for rows.Next() {
-		var kind, status string
-		if err := rows.Scan(&kind, &status); err != nil {
+		var kind string
+		var m mailState
+		if err := rows.Scan(&kind, &m.Status, &m.Failure, &m.Attempts, &m.Sending); err != nil {
 			return nil, err
 		}
-		out[kind] = status
+		out[kind] = m
 	}
 	return out, rows.Err()
 }

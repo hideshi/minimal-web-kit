@@ -61,14 +61,20 @@ type mailError struct {
 
 func (e *mailError) Error() string { return "mail " + e.Kind }
 
-// temporary は、時間をおけば直りうる失敗（接続できない・時間切れ・409・429・5xx）かです。ほかは恒久的とします（CL-7）。
+// temporary は、時間をおけば直りうる失敗（接続できない・時間切れ・409・429・5xx と、運営者が直しうる鍵や設定の誤りの 401・403・404）かです。
+// ほかは恒久的とします（CL-7）。
 // 不変条件: SHOP-INV-44
 func (e *mailError) temporary() bool {
 	switch e.Kind {
-	case kindNetwork, kindTimeout, kindRateLimited, kindServer:
+	case kindNetwork, kindTimeout, kindRateLimited, kindServer, kindAuth:
 		return true
 	}
-	return e.Status == http.StatusConflict
+	return e.Status == http.StatusConflict || e.Status == http.StatusNotFound
+}
+
+// shared は、残りの行でも同じになる失敗かです。404 は、接続先かアカウントの識別子の誤りで返ります。
+func (e *mailError) shared() bool {
+	return sharedFailure(e.Kind) || e.Status == http.StatusNotFound
 }
 
 // mailer は、選んだ送信サービスの呼び手です。
@@ -158,7 +164,7 @@ func (m *mailer) send(ctx context.Context, msg mailMessage) *mailError {
 	defer resp.Body.Close()
 	if resp.StatusCode == m.accepted {
 		if m.bounced != nil && m.bounced(io.LimitReader(resp.Body, maxMailReply)) {
-			return &mailError{Kind: kindRejected, Status: resp.StatusCode}
+			return &mailError{Kind: mailUndelivered, Status: resp.StatusCode}
 		}
 		return nil
 	}

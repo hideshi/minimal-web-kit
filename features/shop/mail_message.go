@@ -50,8 +50,15 @@ func acceptanceMessage(o orderDetail, s mailSender) (subject, text string) {
 	}
 	line("受け取り方: %s", oneLine(o.MethodName))
 	if o.NeedsAddress {
-		line("お届けの時期: %s", oneLine(strings.Join(leadTimes(o.Lines, s.StockLead), "")))
-		line("（ご注文の商品は、まとめて1回でお送りします）")
+		if times := leadTimes(o.Lines, s.StockLead); len(times) == 1 {
+			line("お届けの時期: %s", oneLine(times[0]))
+			line("（ご注文の商品は、まとめて1回でお送りします）")
+		} else { // 目安が2つ以上なら、どの商品のことか分かるように、商品ごとに書く（Q-72）
+			line("お届けの時期: 全部の商品がそろってから、まとめて1回でお送りします。発送は、次のうち、いちばん遅い目安に合わせます。")
+			for _, l := range o.Lines {
+				line("・%s: %s", oneLine(l.Name), oneLine(l.LeadTime))
+			}
+		}
 	} else {
 		line("お受け渡しの時期: %s", oneLine(o.MethodDescription))
 	}

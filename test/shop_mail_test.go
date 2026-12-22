@@ -272,12 +272,23 @@ https://shop.example.test/legal
 	e.runOnce()
 	mustContain(t, e.mail.last(t).text, "お届けの時期: ご入金の確認後、5日以内に発送します。\n（ご注文の商品は、まとめて1回でお送りします）\n")
 
-	// 受注生産が2種類あれば、目安を全部（同じ文は1つ）
+	// 受注生産の目安が2つ以上あれば、在庫品も含めて商品ごとに書く（Q-72）
 	id = e.waiting("T-TWO")
 	e.exec(`UPDATE shop_order_lines SET made_to_order = 1, lead_time = '3週間以内。' WHERE order_id = ?`, id)
-	e.exec(`INSERT INTO shop_order_lines (order_id, line_no, item_id, name, unit_price_yen, quantity, made_to_order, lead_time) VALUES (?, 2, 2, '乙', 1, 1, 1, '1か月以内'), (?, 3, 3, '丙', 1, 1, 1, '3週間以内')`, id, id)
+	e.exec(`INSERT INTO shop_order_lines (order_id, line_no, item_id, name, unit_price_yen, quantity, made_to_order, lead_time) VALUES (?, 2, 2, '乙', 1, 1, 1, '1か月以内'), (?, 3, 3, '丙', 1, 1, 1, '3週間以内'), (?, 4, 4, '丁', 1, 1, 0, '5日以内に発送')`, id, id, id)
 	e.runOnce()
-	mustContain(t, e.mail.last(t).text, "お届けの時期: 3週間以内。1か月以内\n")
+	if text := e.mail.last(t).text; strings.Count(text, "まとめて1回") != 1 || !strings.Contains(text, "受け取り方: 宅配便\n"+
+		"お届けの時期: 全部の商品がそろってから、まとめて1回でお送りします。発送は、次のうち、いちばん遅い目安に合わせます。\n"+
+		"・試験の手袋: 3週間以内。\n・乙: 1か月以内\n・丙: 3週間以内\n・丁: 5日以内に発送\n\n販売業者: ") {
+		t.Errorf("the lead times are not listed per item:\n%s", text)
+	}
+
+	// 受注生産の目安が1つなら、その1つだけ（末尾の「。」だけの違いは同じとみなす）
+	id = e.waiting("T-SAME")
+	e.exec(`UPDATE shop_order_lines SET made_to_order = 1, lead_time = '3週間以内。' WHERE order_id = ?`, id)
+	e.exec(`INSERT INTO shop_order_lines (order_id, line_no, item_id, name, unit_price_yen, quantity, made_to_order, lead_time) VALUES (?, 2, 2, '乙', 1, 1, 1, '3週間以内')`, id)
+	e.runOnce()
+	mustContain(t, e.mail.last(t).text, "お届けの時期: 3週間以内。\n（ご注文の商品は、まとめて1回でお送りします）\n")
 
 	// 住所の要らない受け取り方は、説明を引渡時期として出し、発送の文を出さない
 	id = e.seedOrder(orderSeed{number: "T-HAND", method: "手渡し", mail: "waiting"})
@@ -302,6 +313,9 @@ func TestShopMail_TemporaryFailuresAreRetried(t *testing.T) {
 		{name: "409", set: func(f *fakeMail) { f.always = http.StatusConflict }},
 		{name: "429", set: func(f *fakeMail) { f.always, f.retryAfter = http.StatusTooManyRequests, "120" }, first: 2 * time.Minute},
 		{name: "503", set: func(f *fakeMail) { f.always = http.StatusServiceUnavailable }},
+		{name: "401", set: func(f *fakeMail) { f.always = http.StatusUnauthorized }},
+		{name: "403", set: func(f *fakeMail) { f.always = http.StatusForbidden }},
+		{name: "404", set: func(f *fakeMail) { f.always = http.StatusNotFound }},
 		{name: "500", set: func(f *fakeMail) { f.always = http.StatusInternalServerError }},
 		{name: "時間切れ", set: func(f *fakeMail) { f.delay = 3 * time.Second }},
 	} {
@@ -335,7 +349,7 @@ func TestShopMail_TemporaryFailuresAreRetried(t *testing.T) {
 				e.now = e.now.Add(time.Second)
 			}
 			admin := e.session("admin")
-			mustContain(t, e.page(admin, orderDetailPath(id)), `<th scope="row">承諾等の通知</th><td>送信中</td>`)
+			mustContain(t, e.page(admin, orderDetailPath(id)), `<th scope="row">承諾等の通知</th><td>送り直しを待っています（5回失敗）</td>`)
 			e.runOnce()
 			e.wantStatus(id, "acceptance", "failed", 6)
 			e.now = e.now.Add(48 * time.Hour)
@@ -359,7 +373,7 @@ func TestShopMail_TemporaryFailuresAreRetried(t *testing.T) {
 // TestShopMail_PermanentFailureStops は、恒久的な失敗を1回で失敗にすることを確かめます（TC-154）。転送の応答も追わずに失敗にします。
 // 不変条件: SHOP-INV-44
 func TestShopMail_PermanentFailureStops(t *testing.T) {
-	for _, status := range []int{400, 401, 403, 404, 413, 422, 307, 201} {
+	for _, status := range []int{400, 413, 422, 307, 201} {
 		t.Run(strconv.Itoa(status), func(t *testing.T) {
 			e := newMailShop(t, nil, nil)
 			other := newFakeMail(t)
@@ -465,7 +479,7 @@ func TestShopMail_RateLimitReset(t *testing.T) {
 // TestShopMail_StopsAtASharedFailure は、残りでも同じになる失敗でその回をやめ、残りの行の回数を減らさないことを確かめます。
 // 1通だけの失敗（400）では、残りを続けます。
 func TestShopMail_StopsAtASharedFailure(t *testing.T) {
-	for _, c := range []struct{ status, sent int }{{503, 3}, {429, 1}, {401, 1}, {400, 3}} {
+	for _, c := range []struct{ status, sent int }{{503, 3}, {429, 1}, {401, 1}, {403, 1}, {404, 1}, {400, 3}} {
 		e := newMailShop(t, nil, nil)
 		e.mail.set(func(f *fakeMail) { f.always = c.status })
 		var ids []string
@@ -479,6 +493,20 @@ func TestShopMail_StopsAtASharedFailure(t *testing.T) {
 		if c.sent == 1 {
 			e.wantStatus(ids[1], "acceptance", "waiting", 0)
 			e.wantStatus(ids[2], "acceptance", "waiting", 0)
+			// 次の回からも、誤りが続くだけでは失敗にしない。直せば全部送る（R17-1）
+			for range 3 {
+				e.now = e.now.Add(time.Minute)
+				e.runOnce()
+			}
+			if n := e.count(`SELECT count(*) FROM shop_mails WHERE status = 'waiting'`); n != 3 {
+				t.Errorf("%d: %d mails are still waiting after 4 runs, want 3", c.status, n)
+			}
+			e.mail.set(func(f *fakeMail) { f.always = 0 })
+			e.now = e.now.Add(time.Hour)
+			e.runOnce()
+			if n := e.count(`SELECT count(*) FROM shop_mails WHERE status = 'sent'`); n != 3 {
+				t.Errorf("%d: %d mails were sent after the fix, want 3", c.status, n)
+			}
 		}
 	}
 }
@@ -853,7 +881,7 @@ func TestShopMail_AbandonedAttempt(t *testing.T) {
 		t.Errorf("L-11 cancelled has %d lines, want 3", n)
 	}
 	admin := e.session("admin")
-	mustContain(t, e.page(admin, orderDetailPath(last)), acceptanceFailed)
+	mustContain(t, e.page(admin, orderDetailPath(last)), "ご注文受付のお知らせ（承諾等の通知）を送れたかどうかを、確かめられませんでした。")
 	body := e.page(admin, orderDetailPath(cancelled))
 	mustContain(t, body, `<th scope="row">承諾等の通知</th><td>取り消し（注文をキャンセルしたため）</td>`)
 	mustNotContain(t, body, acceptanceFailed, markManualButton)
@@ -1000,10 +1028,10 @@ func TestShopMail_UndeliveredInTheReply(t *testing.T) {
 			if e.mail.count() != 2 {
 				t.Errorf("sent %d times, want 2", e.mail.count())
 			}
-			if r := e.row(first, "acceptance"); r.failure != "permanent" {
+			if r := e.row(first, "acceptance"); r.failure != "undelivered" {
 				t.Errorf("last failure = %q", r.failure)
 			}
-			mustContain(t, e.page(e.session("admin"), orderDetailPath(first)), acceptanceFailed, markManualButton, "支払い済み")
+			mustContain(t, e.page(e.session("admin"), orderDetailPath(first)), "ご注文受付のお知らせ（承諾等の通知）が、お客さまに届きませんでした。", "電話で正しいメールアドレスを確かめて送るか、書面で知らせてください。", markManualButton, "支払い済み", listStatus("失敗"))
 			if lines := e.logLines("shop mail sent"); len(lines) != 0 {
 				t.Errorf("L-9 was written: %v", lines)
 			}
@@ -1011,7 +1039,7 @@ func TestShopMail_UndeliveredInTheReply(t *testing.T) {
 			if len(lines) != 2 {
 				t.Fatalf("L-10 has %d lines, want 2", len(lines))
 			}
-			mustContain(t, lines[0], "attempt=1", "kind=permanent", "status=200", "final=true")
+			mustContain(t, lines[0], "attempt=1", "kind=undelivered", "status=200", "final=true")
 			mustNotContain(t, e.run.logs.String(), mailTo)
 		})
 	}
@@ -1056,5 +1084,55 @@ func TestShopMail_AcceptedWhateverTheReply(t *testing.T) {
 				t.Errorf("L-9 has %d lines, want 1", n)
 			}
 		})
+	}
+}
+
+// listStatus は、詳細のメールの表の、承諾等の通知の行です。
+func listStatus(status string) string {
+	return `<th scope="row">承諾等の通知</th><td>` + status + `</td>`
+}
+
+// TestShopMail_StatusOnTheDetail は、送信の状態と失敗の理由ごとに、詳細の表示と注意書きが分かれることを確かめます（TC-250、Q-72）。
+// 不変条件: SHOP-INV-62
+func TestShopMail_StatusOnTheDetail(t *testing.T) {
+	const (
+		undelivered = "ご注文受付のお知らせ（承諾等の通知）が、お客さまに届きませんでした。"
+		unknown     = "ご注文受付のお知らせ（承諾等の通知）を送れたかどうかを、確かめられませんでした。"
+		recordIt    = "送ったら「自分で知らせたことを記録する」を押してください。"
+	)
+	e := newMailShop(t, nil, nil)
+	id := e.waiting("T-VIEW")
+	admin := e.session("admin")
+	for _, c := range []struct {
+		set, label string
+		warning    []string
+	}{
+		{"status = 'waiting', attempts = 0", "送信中", nil},
+		{"status = 'waiting', attempts = 1, last_failure = 'temporary'", "送り直しを待っています（1回失敗）", nil},
+		{"status = 'waiting', attempts = 2, last_failure = 'temporary', lease_until = 1", "送信中", nil}, // 3回目を送っている
+		{"status = 'failed', attempts = 6, last_failure = 'temporary', lease_until = NULL", "失敗", []string{acceptanceFailed, "お客さまへ、ご自分のメールで送ってください。"}},
+		{"status = 'failed', attempts = 6, last_failure = 'recipient_unreadable'", "失敗", []string{acceptanceFailed, "お客さまへ、ご自分のメールで送ってください。"}},
+		{"status = 'failed', attempts = 1, last_failure = 'permanent'", "失敗", []string{acceptanceFailed, "お客さまへ、ご自分のメールで送ってください。"}},
+		{"status = 'failed', attempts = 1, last_failure = 'undelivered'", "失敗", []string{undelivered, "メールアドレスが違うか、受信できない状態のおそれがあります。電話で正しいメールアドレスを確かめて送るか、書面で知らせてください。"}},
+		{"status = 'failed', attempts = 6, last_failure = 'abandoned'", "失敗", []string{unknown, "届いていないかもしれないので、ご自分のメールで送ってください。"}},
+	} {
+		e.exec(`UPDATE shop_mails SET `+c.set+` WHERE order_id = ?`, id)
+		body := e.page(admin, orderDetailPath(id))
+		mustContain(t, body, listStatus(c.label))
+		shown := 0
+		for _, text := range []string{acceptanceFailed, undelivered, unknown} {
+			shown += strings.Count(body, text)
+		}
+		if c.warning == nil {
+			if shown != 0 {
+				t.Errorf("%s: a warning is shown", c.set)
+			}
+			mustNotContain(t, body, markManualButton)
+			continue
+		}
+		if shown != 1 {
+			t.Errorf("%s: %d warnings, want 1", c.set, shown)
+		}
+		mustContain(t, body, append(c.warning, recordIt, markManualButton)...)
 	}
 }

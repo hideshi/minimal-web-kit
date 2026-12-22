@@ -3,6 +3,7 @@ package shop
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"time"
@@ -114,7 +115,7 @@ func (f *Feature) sendMail(ctx context.Context, m mailJob) (stop bool, err error
 		return false, nil
 	}
 	status, next := "failed", now
-	if failure.Kind != mailPermanent && m.Attempt < mailMaxAttempts {
+	if (failure.Kind == mailTemporary || failure.Kind == mailUnreadable) && m.Attempt < mailMaxAttempts {
 		status, next = "waiting", now+int64(max(mailRetryWaits[m.Attempt-1], failure.Wait)/time.Second)
 	}
 	if err := f.store.FinishMail(saving, m, status, failure.Kind, next, now); err != nil {
@@ -141,10 +142,13 @@ func (f *Feature) deliverMail(ctx context.Context, o orderDetail) *mailFailure {
 	// 渡し始めたら、止める合図では切らない（受け付けられたか分からなくなり、2通目になりうる）。時間切れは送信の側にある
 	if e := f.mailer.send(context.WithoutCancel(ctx), mailMessage{To: to, From: f.cfg.MailFrom, Subject: subject, Text: text}); e != nil {
 		kind := mailPermanent
-		if e.temporary() {
+		switch {
+		case e.temporary():
 			kind = mailTemporary
+		case e.Kind == mailUndelivered:
+			kind = mailUndelivered
 		}
-		return &mailFailure{Kind: kind, Status: e.Status, Wait: e.Wait, Shared: sharedFailure(e.Kind)}
+		return &mailFailure{Kind: kind, Status: e.Status, Wait: e.Wait, Shared: e.shared()}
 	}
 	return nil
 }
@@ -187,7 +191,7 @@ func (f *Feature) handleMarkManual(w http.ResponseWriter, r *http.Request, s fea
 		if !f.result(w, r, err) {
 			return
 		}
-		if mails[kind] != "manual" {
+		if mails[kind].Status != "manual" {
 			// 記録していないので「記録しました」と言わず、今の状態を見せる
 			http.Redirect(w, r, orderPath(o.ID), http.StatusSeeOther)
 			return
@@ -199,8 +203,17 @@ func (f *Feature) handleMarkManual(w http.ResponseWriter, r *http.Request, s fea
 // mailView は、注文の詳細に出す1つの送信です。Failed と Advice は、失敗したときの注意書きです。
 type mailView struct{ Kind, Label, Status, Failed, Advice string }
 
+// acceptanceWarnings は、承諾等の通知の失敗のうち、理由で分ける注意書き（太字の文と、続きの案内）です。ほかの理由は mailViews の文を使います。
+var acceptanceWarnings = map[string][2]string{
+	mailUndelivered: {"ご注文受付のお知らせ（承諾等の通知）が、お客さまに届きませんでした。",
+		"メールアドレスが違うか、受信できない状態のおそれがあります。電話で正しいメールアドレスを確かめて送るか、書面で知らせてください。送ったら「自分で知らせたことを記録する」を押してください。"},
+	mailAbandoned: {"ご注文受付のお知らせ（承諾等の通知）を送れたかどうかを、確かめられませんでした。",
+		"届いていないかもしれないので、ご自分のメールで送ってください。送ったら「自分で知らせたことを記録する」を押してください。"},
+}
+
 // mailViews は、行のある送信だけを、承諾等の通知・出荷の知らせの順に並べます。
-func mailViews(mails map[string]string) []mailView {
+// 承諾等の通知の注意書きは、届かなかったときと、送れたか分からないときで分けます（Q-72）。
+func mailViews(mails map[string]mailState) []mailView {
 	labels := map[string]string{"waiting": "送信中", "sent": "送信済み", "failed": "失敗", "manual": "手で知らせた"}
 	var out []mailView
 	for _, v := range []struct {
@@ -212,14 +225,20 @@ func mailViews(mails map[string]string) []mailView {
 		{mailView{Kind: mailShipment, Label: "出荷の知らせ", Failed: "発送のお知らせ（出荷の知らせ）を送れませんでした。",
 			Advice: "送り直すか、ご自分のメールで知らせてください。ご自分で知らせたら「自分で知らせたことを記録する」を押してください。"}, "取り消し（発送済みから戻したため）"},
 	} {
-		status, ok := mails[v.Kind]
+		m, ok := mails[v.Kind]
 		if !ok {
 			continue
 		}
-		if v.Status = labels[status]; status == "cancelled" {
+		if v.Status = labels[m.Status]; m.Status == "cancelled" {
 			v.Status = v.cancelled
 		}
-		if status != "failed" {
+		if m.Status == "waiting" && m.Attempts > 0 && !m.Sending {
+			v.Status = fmt.Sprintf("送り直しを待っています（%d回失敗）", m.Attempts)
+		}
+		if text, ok := acceptanceWarnings[m.Failure]; ok && v.Kind == mailAcceptance {
+			v.Failed, v.Advice = text[0], text[1]
+		}
+		if m.Status != "failed" {
 			v.Failed = ""
 		}
 		out = append(out, v.mailView)
