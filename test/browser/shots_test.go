@@ -44,7 +44,7 @@ func TestAdminScreenshots(t *testing.T) {
 	t.Setenv("LINE_CHANNEL_ID", "1234567890")
 	t.Setenv("LINE_CHANNEL_SECRET_FILE", lineSecret)
 	// 物販の送料の管理画面を撮るため、決済の鍵の置き場を見本の値で埋める（届け先は偽の Stripe から読む。Stripe へは通信しない）
-	for env, value := range map[string]string{"SHOP_STRIPE_SECRET_KEY_FILE": "sk_test_shots", "SHOP_STRIPE_WEBHOOK_SECRET_FILE": "whsec_shots"} {
+	for env, value := range map[string]string{"SHOP_STRIPE_SECRET_KEY_FILE": "sk_test_shots", "MAIL_API_KEY_FILE": "mailkey_sample", "SHOP_STRIPE_WEBHOOK_SECRET_FILE": "whsec_shots"} {
 		file := filepath.Join(filepath.Dir(lineSecret), env)
 		if err := os.WriteFile(file, []byte(value), 0o600); err != nil {
 			t.Fatal(err)
@@ -55,7 +55,8 @@ func TestAdminScreenshots(t *testing.T) {
 	stripe.deliver = "福岡県"
 	t.Setenv("SHOP_STRIPE_API_BASE", stripe.srv.URL)
 	for env, value := range map[string]string{"SHOP_STOCK_LEAD_TIME": "ご入金の確認後、5日以内に発送します。", "SHOP_LEGAL_PAGE_PATH": "/legal",
-		"SHOP_ACCEPTANCE_MAIL": "", "SHOP_SHIPMENT_MAIL": "", "SHOP_STRIPE_CHECKOUT_HOSTS": "", "SHOP_MAIL_FROM": "shop@example.test", "SHOP_SELLER_NAME": "見本の工房"} {
+		"SHOP_ACCEPTANCE_MAIL": "", "SHOP_SHIPMENT_MAIL": "", "SHOP_STRIPE_CHECKOUT_HOSTS": "", "SHOP_MAIL_FROM": "shop@example.test", "SHOP_SELLER_NAME": "見本の工房",
+		"SHOP_SELLER_ADDRESS": "東京都見本区見本1-2-3", "SHOP_SELLER_PHONE": "03-0000-0000", "MAIL_PROVIDER": "sendgrid", "SHOP_MAIL_API_BASE": "https://mail.invalid"} {
 		t.Setenv(env, value)
 	}
 	core, err := store.NewSQLiteStore(filepath.Join(t.TempDir(), "app.db"))
@@ -344,6 +345,7 @@ func TestAdminScreenshots(t *testing.T) {
 			`UPDATE shop_orders SET shipped_at = paid_at WHERE id = ?1 AND status = 'shipped'`,
 			`UPDATE shop_orders SET stripe_payment_intent_id = 'pi_shot' || ?1 WHERE id = ?1`,
 			`INSERT INTO shop_mails (order_id, kind, status, next_at, created_at, updated_at) SELECT ?1, 'acceptance', 'failed', 0, 0, 0 WHERE '` + o.mail + `' = 'failed'`,
+			`INSERT INTO shop_mails (order_id, kind, status, next_at, created_at, updated_at) SELECT ?1, 'acceptance', 'waiting', 0, 0, 0 WHERE '` + o.key + `' = 'SHOT0003'`,
 			`INSERT INTO shop_parcels (order_id, tracking_no) SELECT ?1, value FROM json_each('["1111-2222-3333","1111-2222-3344"]') WHERE '` + o.carrier + `' <> ''`,
 		} {
 			if _, err := db.Exec(q, id); err != nil {

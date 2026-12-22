@@ -1,0 +1,68 @@
+package shop
+
+import (
+	"fmt"
+	"strings"
+	"time"
+	"unicode"
+)
+
+// 注文に関するメールの文面（design.md の DD-13）。
+
+// mailSender は、文面に差し込むサイトと販売業者の値です（S-12〜S-14）。
+type mailSender struct {
+	SiteName, TermsURL                     string
+	SellerName, SellerAddress, SellerPhone string
+	StockLead                              string // 在庫品の発送の目安（S-6）
+}
+
+// oneLine は、差し込む値の改行と制御文字を空白にします。件名・見出し・本文の行を増やさせないためです（DD-10 の G-6）。
+func oneLine(s string) string {
+	return strings.TrimSpace(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || r == '\u2028' || r == '\u2029' {
+			return ' '
+		}
+		return r
+	}, s))
+}
+
+// yenText は、金額を「5,000円」の形にします。
+func yenText(n int) string { return strings.TrimPrefix(yen(n), "¥") + "円" }
+
+// acceptanceMessage は、承諾等の通知（MSG-1）の件名と本文です。特定商取引法の通知の事項（承諾する旨、販売業者の名称・住所・電話番号、
+// 受け取った額と合計、受け取った日、商品名と数量、引渡時期）を全部書きます。住所の要らない受け取り方では、受け取り方の説明を引渡時期として書きます。
+// 不変条件: SHOP-INV-39、SHOP-INV-58
+func acceptanceMessage(o orderDetail, s mailSender) (subject, text string) {
+	number, site := oneLine(o.Number), oneLine(s.SiteName)
+	var b strings.Builder
+	line := func(format string, args ...any) { fmt.Fprintf(&b, format+"\n", args...) }
+	line("%sをご利用いただき、ありがとうございます。", site)
+	line("次のご注文を承りました。代金のお支払いを受け付けましたので、お知らせします。")
+	line("")
+	line("ご注文番号: %s", number)
+	line("お支払いを受け付けた日: %s", o.PaidAt.In(time.Local).Format("2006年1月2日"))
+	line("お支払いを受け付けた額（合計）: %s（税込）", yenText(o.Total))
+	line("  内訳 商品 %s、送料 %s", yenText(o.ItemsTotal), yenText(o.Shipping))
+	line("")
+	line("ご注文の商品:")
+	for _, l := range o.Lines {
+		line("・%s × %d  %s", oneLine(l.Name), l.Quantity, yenText(LineSubtotal(l.UnitPrice, l.Quantity)))
+	}
+	line("受け取り方: %s", oneLine(o.MethodName))
+	if o.NeedsAddress {
+		line("お届けの時期: %s", oneLine(strings.Join(leadTimes(o.Lines, s.StockLead), "")))
+		line("（ご注文の商品は、まとめて1回でお送りします）")
+	} else {
+		line("お受け渡しの時期: %s", oneLine(o.MethodDescription))
+	}
+	line("")
+	line("販売業者: %s", oneLine(s.SellerName))
+	line("住所: %s", oneLine(s.SellerAddress))
+	line("電話番号: %s", oneLine(s.SellerPhone))
+	line("")
+	line("このメールは、ご注文のときに、注文に関するメールを電子メールで")
+	line("受け取ることに同意いただいた方に、テキストの形式でお送りしています。")
+	line("返品とキャンセルの条件は、次のページをご覧ください。")
+	line("%s", s.TermsURL)
+	return "【" + site + "】ご注文を承りました（ご注文番号 " + number + "）", b.String()
+}

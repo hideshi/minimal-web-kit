@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/url"
+	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -39,9 +40,12 @@ type Config struct {
 	ShipmentMail bool
 	// CheckoutOrigins は、Stripe の決済の画面のオリジンです（S-4）。カートの画面の応答の CSP の form-action に足します（DD-10 の G-10）。
 	CheckoutOrigins []string
-	// MailFrom と SellerName は、同意の欄に書く送り元です（S-11 の SHOP_MAIL_FROM と S-12 の SHOP_SELLER_NAME。SHOP-INV-38）。
-	MailFrom   string
-	SellerName string
+	// MailFrom は差出人のアドレス（S-11）、SellerName・SellerAddress・SellerPhone は販売業者の表示（S-12）です。
+	// 差出人と名称は、同意の欄にも書きます（SHOP-INV-38）。
+	MailFrom      string
+	SellerName    string
+	SellerAddress string
+	SellerPhone   string
 	// StripeLink は、Stripe Link を決済の画面に出すかです（S-3。既定は出さない。SHOP-INV-67）。
 	StripeLink bool
 	// OrderPrefix は、注文番号の接頭辞です（S-5。SHOP-INV-53）。
@@ -49,6 +53,7 @@ type Config struct {
 	// SiteAdminOrders は、注文の管理をサイト管理者にも開くかです（S-7。既定はシステム管理者だけ。SHOP-INV-31）。
 	SiteAdminOrders bool
 	keys            stripeKeys
+	mail            mailSettings
 }
 
 // 承諾等の通知を送る範囲（CL-3）。
@@ -217,17 +222,55 @@ func (cfg *Config) loadCartSettings(getenv func(string) string) error {
 	}
 	cfg.MailFrom = strings.TrimSpace(getenv("SHOP_MAIL_FROM"))
 	cfg.SellerName = strings.TrimSpace(getenv("SHOP_SELLER_NAME"))
-	// 送信サービスの設定の全部の検査は、メールの送信の作業で足す（S-11・S-12）。ここでは同意の欄に書く送り元だけを確かめる
-	if cfg.sendsMail() {
-		if cfg.MailFrom == "" {
-			return configError("SHOP_MAIL_FROM", "is required when the shop sends mail")
-		}
-		if cfg.SellerName == "" {
-			return configError("SHOP_SELLER_NAME", "is required when the shop sends mail")
+	cfg.SellerAddress = strings.TrimSpace(getenv("SHOP_SELLER_ADDRESS"))
+	cfg.SellerPhone = strings.TrimSpace(getenv("SHOP_SELLER_PHONE"))
+	if !cfg.sendsMail() {
+		return nil
+	}
+	return cfg.loadMailSettings(getenv)
+}
+
+// maxSellerRunes は、販売業者の表示（名称・住所・電話番号）のそれぞれの長さの上限です。
+const maxSellerRunes = 200
+
+// loadMailSettings は、メールを送る設定のときに、送信サービスと販売業者の設定（S-11・S-12）を読みます。
+// 不変条件: SHOP-INV-39、SHOP-INV-46
+func (cfg *Config) loadMailSettings(getenv func(string) string) error {
+	if !mailAddress(cfg.MailFrom) {
+		return configError("SHOP_MAIL_FROM", "must be one mail address when the shop sends mail")
+	}
+	for _, s := range []struct{ name, value string }{
+		{"SHOP_SELLER_NAME", cfg.SellerName}, {"SHOP_SELLER_ADDRESS", cfg.SellerAddress}, {"SHOP_SELLER_PHONE", cfg.SellerPhone},
+	} {
+		if s.value == "" || utf8.RuneCountInString(s.value) > maxSellerRunes || oneLine(s.value) != s.value {
+			return configError(s.name, "must be a one-line text of 1 to 200 characters when the shop sends mail")
 		}
 	}
-	return nil
+	cfg.mail.provider = getenv("MAIL_PROVIDER")
+	switch cfg.mail.provider {
+	case providerSendGrid:
+	case providerCloudflare:
+		cfg.mail.accountID = getenv("MAIL_CLOUDFLARE_ACCOUNT_ID")
+		if !cloudflareAccountID.MatchString(cfg.mail.accountID) {
+			return configError("MAIL_CLOUDFLARE_ACCOUNT_ID", "must be the 32-digit hexadecimal account ID when MAIL_PROVIDER is cloudflare")
+		}
+	default:
+		return configError("MAIL_PROVIDER", "must be cloudflare or sendgrid when the shop sends mail")
+	}
+	var err error
+	if cfg.mail.key, err = secretSetting(getenv, "MAIL_API_KEY_FILE"); err != nil {
+		return err
+	}
+	if strings.ContainsFunc(cfg.mail.key, func(r rune) bool { return r <= ' ' || r > '~' }) {
+		// 見出しに入れられない鍵では、毎回「送れない」になるだけなので、起動の時に止める
+		return configError("MAIL_API_KEY_FILE", "must name a file with one key on one line")
+	}
+	cfg.mail.apiBase, err = httpsBase(getenv, "SHOP_MAIL_API_BASE", "")
+	return err
 }
+
+// cloudflareAccountID は、Cloudflare のアカウントの識別子の形です。
+var cloudflareAccountID = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
 // sitePath は、同じサイトの絶対パス（/ で始まり、// や \ で始まらず、空白・制御文字・クエリ・断片を持たない）かです。
 func sitePath(p string) bool {

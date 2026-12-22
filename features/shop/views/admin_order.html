@@ -5,6 +5,10 @@
   <p>お届け先を確かめたら、要確認を外してください。</p>
   {{template "post-button" (postButton (printf "/admin/shop/orders/%d/review" .Order.ID) .CSRFToken "要確認を外す")}}
 </div>{{end}}
+{{range .Mails}}{{if .Failed}}<div class="alert alert-warning">
+  <p><strong>{{.Failed}}</strong>{{.Advice}}</p>
+  {{template "post-button" (postButton (printf "/admin/shop/orders/%d/manual" $.Order.ID) $.CSRFToken "自分で知らせたことを記録する" (hiddenField "mail" .Kind) (rowName .Label))}}
+</div>{{end}}{{end}}
 <div class="action-bar"><a href="/admin/shop/orders/{{.Order.ID}}/edit" class="btn btn-primary">{{if .Order.NeedsAddress}}状態と送り状番号を編集する{{else}}状態を編集する{{end}}</a></div>
 <h2>状態</h2>
 <div class="table-container">
@@ -38,6 +42,8 @@
     <caption class="visually-hidden">メール</caption>
     <tbody>
       <tr><th scope="row">お知らせへの同意</th><td>{{if .Order.Consent}}あり（{{template "datetime" .Order.ConsentAt}}）{{else}}なし{{end}}</td></tr>
+      {{range .Mails}}<tr><th scope="row">{{.Label}}</th><td>{{.Status}}</td></tr>
+      {{end}}
     </tbody>
   </table>
 </div>

@@ -63,8 +63,9 @@ func newCartFixtureWith(t *testing.T, hooks *shop.TestHooks, override ...string)
 		"SHOP_STRIPE_API_BASE": "", "SHOP_STOCK_LEAD_TIME": "ご入金の確認後、5日以内に発送します。", "SHOP_LEGAL_PAGE_PATH": "/legal",
 		"SHOP_ACCEPTANCE_MAIL": "all", "SHOP_SHIPMENT_MAIL": "", "SHOP_STRIPE_CHECKOUT_HOSTS": "checkout.stripe.com",
 		"SHOP_MAIL_FROM": "shop@example.test", "SHOP_SELLER_NAME": "見本の工房",
+		"SHOP_SELLER_ADDRESS": "東京都見本区見本1-2-3", "SHOP_SELLER_PHONE": "03-0000-0000", "MAIL_PROVIDER": "sendgrid", "SHOP_MAIL_API_BASE": "https://mail.invalid",
 	}
-	for name, value := range map[string]string{"SHOP_STRIPE_SECRET_KEY_FILE": "sk_test_cart", "SHOP_STRIPE_WEBHOOK_SECRET_FILE": "whsec_cart"} {
+	for name, value := range map[string]string{"SHOP_STRIPE_SECRET_KEY_FILE": "sk_test_cart", "MAIL_API_KEY_FILE": "mailkey_sample", "SHOP_STRIPE_WEBHOOK_SECRET_FILE": "whsec_cart"} {
 		file := filepath.Join(dir, name)
 		if err := os.WriteFile(file, []byte(value), 0o600); err != nil {
 			t.Fatal(err)

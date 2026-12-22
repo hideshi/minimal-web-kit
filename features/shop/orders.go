@@ -1,7 +1,7 @@
 package shop
 
 // 注文の管理画面のうち、一覧（SCR-7）と詳細（SCR-8）。
-// 編集と要確認を外すのは order_edit.go。メールの状態と送り直しは TASK-14〜16 で足す。
+// 編集と要確認を外すのは order_edit.go、メールの送信と「自分で知らせた」は mail_run.go。
 
 import (
 	"log/slog"
@@ -164,6 +164,10 @@ func (f *Feature) handleOrder(w http.ResponseWriter, r *http.Request, s features
 			return
 		}
 	}
+	mails, err := f.store.OrderMails(r.Context(), o.ID)
+	if !f.result(w, r, err) {
+		return
+	}
 	to, readErr := f.stripe.readRecipient(r.Context(), o.SessionID, o.NeedsAddress)
 	if readErr != nil {
 		f.logger.Warn("shop stripe read failed", append([]any{web.RequestIDAttr(w), slog.String("order", o.Number), slog.String("stage", stageDetail)}, failureAttrs(readErr)...)...)
@@ -188,6 +192,7 @@ func (f *Feature) handleOrder(w http.ResponseWriter, r *http.Request, s features
 	data["ItemsTotal"], data["Shipping"], data["Total"] = yen(o.ItemsTotal), yen(o.Shipping), yen(o.Total)
 	data["PaymentURL"] = paymentURL(o.SessionID, o.PaymentID)
 	data["Unreadable"], data["To"] = readErr != nil, &to
+	data["Mails"] = mailViews(mails)
 	if o.NeedsReview {
 		data["Review"] = reviewText(o.Pref, prefectureCode(to.State), zones)
 	}

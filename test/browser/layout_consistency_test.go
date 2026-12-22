@@ -90,7 +90,7 @@ func TestLayout_ListScreensMatch(t *testing.T) {
 	t.Setenv("AUTH_RP_ID", "")
 	// 物販の管理画面を測るため、決済の鍵の置き場を見本の値で埋める（Stripe へは送らない）
 	dir := t.TempDir()
-	for env, value := range map[string]string{"SHOP_STRIPE_SECRET_KEY_FILE": "sk_test_layout", "SHOP_STRIPE_WEBHOOK_SECRET_FILE": "whsec_layout"} {
+	for env, value := range map[string]string{"SHOP_STRIPE_SECRET_KEY_FILE": "sk_test_layout", "MAIL_API_KEY_FILE": "mailkey_sample", "SHOP_STRIPE_WEBHOOK_SECRET_FILE": "whsec_layout"} {
 		file := filepath.Join(dir, env)
 		if err := os.WriteFile(file, []byte(value), 0o600); err != nil {
 			t.Fatal(err)
@@ -99,7 +99,8 @@ func TestLayout_ListScreensMatch(t *testing.T) {
 	}
 	t.Setenv("SHOP_STRIPE_API_BASE", "")
 	for env, value := range map[string]string{"SHOP_STOCK_LEAD_TIME": "ご入金の確認後、5日以内に発送します。", "SHOP_LEGAL_PAGE_PATH": "/legal",
-		"SHOP_ACCEPTANCE_MAIL": "", "SHOP_SHIPMENT_MAIL": "", "SHOP_STRIPE_CHECKOUT_HOSTS": "", "SHOP_MAIL_FROM": "shop@example.test", "SHOP_SELLER_NAME": "見本の工房"} {
+		"SHOP_ACCEPTANCE_MAIL": "", "SHOP_SHIPMENT_MAIL": "", "SHOP_STRIPE_CHECKOUT_HOSTS": "", "SHOP_MAIL_FROM": "shop@example.test", "SHOP_SELLER_NAME": "見本の工房",
+		"SHOP_SELLER_ADDRESS": "東京都見本区見本1-2-3", "SHOP_SELLER_PHONE": "03-0000-0000", "MAIL_PROVIDER": "sendgrid", "SHOP_MAIL_API_BASE": "https://mail.invalid"} {
 		t.Setenv(env, value)
 	}
 	t.Setenv("SITE_URL", "https://example.com")

@@ -47,6 +47,9 @@ type Feature struct {
 	// stripe は Stripe の API の呼び手です（Init で作る）。stripeTimeout は試験が差し替えた時間切れ（0 なら既定）です。
 	stripe        *stripeClient
 	stripeTimeout time.Duration
+	// mailer は、選んだ送信サービスの呼び手です。メールを送らない設定なら nil です。mailTimeout は試験が差し替えた時間切れ（0 なら既定）です。
+	mailer      *mailer
+	mailTimeout time.Duration
 	// checkoutLocks は、所有者ごとに決済の開始を1つずつにする排他です（SHOP-INV-55。プロセスの中だけ）。
 	// 使っている間だけ所有者の欄を持ち、使い終えたら消す（数が増え続けず、違う所有者どうしは待たない）
 	checkoutMu sync.Mutex
@@ -68,6 +71,8 @@ type TestHooks struct {
 	Now           func() time.Time
 	Random        io.Reader
 	StripeTimeout time.Duration
+	// MailTimeout は、送信サービスへの1回の要求の時間切れです（0 なら既定）。Init の前に入れます。
+	MailTimeout time.Duration
 	// LockWait は、同じ所有者の前の「決済へ進む」を待つ時間です（0 なら既定）。
 	LockWait time.Duration
 	// CheckoutDeadline は、「決済へ進む」全体の期限です（0 なら既定）。
@@ -87,6 +92,9 @@ func (f *Feature) SetTestHooks(h TestHooks) {
 	}
 	if h.Random != nil {
 		f.random = h.Random
+	}
+	if h.MailTimeout > 0 {
+		f.mailTimeout = h.MailTimeout
 	}
 	if h.LockWait > 0 {
 		f.lockWait = h.LockWait
@@ -158,6 +166,13 @@ func (f *Feature) Init(db *sql.DB) error {
 		timeout = f.stripeTimeout
 	}
 	f.stripe = newStripeClient(cfg.StripeAPIBase, cfg.keys.secret, timeout)
+	if cfg.sendsMail() {
+		timeout := defaultMailTimeout
+		if f.mailTimeout > 0 {
+			timeout = f.mailTimeout
+		}
+		f.mailer = newMailer(cfg.mail, timeout, func() time.Time { return time.Unix(f.now(), 0) })
+	}
 	if f.ext, err = newCatalogExtension(f.store, cfg.StockLeadTime); err != nil {
 		return fmt.Errorf("shop views: %w", err)
 	}

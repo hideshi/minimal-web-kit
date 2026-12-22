@@ -74,6 +74,22 @@ func (c *stripeClient) sessionRecipient(ctx context.Context, id string) (session
 	return s, nil
 }
 
+// errNoMailAddress は、Stripe の応答に、宛先に使えるメールアドレスが1つ無いことです。
+var errNoMailAddress = fmt.Errorf("shop: no mail address: %w", &stripeError{Kind: kindUnexpected})
+
+// readMailAddress は、メールを送る直前に、宛先のメールアドレスだけを読みます。
+// 不変条件: SHOP-INV-45
+func (c *stripeClient) readMailAddress(ctx context.Context, id string) (string, error) {
+	s, err := c.sessionRecipient(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	if !mailAddress(s.Customer.Email) {
+		return "", errNoMailAddress
+	}
+	return s.Customer.Email, nil
+}
+
 // errNoAddressee は、Stripe の応答に、比べるのに要る氏名か番地が無いことです。待っても直りません。
 var errNoAddressee = fmt.Errorf("shop: no addressee: %w", &stripeError{Kind: kindUnexpected})
 

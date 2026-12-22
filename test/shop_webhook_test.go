@@ -674,11 +674,12 @@ func TestShopPurge_StripeEvents(t *testing.T) {
 }
 
 // TestShopCanary_PersonalInformation は、届け先の氏名・住所・メールアドレス・電話番号を、DB・ログ・応答・backup の複製のどこにも残さないことを確かめます
-// （TC-181 の枠。決済・支払い完了・署名の拒否・保存の失敗・Stripe の失敗まで。注文の一覧と詳細、送り状番号の照らし合わせまで。送信は、その作業で足す）。
+// （TC-181 の枠。決済・支払い完了・署名の拒否・保存の失敗・Stripe の失敗まで。注文の一覧と詳細、送り状番号の照らし合わせ、承諾等の通知の送信まで。出荷の知らせは、その作業で足す）。
 // 不変条件: SHOP-INV-29
 func TestShopCanary_PersonalInformation(t *testing.T) {
 	canaries := []string{"カナリア太郎", "canary-line1", "カナリア市", "999-9999", "canary-mail@example.invalid", "+819099999999"}
-	e, _ := newPendingShop(t, checkoutOpts{})
+	mail := newFakeMail(t)
+	e, _ := newPendingShop(t, checkoutOpts{env: map[string]string{"SHOP_MAIL_API_BASE": mail.srv.URL}})
 	e.stripe.set(func(f *fakeStripe) {
 		address := map[string]any{"country": "JP", "postal_code": canaries[3], "state": "東京都", "city": canaries[2], "line1": canaries[1]}
 		f.shipping = map[string]any{"name": canaries[0], "address": address}
@@ -758,6 +759,24 @@ func TestShopCanary_PersonalInformation(t *testing.T) {
 		e.stripe.set(func(f *fakeStripe) { f.readFail = nil })
 	}
 
+	// 承諾等の通知の送信（TASK-14）。受け付け、一時的な失敗、恒久的な失敗、宛先を読めない
+	for i, status := range []int{0, http.StatusServiceUnavailable, http.StatusBadRequest, 0} {
+		mail.set(func(f *fakeMail) { f.always = status })
+		id := e.seedOrder(orderSeed{number: "T-MAIL-" + itoa(int64(i)), mail: "waiting"})
+		if i == 3 {
+			e.stripe.set(func(f *fakeStripe) { f.readStatus = http.StatusBadGateway })
+		}
+		if err := e.run.shop.RunMailOnce(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if n := e.count(`SELECT attempts FROM shop_mails WHERE order_id = ?`, id); n != 1 {
+			t.Fatalf("mail %d: %d attempts, want 1", i, n)
+		}
+	}
+	if mail.count() != 3 || !strings.Contains(mail.calls[0].raw, canaries[4]) {
+		t.Fatalf("sent %d mails, want 3 to the canary address", mail.count())
+	}
+
 	path := filepath.Join(t.TempDir(), "backup.db")
 	if err := store.Backup(context.Background(), e.run.db, path); err != nil {
 		t.Fatal(err)
@@ -781,7 +800,7 @@ func TestShopCanary_PersonalInformation(t *testing.T) {
 			t.Errorf("a response has %q", c)
 		}
 	}
-	if strings.Contains(e.run.logs.String(), shopTestWebhookSecret) || strings.Contains(e.run.logs.String(), shopTestSecretKey) {
+	if strings.Contains(e.run.logs.String(), shopTestWebhookSecret) || strings.Contains(e.run.logs.String(), shopTestSecretKey) || strings.Contains(e.run.logs.String(), shopTestMailKey) {
 		t.Error("the log has a key")
 	}
 }

@@ -74,26 +74,28 @@ func (s *Store) HasOrders(ctx context.Context) (bool, error) {
 
 // orderDetail は、注文の詳細に出す、注文の値です。届け先は持ちません（Stripe が正本。SHOP-INV-29）。
 type orderDetail struct {
-	ID           int64
-	Number       string
-	Status       string
-	NeedsReview  bool
-	MethodName   string
-	NeedsAddress bool
-	Pref         int
-	ItemsTotal   int
-	Shipping     int
-	Total        int
-	SessionID    string
-	PaymentID    string // Stripe の支払いの識別子（無ければ空）
-	Carrier      string
-	Consent      bool
-	ConsentAt    time.Time
-	CreatedAt    time.Time
-	PaidAt       time.Time
-	UpdatedAt    time.Time
-	Lines        []orderLine
-	Parcels      []string
+	ID          int64
+	Number      string
+	Status      string
+	NeedsReview bool
+	MethodName  string
+	// MethodDescription は、受け取り方の説明の写しです（住所の要らない受け取り方では引渡時期。SHOP-INV-58）。
+	MethodDescription string
+	NeedsAddress      bool
+	Pref              int
+	ItemsTotal        int
+	Shipping          int
+	Total             int
+	SessionID         string
+	PaymentID         string // Stripe の支払いの識別子（無ければ空）
+	Carrier           string
+	Consent           bool
+	ConsentAt         time.Time
+	CreatedAt         time.Time
+	PaidAt            time.Time
+	UpdatedAt         time.Time
+	Lines             []orderLine
+	Parcels           []string
 }
 
 // Order は、注文を1つ読みます。無いものと決済待ちのものは、どちらも errNotFound です（Q-38）。
@@ -101,10 +103,10 @@ type orderDetail struct {
 func (s *Store) Order(ctx context.Context, id int64) (orderDetail, error) {
 	o := orderDetail{ID: id}
 	var consentAt, created, paid, updated int64
-	err := s.db.QueryRowContext(ctx, `SELECT number, status, needs_review, method_name, needs_address, COALESCE(pref_code, 0), items_total_yen, shipping_yen, total_yen,
+	err := s.db.QueryRowContext(ctx, `SELECT number, status, needs_review, method_name, method_description, needs_address, COALESCE(pref_code, 0), items_total_yen, shipping_yen, total_yen,
 			stripe_session_id, COALESCE(stripe_payment_intent_id, ''), carrier, consent, COALESCE(consent_at, 0), created_at, COALESCE(paid_at, 0), updated_at
 		FROM shop_orders WHERE id = ? AND status <> 'pending'`, id).
-		Scan(&o.Number, &o.Status, &o.NeedsReview, &o.MethodName, &o.NeedsAddress, &o.Pref, &o.ItemsTotal, &o.Shipping, &o.Total,
+		Scan(&o.Number, &o.Status, &o.NeedsReview, &o.MethodName, &o.MethodDescription, &o.NeedsAddress, &o.Pref, &o.ItemsTotal, &o.Shipping, &o.Total,
 			&o.SessionID, &o.PaymentID, &o.Carrier, &o.Consent, &consentAt, &created, &paid, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return orderDetail{}, errNotFound

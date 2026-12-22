@@ -18,10 +18,19 @@ const (
 	stageStripeCompensate = "stripe_compensate"
 )
 
-// 届け先を読めなかった場面（L-12 の stage）。メールの送信は、その作業で足す。
+// 届け先を読めなかった場面（L-12 の stage）。
 const (
 	stageDetail  = "detail"  // 注文の詳細
 	stageCompare = "compare" // 同じ送り状番号の照らし合わせ
+	stageMail    = "mail"    // メールの送信の前の宛先
+)
+
+// メールの送信の失敗の種類（L-10 の kind。shop_mails の last_failure にも残す）。
+const (
+	mailTemporary  = "temporary"            // 時間をおいて送り直す
+	mailPermanent  = "permanent"            // 送り直さない
+	mailUnreadable = "recipient_unreadable" // 宛先を Stripe から読めない（時間をおいて送り直す）
+	mailAbandoned  = "abandoned"            // 上限の回で送り始めた担当が落ちた。届いたかは分からない
 )
 
 // 同じ送り状番号の照らし合わせで保存しなかった理由（L-8 の reason）。

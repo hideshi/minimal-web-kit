@@ -1,0 +1,135 @@
+package shop
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+)
+
+// 送信の行（shop_mails）の読み書き。宛先・件名・本文は持ちません（SHOP-INV-45）。
+
+// メールの種類（shop_mails の kind）。
+const (
+	mailAcceptance = "acceptance" // 承諾等の通知
+	mailShipment   = "shipment"   // 出荷の知らせ
+)
+
+const (
+	mailMaxAttempts  = 6      // 最初の送信と5回の送り直し（SHOP-INV-44）
+	mailLeaseSeconds = 5 * 60 // 実行の権利。Stripe の読み取りと送信の時間切れの和より長い
+	mailBatch        = 20     // 1回に送る数。残りは次の回
+)
+
+// mailJob は、送る（送った）1通の行です。
+type mailJob struct {
+	ID, OrderID  int64
+	Number, Kind string
+	Attempt      int
+}
+
+// CancelMails は、送ってはいけなくなった待ちの行（承諾等の通知で注文がキャンセル、出荷の知らせで注文が発送済みでない）を取り消しにします。
+// 送っている最中（実行の権利が残っている）の行には触りません。
+// 不変条件: SHOP-INV-64、SHOP-INV-69
+func (s *Store) CancelMails(ctx context.Context, now int64) ([]mailJob, error) {
+	return s.closeMails(ctx, `UPDATE shop_mails SET status = 'cancelled', lease_until = NULL, updated_at = ?
+		WHERE status = 'waiting' AND (lease_until IS NULL OR lease_until < ?) AND NOT EXISTS (SELECT 1 FROM shop_orders o WHERE o.id = shop_mails.order_id
+			AND CASE shop_mails.kind WHEN 'shipment' THEN o.status = 'shipped' ELSE o.status <> 'cancelled' END)
+		RETURNING id, order_id, (SELECT number FROM shop_orders WHERE id = shop_mails.order_id), kind, attempts`, now, now)
+}
+
+// AbandonMails は、上限の回で送り始めた担当が落ち、回数を使い切ったまま残った行を、送らずに失敗にします（Q-39）。
+// 注文の状態に合わない行は失敗にしません（CancelMails が取り消しにする）。
+// 不変条件: SHOP-INV-44
+func (s *Store) AbandonMails(ctx context.Context, now int64) ([]mailJob, error) {
+	return s.closeMails(ctx, `UPDATE shop_mails SET status = 'failed', lease_until = NULL, last_failure = ?, updated_at = ?
+		WHERE status = 'waiting' AND attempts >= ? AND lease_until < ? AND EXISTS (SELECT 1 FROM shop_orders o WHERE o.id = shop_mails.order_id
+			AND CASE shop_mails.kind WHEN 'shipment' THEN o.status = 'shipped' ELSE o.status <> 'cancelled' END)
+		RETURNING id, order_id, (SELECT number FROM shop_orders WHERE id = shop_mails.order_id), kind, attempts`, mailAbandoned, now, mailMaxAttempts, now)
+}
+
+func (s *Store) closeMails(ctx context.Context, query string, args ...any) ([]mailJob, error) {
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []mailJob
+	for rows.Next() {
+		var m mailJob
+		if err := rows.Scan(&m.ID, &m.OrderID, &m.Number, &m.Kind, &m.Attempt); err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
+// DueMails は、今送ってよい行の識別子を、時刻の早い順に返します。出荷の知らせは、文面を作る作業（TASK-16）まで選びません。
+func (s *Store) DueMails(ctx context.Context, now int64) ([]int64, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id FROM shop_mails WHERE status = 'waiting' AND kind = 'acceptance' AND attempts < ? AND next_at <= ?
+		AND (lease_until IS NULL OR lease_until < ?) ORDER BY next_at, id LIMIT ?`, mailMaxAttempts, now, now, mailBatch)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+// ClaimMail は、行の実行の権利を取り、試した回数を1つ足します。取れた者だけが送ります。取れなければ found が偽です。
+// 注文の状態も同じ更新の条件で確かめるので、選んだ後にキャンセルされた注文には送りません。
+// 不変条件: SHOP-INV-40、SHOP-INV-44、SHOP-INV-69
+func (s *Store) ClaimMail(ctx context.Context, id, now int64) (m mailJob, found bool, err error) {
+	err = s.db.QueryRowContext(ctx, `UPDATE shop_mails SET lease_until = ?, attempts = attempts + 1, updated_at = ?
+		WHERE id = ? AND status = 'waiting' AND attempts < ? AND next_at <= ? AND (lease_until IS NULL OR lease_until < ?)
+			AND EXISTS (SELECT 1 FROM shop_orders o WHERE o.id = shop_mails.order_id AND CASE shop_mails.kind WHEN 'shipment' THEN o.status = 'shipped' ELSE o.status <> 'cancelled' END)
+		RETURNING id, order_id, (SELECT number FROM shop_orders WHERE id = shop_mails.order_id), kind, attempts`,
+		now+mailLeaseSeconds, now, id, mailMaxAttempts, now, now).Scan(&m.ID, &m.OrderID, &m.Number, &m.Kind, &m.Attempt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return mailJob{}, false, nil
+	}
+	return m, err == nil, err
+}
+
+// FinishMail は、送った結果を残し、実行の権利を返します。権利が切れて別の担当が取り直した行（回数が違う）は変えません。
+func (s *Store) FinishMail(ctx context.Context, m mailJob, status, failure string, nextAt, now int64) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE shop_mails SET status = ?, last_failure = NULLIF(?, ''), next_at = ?, lease_until = NULL, updated_at = ?
+		WHERE id = ? AND status = 'waiting' AND attempts = ?`, status, failure, nextAt, now, m.ID, m.Attempt)
+	return err
+}
+
+// MarkMailManual は、失敗した送信を「手で知らせた」にし、変えたかを返します。注文は変えません。
+// 不変条件: SHOP-INV-62
+func (s *Store) MarkMailManual(ctx context.Context, order int64, kind string, now int64) (bool, error) {
+	res, err := s.db.ExecContext(ctx, `UPDATE shop_mails SET status = 'manual', updated_at = ? WHERE order_id = ? AND kind = ? AND status = 'failed'`, now, order, kind)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
+// OrderMails は、注文の送信の状態を、種類ごとに返します。
+func (s *Store) OrderMails(ctx context.Context, order int64) (map[string]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT kind, status FROM shop_mails WHERE order_id = ?`, order)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var kind, status string
+		if err := rows.Scan(&kind, &status); err != nil {
+			return nil, err
+		}
+		out[kind] = status
+	}
+	return out, rows.Err()
+}

@@ -20,7 +20,7 @@ import (
 )
 
 // orderMessages は、注文の管理の完了の案内です（screens.md の画面の流れ）。
-var orderMessages = notice.Messages{"saved": "保存しました。", "reviewed": "要確認を外しました。"}
+var orderMessages = notice.Messages{"saved": "保存しました。", "reviewed": "要確認を外しました。", "manual": "自分で知らせたことを記録しました。"}
 
 // 注文の編集の欄の誤りの文（screens.md の SCR-9）。
 const (

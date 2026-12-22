@@ -329,6 +329,10 @@ func setupAdminUI(t *testing.T, full bool) *adminUI {
 			t.Fatal(err)
 		}
 	}
+	// 承諾等の通知も出荷の知らせも送れなかった注文（注意書きと「自分で知らせた」のボタンが2つ並ぶ）
+	if _, err := db.Exec(`INSERT INTO shop_mails (order_id, kind, status, next_at, created_at, updated_at) VALUES (?, 'acceptance', 'failed', 0, 0, 0), (?, 'shipment', 'failed', 0, 0, 0)`, ui.ids["order"], ui.ids["order"]); err != nil {
+		t.Fatal(err)
+	}
 
 	// 業務記録: 自分の日報、全員の備品、削除済みのアカウント（使われたことの無いID）の日報
 	now := time.Now().Unix()

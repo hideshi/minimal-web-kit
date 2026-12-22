@@ -189,7 +189,7 @@ func (f *Feature) handleCheckout(w http.ResponseWriter, r *http.Request) {
 	}
 
 	order := f.newOrder(owner, number, lines, totals, choice, now)
-	session, err := f.stripe.createSession(ctx, "order-"+number, f.checkoutForm(order, lines, totals))
+	session, err := f.stripe.createSession(ctx, "order-"+number, f.checkoutForm(order))
 	if err != nil {
 		f.logCheckoutFailed(w, number, stageStripeCreate, err)
 		unavailable(http.StatusServiceUnavailable)
@@ -445,7 +445,7 @@ func (f *Feature) newOrder(owner, number string, lines []cartLine, t cartTotals,
 }
 
 // checkoutForm は、決済の画面の作成の要求の中身です（DD-8 の決済の作成の要求）。届け先とメールアドレスは送りません。
-func (f *Feature) checkoutForm(o newOrder, lines []cartLine, t cartTotals) url.Values {
+func (f *Feature) checkoutForm(o newOrder) url.Values {
 	v := url.Values{}
 	v.Set("mode", "payment")
 	v.Set("client_reference_id", o.Number)
@@ -473,15 +473,15 @@ func (f *Feature) checkoutForm(o newOrder, lines []cartLine, t cartTotals) url.V
 		v.Set("wallet_options[link][display]", "never") // SHOP-INV-67
 	}
 	v.Set("phone_number_collection[enabled]", "true")
-	v.Set("custom_text[submit][message]", f.submitText(o, lines))
+	v.Set("custom_text[submit][message]", f.submitText(o))
 	return v
 }
 
 // submitText は、決済の画面の支払いのボタンの近くに出す文です（DD-13 の「Stripe の決済の画面に出す文」。SHOP-INV-23、SHOP-INV-58）。
-func (f *Feature) submitText(o newOrder, lines []cartLine) string {
+func (f *Feature) submitText(o newOrder) string {
 	when := "お受け渡しの時期: " + strings.TrimSuffix(o.MethodDescription, "。")
 	if o.NeedsAddress {
-		when = "お届けの時期: " + deliveryTime(lines, f.cfg.StockLeadTime)
+		when = "お届けの時期: " + strings.TrimSuffix(strings.Join(leadTimes(o.Lines, f.cfg.StockLeadTime), ""), "。")
 	}
 	rest := "。返品とキャンセルの条件は " + f.cfg.SiteURL + f.cfg.LegalPagePath + " をご覧ください。"
 	if o.NeedsAddress && utf8.RuneCountInString(when+rest) > submitTextMaxRunes {
@@ -490,26 +490,24 @@ func (f *Feature) submitText(o newOrder, lines []cartLine) string {
 	return when + rest
 }
 
-// deliveryTime は、住所の要る受け取り方の引渡時期です。受注生産の行があればその目安を全部（同じ文は1つ）、無ければ在庫品の目安（S-6）です（DD-13）。
-func deliveryTime(lines []cartLine, stock string) string {
-	var seen []string
+// leadTimes は、住所の要る受け取り方の引渡時期の文です。受注生産の行があればその目安を全部（末尾の「。」の有無だけが違う文は1つ）、
+// 無ければ在庫品の目安（S-6）です（DD-13）。続けて読めるように、最後のほかの文は「。」で終えます。
+func leadTimes(lines []orderLine, stock string) []string {
+	var texts []string
+	seen := map[string]bool{}
 	for _, l := range lines {
-		if !l.MadeToOrder {
-			continue
-		}
-		text := strings.TrimSuffix(l.LeadTime, "。")
-		found := false
-		for _, s := range seen {
-			found = found || s == text
-		}
-		if !found {
-			seen = append(seen, text)
+		if key := strings.TrimSuffix(l.LeadTime, "。"); l.MadeToOrder && !seen[key] {
+			seen[key] = true
+			texts = append(texts, l.LeadTime)
 		}
 	}
-	if len(seen) == 0 {
-		return strings.TrimSuffix(stock, "。")
+	if len(texts) == 0 {
+		return []string{stock}
 	}
-	return strings.Join(seen, "。")
+	for i := range texts[:len(texts)-1] {
+		texts[i] = strings.TrimSuffix(texts[i], "。") + "。"
+	}
+	return texts
 }
 
 // sessionMatches は、作成の応答の額と通貨がサーバーの計算と同じで、URL が https で S-4 のホストかです（DD-8、DD-10）。

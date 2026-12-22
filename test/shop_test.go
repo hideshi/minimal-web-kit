@@ -23,10 +23,12 @@ import (
 	"minimal-web-kit/internal/store"
 )
 
-// 物販の試験で使う作り物の鍵。本物の Stripe の鍵ではない。
+// 物販の試験で使う作り物の鍵と識別子。本物の Stripe と送信サービスのものではない。
 const (
 	shopTestSecretKey     = "sk_test_canary_7f3a9c1e"
 	shopTestWebhookSecret = "whsec_canary_2b8d4e6f"
+	shopTestMailKey       = "mailkey_canary_5d1e8a30"
+	shopTestMailAccount   = "0123456789abcdef0123456789abcdef"
 )
 
 // shopStart は、物販の起動の設定です。空の欄は正しい既定の値で埋めます。
@@ -53,11 +55,18 @@ var shopTestEnv = map[string]string{
 	"SHOP_STRIPE_CHECKOUT_HOSTS": "",
 	"SHOP_MAIL_FROM":             "shop@example.test",
 	"SHOP_SELLER_NAME":           "見本の工房",
+	"SHOP_SELLER_ADDRESS":        "東京都見本区見本1-2-3",
+	"SHOP_SELLER_PHONE":          "03-0000-0000",
+	"MAIL_PROVIDER":              "cloudflare",
+	"MAIL_CLOUDFLARE_ACCOUNT_ID": shopTestMailAccount,
+	// どの試験も本物の送信サービスへ送らない。送る試験は偽のサーバーに向ける
+	"SHOP_MAIL_API_BASE": "https://mail.invalid",
 }
 
 // setShopTestEnv は、物販の試験の既定の設定を入れ、over で上書きします。
 func setShopTestEnv(t *testing.T, over map[string]string) {
 	t.Helper()
+	t.Setenv("MAIL_API_KEY_FILE", writeShopKey(t, t.TempDir(), "mail.key", shopTestMailKey, 0o600))
 	for k, v := range shopTestEnv {
 		t.Setenv(k, v)
 	}
