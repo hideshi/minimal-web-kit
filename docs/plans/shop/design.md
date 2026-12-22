@@ -196,7 +196,7 @@
 | S-8 | `SHOP_ORDER_RETENTION_DAYS` | 無し（自動で消さない） | 1 未満か数字以外は起動しない | SHOP-INV-48・49 |
 | S-9 | `SHOP_ACCEPTANCE_MAIL` | `made_to_order` | `none`・`made_to_order`・`all` 以外は起動しない | SHOP-INV-37 |
 | S-10 | `SHOP_SHIPMENT_MAIL` | `off` | `on`・`off` 以外は起動しない | SHOP-INV-41 |
-| S-11 | `MAIL_PROVIDER`、`MAIL_API_KEY_FILE`、`SHOP_MAIL_FROM` | 無し | S-9 が `none` 以外か S-10 が `on` のとき、どれかが無い・不備なら起動しない | SHOP-INV-46 |
+| S-11 | `MAIL_PROVIDER`、`MAIL_API_KEY_FILE`、`SHOP_MAIL_FROM`、`MAIL_CLOUDFLARE_ACCOUNT_ID`（`cloudflare` のときだけ。送信の API の URL に要る。PS-30。Q-70） | 無し | S-9 が `none` 以外か S-10 が `on` のとき、どれかが無い・不備なら起動しない | SHOP-INV-46 |
 | S-12 | `SHOP_SELLER_NAME`、`SHOP_SELLER_ADDRESS`、`SHOP_SELLER_PHONE` | 無し | S-9 が `none` 以外か S-10 が `on` のとき、空なら起動しない | SHOP-INV-39 |
 | S-13 | `SHOP_LEGAL_PAGE_PATH` | 無し（必須） | `/` で始まる同じサイトのパスでなければ起動しない | SHOP-INV-23 |
 | S-14 | `SITE_URL`（既存。`internal/web/siteurl.go`） | 無し（物販では必須） | 物販を有効にしたとき空か不備なら起動しない。決済の戻りの URL（`success_url`・`cancel_url`）とメールの返品の条件のリンクに使う（レビューの D-31） | SHOP-INV-23 |
@@ -669,7 +669,7 @@ SQLite。`PRAGMA foreign_keys = ON` を前提にする（Core の前提と同じ
 
 ### 相手の失敗の分け方（送信サービス）
 
-CL-7 のとおり。接続できない・時間切れ・409・429・5xx は一時的（DD-7 の再試行）、そのほかの 4xx は恒久的。成功は Cloudflare は 200、SendGrid は 202（受け付けたことで、届いたことではない。PS-30・PS-35）。相手の応答の本文は読まず、状態コードだけを使う。
+CL-7 のとおり。接続できない・時間切れ・409・429・5xx は一時的（DD-7 の再試行）、そのほかの 4xx は恒久的。成功は Cloudflare は 200、SendGrid は 202（受け付けたことで、届いたことではない。PS-30・PS-35）。相手の応答の本文は読まず、状態コードだけを使う（Cloudflare は、200 の本文に `permanent_bounces` を返すことがある。読むかは Q-71）。転送の応答には従わず、恒久的な失敗とする。SendGrid では、開封とリンクの追跡と、配信停止の文の付け足しを要求で止める。鍵の誤り（401・403）・429・届かない・時間切れでは、その回の残りをやめ、残りの行の回数を減らさない（J-2 と同じ。Q-70）。429 の待ち時間は1日まで従う。
 
 ### 保証の宣言
 
@@ -720,6 +720,7 @@ CL-7 のとおり。接続できない・時間切れ・409・429・5xx は一�
 | L-14 | `shop settings changed` | 送料の設定の保存・削除・見本での置き換え | `account`、`target`（`method`・`class`・`zone`・`rate`・`preset`）、`action` |
 | L-15 | `shop request rejected` | 公開の POST の出どころの違い | `route`（経路の型の文字列） |
 | L-16 | `shop webhook failed` | 通知の受け口が、読み直しか保存の失敗で 500 を返した（TASK-9 で足した。これが無いと、再送が続く原因を調べられない） | `stage`（`stripe_read`・`store`）、`kind`、`status`、`code`（L-2 と同じ） |
+| L-17 | `shop mail run failed` | 送信の行を読み書きできず、裏の送信の1回をやめた（TASK-14 で足した。これが無いと、メールが止まった原因を調べられない） | `kind` |
 
 - 段と種類の語の正本は、コードの定義（`features/shop/logging.go` の定数の一覧）。この表は名前の案で、実装の後はコードを正とする。一覧に無い値は出さない。
 - 成功は1件ごとに出すが、どれも業務の操作1回に1行（決済、支払い、更新、送信）。定期の処理は L-13 に集約する。
