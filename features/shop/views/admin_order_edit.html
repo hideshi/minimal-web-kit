@@ -11,7 +11,6 @@
     </tbody>
   </table>
 </div>
-{{if .CanCancel}}<p>キャンセルにしても、返金はされません。返金は Stripe の管理画面で行ってください。</p>{{end}}
 <form method="post" action="/admin/shop/orders/{{.Order.ID}}/edit" class="card">
   <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
   <input type="hidden" name="before" value="{{.Order.Status}}">

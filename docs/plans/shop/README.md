@@ -4,7 +4,7 @@
 
 カート、注文管理、Stripe Checkout、汎用の送料の表を、キットの同梱機能として作る。決まったことと採らなかった案は [catalog-purchase-plan.md](../catalog-purchase-plan.md) にある。
 
-物販の後に続ける計画: 価格と送料区分を MCP から書けるようにする（[shop-mcp-write-plan.md](../shop-mcp-write-plan.md)。今は SHOP-INV-4 で書けない）。
+物販の後に続ける計画: 価格と送料区分を MCP から書けるようにする（[shop-mcp-write-plan.md](../shop-mcp-write-plan.md)。今は SHOP-INV-4 で書けない）。注文の代金の全額をサイトから返金する（[shop-refund-plan.md](../shop-refund-plan.md)。Q-67）。
 
 ## 進め方
 

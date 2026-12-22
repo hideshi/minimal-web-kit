@@ -85,6 +85,7 @@ type orderDetail struct {
 	Shipping     int
 	Total        int
 	SessionID    string
+	PaymentID    string // Stripe の支払いの識別子（無ければ空）
 	Carrier      string
 	Consent      bool
 	ConsentAt    time.Time
@@ -101,10 +102,10 @@ func (s *Store) Order(ctx context.Context, id int64) (orderDetail, error) {
 	o := orderDetail{ID: id}
 	var consentAt, created, paid, updated int64
 	err := s.db.QueryRowContext(ctx, `SELECT number, status, needs_review, method_name, needs_address, COALESCE(pref_code, 0), items_total_yen, shipping_yen, total_yen,
-			stripe_session_id, carrier, consent, COALESCE(consent_at, 0), created_at, COALESCE(paid_at, 0), updated_at
+			stripe_session_id, COALESCE(stripe_payment_intent_id, ''), carrier, consent, COALESCE(consent_at, 0), created_at, COALESCE(paid_at, 0), updated_at
 		FROM shop_orders WHERE id = ? AND status <> 'pending'`, id).
 		Scan(&o.Number, &o.Status, &o.NeedsReview, &o.MethodName, &o.NeedsAddress, &o.Pref, &o.ItemsTotal, &o.Shipping, &o.Total,
-			&o.SessionID, &o.Carrier, &o.Consent, &consentAt, &created, &paid, &updated)
+			&o.SessionID, &o.PaymentID, &o.Carrier, &o.Consent, &consentAt, &created, &paid, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return orderDetail{}, errNotFound
 	}

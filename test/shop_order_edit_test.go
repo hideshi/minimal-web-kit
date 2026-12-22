@@ -537,3 +537,46 @@ func TestShopThanks_AfterTheOrderMoved(t *testing.T) {
 	}
 	mustContain(t, b.thanks("cs_test_1"), thanksPaidHead, thanksShip, "この後の流れ")
 }
+
+// TestShopOrderEdit_RefundNoteIsNextToTheChoice は、返金されないことの注意が、キャンセルを選べるときだけ、状態の組の説明として出ることを
+// 確かめます（SCR-9、Q-66）。
+func TestShopOrderEdit_RefundNoteIsNextToTheChoice(t *testing.T) {
+	e := newCheckoutShop(t, checkoutOpts{})
+	admin := e.session("admin")
+	for status, want := range map[string]bool{"paid": true, "making": true, "shipped": false, "cancelled": false} {
+		id := e.seedOrder(orderSeed{number: "T-" + strings.ToUpper(status), status: status})
+		var notes []string
+		parseHTML(t, e.page(admin, editPath(id))).walk(func(n *node) {
+			if n.name == "p" && strings.Contains(n.textContent(), editRefund) {
+				notes = append(notes, n.attr["id"])
+			}
+		})
+		if got := strings.Join(notes, ","); (want && got != "order-status-hint") || (!want && got != "") {
+			t.Errorf("%s: the note is in %q", status, got)
+		}
+	}
+}
+
+// TestShopOrders_StripeLink は、詳細に、その支払いを Stripe の管理画面で開くリンクが、本番とテストの別に合わせて出ることと、
+// 支払いの識別子が無いか形が違う注文には出ないことを確かめます（SCR-8、Q-67）。
+func TestShopOrders_StripeLink(t *testing.T) {
+	e := newCheckoutShop(t, checkoutOpts{})
+	admin := e.session("admin")
+	id := e.seedOrder(orderSeed{number: "T-ONE"})
+	for _, c := range []struct{ session, intent, want string }{
+		{"cs_test_a1", "pi_3Abc", "https://dashboard.stripe.com/test/payments/pi_3Abc"},
+		{"cs_live_a1", "pi_3Abc", "https://dashboard.stripe.com/payments/pi_3Abc"},
+		{"cs_live_a1", "", ""},
+		{"cs_live_a1", "pi_3/../x", ""},
+	} {
+		if _, err := e.run.db.Exec(`UPDATE shop_orders SET stripe_session_id = ?, stripe_payment_intent_id = NULLIF(?, '') WHERE id = ?`, c.session, c.intent, id); err != nil {
+			t.Fatal(err)
+		}
+		body := e.page(admin, ordersPath+"/"+id)
+		if c.want == "" {
+			mustNotContain(t, body, "dashboard.stripe.com")
+			continue
+		}
+		mustContain(t, body, `<a href="`+c.want+`" target="_blank" rel="noopener noreferrer">Stripe でこの支払いを開く（返金もここから）</a>`)
+	}
+}

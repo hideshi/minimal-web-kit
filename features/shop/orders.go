@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"minimal-web-kit/features"
@@ -185,6 +186,7 @@ func (f *Feature) handleOrder(w http.ResponseWriter, r *http.Request, s features
 	data["StatusLabel"], data["Method"] = orderStatusLabel(o.Status), orderMethodLabel(o.MethodName, o.NeedsAddress, o.Pref)
 	data["ParcelsLabel"] = parcelsLabel(len(o.Parcels))
 	data["ItemsTotal"], data["Shipping"], data["Total"] = yen(o.ItemsTotal), yen(o.Shipping), yen(o.Total)
+	data["PaymentURL"] = paymentURL(o.SessionID, o.PaymentID)
 	data["Unreadable"], data["To"] = readErr != nil, &to
 	if o.NeedsReview {
 		data["Review"] = reviewText(o.Pref, prefectureCode(to.State), zones)
@@ -198,4 +200,16 @@ func parcelsLabel(n int) string {
 		return "送り状番号（" + strconv.Itoa(n) + "個口）"
 	}
 	return "送り状番号"
+}
+
+// paymentURL は、支払いを Stripe の管理画面で開く URL です（Q-67。サイトからは要求を送らない）。テストの支払いは、決済の画面の識別子の
+// 頭で見分けます。支払いの識別子が無いか、形が違えば空です。
+func paymentURL(sessionID, paymentID string) string {
+	if !stripeObjectID.MatchString(paymentID) {
+		return ""
+	}
+	if strings.HasPrefix(sessionID, "cs_live_") {
+		return "https://dashboard.stripe.com/payments/" + paymentID
+	}
+	return "https://dashboard.stripe.com/test/payments/" + paymentID
 }

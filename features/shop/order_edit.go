@@ -127,6 +127,9 @@ func (v orderForm) Fields(o orderDetail) map[string]any {
 			status.Options = append(status.Options, form.Option{Value: s.Value, Label: s.Label, Selected: v.Status == s.Value})
 		}
 	}
+	if o.Status != statusCancelled && checkMove(o.Status, statusCancelled, o.NeedsAddress) == moveAllowed {
+		status.Hint += "キャンセルにしても、返金はされません。返金は Stripe の管理画面で行ってください。"
+	}
 	first := v.firstError()
 	status.Autofocus = first == "status"
 	out := map[string]any{"Status": status}
@@ -154,7 +157,6 @@ func (f *Feature) editPage(w http.ResponseWriter, s features.AdminSession, o ord
 	data := s.PageData("注文の編集", ordersRoot)
 	data["Order"], data["Items"] = o, strings.Join(items, "、")
 	data["StatusLabel"], data["Method"] = orderStatusLabel(o.Status), orderMethodLabel(o.MethodName, o.NeedsAddress, o.Pref)
-	data["CanCancel"] = o.Status != statusCancelled && checkMove(o.Status, statusCancelled, o.NeedsAddress) == moveAllowed
 	data["Fields"] = v.Fields(o)
 	f.renderAdmin(w, status, "admin_order_edit.html", data)
 }
