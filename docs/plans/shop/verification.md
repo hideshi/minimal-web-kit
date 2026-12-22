@@ -1539,3 +1539,64 @@ Fable のレビュー（[review-brief-17.md](review-brief-17.md)、読んだ版 
 - 実施しなかったこと: 本物の Stripe での確認、形式モデルの再検査。
 
 監査の手順1: 依頼者が Q-63 の3点を採った（2026-12-22）。判定は**条件付き**のまま（残りは手順2の、Stripe のテスト環境での確認だけ）。TASK-10 の状態は「進行中」のまま、人の確認を待ちながら TASK-11 に進む。
+
+## TASK-11 注文の一覧と詳細（届け先の読み取り）
+
+依頼者の「いいよ、3点とも採る、TASK-11に進めて」（2026-12-22）で始めた。使ったスキルは `dev-test-first`・`dev-diff-check`（`43ce950`。取り直した）。承認境界3（届け先の読み取り）は、設計で人が採ったもの（DD-8）。`go.mod`・保存の表と列・CSS/JS のファイル・セキュリティヘッダーは変えていない。`style.css` に部品 `table-stack` を足した。
+
+### テストする境界
+
+- HTTP の試験（`test/shop_orders_test.go`）: `GET /admin/shop/orders` と `GET /admin/shop/orders/{id}` の応答、偽の Stripe が受けた要求、ログの行。役割ごとのセッションで開く。
+- ブラウザの試験: 支払いの通知の後に一覧から詳細へ進む流れ（E2E-11）と、画面の写し（横にはみ出さないかの確かめを含む）。
+
+### 実行した検証
+
+| 区分 | ケース | 日時 | 版 | コマンド | 結果 |
+|---|---|---|---|---|---|
+| 当てはまらない | TC-85・TC-86・TC-106・TC-114・TC-115・TC-116・TC-121・TC-136、TC-92・TC-119・TC-120 の一覧と詳細の部分、TC-181 の詳細の流れ | 2026-12-22 | `9efe6c7` | `go test ./test -run 'TestShopOrders｜TestShopCanary' -count=1` | 通った。実装の前は、経路が無く 404 で落ちた。在庫品の目安の写しは、一覧と詳細の実装の後も落ち、`newOrder` を直して通った |
+| 当てはまらない | 全体 | 2026-12-22 | `9efe6c7` | `go vet ./...` と `go test ./... -count=1`（3つに分けて同時に流した） | `TestFetch_RealDialerBlocks` だけ落ちた（前から） |
+| 当てはまらない | 同時の要求の競合 | 2026-12-22 | `9efe6c7` | `-race` で `^TestShop(Orders｜Webhook｜Canary)` | 通った |
+| 当てはまらない | E2E-11 とほかのブラウザの試験 | 2026-12-22 | `9efe6c7` | `cd test/browser && CHROME_PATH=/opt/pw-browsers/chromium go test ./ -run 'TestCheckout｜TestLayout｜TestCartHTMX｜TestAdminScreenshots' -count=1` | 通った。一覧（360px・1100px）、要確認の詳細（360px・1100px）、届け先を読めない詳細（1100px）を目で見た |
+
+- テストケース表にまだ無い: `TestShopOrders_ListPages`、`TestShopOrders_DetailWithoutAddress`、`TestShopOrders_RolesSetting`、`TestShopOrders_StackedTablesKeepLabels`。
+- E2E-11 は、初めは偽の Stripe の応答に注文番号（`metadata`）が無く、通知が反映されずに落ちた。試験の側の誤りで、偽の Stripe を直した。
+- 後の作業で通す部分: 編集・送り直しの経路の役割の確かめ（TASK-12・TASK-16）、要確認を外す（TASK-12）、メールの状態（TASK-14〜16）。
+
+### 誤りを入れた版（`dev-test-first` の手順3a）
+
+コミットの前の版の写しで、1つずつ入れて確かめ、元に戻ったことを差分で確かめた。
+
+| 入れた誤り | 落ちた試験 |
+|---|---|
+| 設定に関わらずサイト管理者に開く | `TestShopOrders_Roles` |
+| ナビをいつもサイト管理者に出す | `TestShopOrders_Roles` |
+| 決済待ちの注文を詳細で開ける | `TestShopOrders_PaidOrderAppears` |
+| 印のある決済待ちの注文を一覧に出す | `TestShopOrders_ListAndFilter` |
+| 手で知らせた注文も印とみなす | `TestShopOrders_ListAndFilter` |
+| 応答の決済の画面の識別子を確かめない | `TestShopOrders_RecipientUnreadable`（初めは落ちず、試験の応答に住所を足して捉えた） |
+| 住所が無くても読めたことにする | `TestShopOrders_RecipientUnreadable` |
+| 手渡しの注文でも届け先の側を読む | `TestShopOrders_DetailWithoutAddress`（初めは落ちず、試験の応答に使わないはずの届け先を足して捉えた） |
+| 地域が違っても同じとみなす | `TestShopOrders_ReviewComparesZones` |
+| 読めない失敗を記録しない | `TestShopOrders_RecipientUnreadable` |
+| 在庫品の目安を写さない | `TestShopOrders_LinesKeepTheOrderedValues` |
+| 記録に決済の画面の識別子を足す | `TestShopOrders_RecipientUnreadable` |
+
+選ばなかった分岐: 絞り込みの知らない値の 400、ページ送り、個口の見出し。どれも試験の期待が1つの値で、誤っても外へ情報が出ない。
+
+### 差分の点検（実装した側が読んで点検した記録。実行した検証ではない）
+
+点検した版は `9efe6c7`、2026-12-22、差分を読んだ。照らした期待: AC-31・AC-36・AC-37・AC-38・AC-40・AC-41・AC-65・AC-73、SHOP-INV-28〜31・35、DD-3（役割の包み）・DD-5（`recipient_unreadable`・`forbidden`）・DD-8・DD-9（L-12）、SCR-7・SCR-8。置き場所・依存の向き・用語・責務・共通化・残り物と、受入条件・業務規則・横断の関心事・絞り込みのそろい方・設計の判断・既存の動き・テストを見た。状態遷移とイベントは、この作業に状態を変える経路が無いので見ていない。
+
+| 番号 | 重大度 | 所在 | 期待と実際 | 扱い |
+|---|---|---|---|---|
+| V-1 | 中 | `newOrder` | SHOP-INV-30 は在庫品の目安も写すとする。TASK-8 の実装は写していなかった | 直した。直す前に作られた注文は、目安が空で「在庫品」とだけ出る（公開前なので、実際の注文は無い見込み） |
+| V-2 | 低 | TC-116、DD-5 | 記録の段を `stripe_read` と書き、DD-9 の L-12（正本）の `detail` と違った | L-12 に合わせて実装し、TC-116 と DD-5 を直した。L-12 に実装と同じ `code` を足した |
+| V-3 | 低 | SCR-7・SCR-8 の文 | 画面の設計に無い状態の文が要った | 担当が決めた。人に採るかを聞く（Q-64） |
+| V-4 | 低 | SCR-7 の狭い幅 | 表が横に流れてよいとしていたが、スマホで縦長になり見づらい（依頼者の指摘） | 1件1枚のカードにした（Q-64）。ほかの管理画面の表は変えていない |
+| V-5 | 低 | `admin.go` の記録の出来事の名前 | 物販の管理画面の失敗は `shop settings failed` だけだった | 注文の画面も通るので `shop admin failed` に変えた |
+
+### 未実施の検証
+
+- 独立したレビュー、差分の安全の点検、完了前の監査。テストと実装は同じ担当が書いた。
+- 読み上げのソフトでの、カードになった表の確かめ（見出しと項目名の `role` と文字は試験で確かめた）。スマホの実機での表示。
+- 人が Stripe のテスト環境で確かめる項目に足す: 詳細に届け先と連絡先が出ること、手渡しの注文で連絡先が出ること。
