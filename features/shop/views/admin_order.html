@@ -77,7 +77,7 @@
     <caption class="admin-caption">{{if $.Order.NeedsAddress}}お届け先{{else}}ご連絡先{{end}}（開いたときに Stripe から読んだ値）</caption>
     <tbody>
       <tr><th scope="row">お名前</th><td>{{or .Name "—"}}</td></tr>
-      {{if $.Order.NeedsAddress}}<tr><th scope="row">住所</th><td>{{if .Postal}}〒{{.Postal}}<br>{{end}}{{.State}} {{.Street}}{{if .Building}}<br>{{.Building}}{{end}}</td></tr>{{end}}
+      {{if $.Order.NeedsAddress}}<tr><th scope="row">住所</th><td>{{if .Postal}}〒{{.Postal}}<br>{{end}}{{.Address}}{{if .Building}}<br>{{.Building}}{{end}}</td></tr>{{end}}
       <tr><th scope="row">電話番号</th><td>{{or .Phone "—"}}</td></tr>
       <tr><th scope="row">メールアドレス</th><td>{{or .Email "—"}}</td></tr>
     </tbody>

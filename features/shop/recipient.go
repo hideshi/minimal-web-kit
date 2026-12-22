@@ -15,8 +15,8 @@ import (
 type recipient struct {
 	Name     string
 	Postal   string
-	State    string
-	Street   string // 市区町村と番地
+	State    string // 地域を比べるのに使う
+	Address  string // 都道府県から番地まで
 	Building string
 	Phone    string
 	Email    string
@@ -68,11 +68,29 @@ func (c *stripeClient) readRecipient(ctx context.Context, id string, needsAddres
 	if needsAddress {
 		to := s.Collected.Shipping
 		r.Name, r.Postal, r.State = to.Name, to.Address.Postal, to.Address.State
-		r.Street, r.Building = strings.TrimSpace(to.Address.City+" "+to.Address.Line1), to.Address.Line2
-		readable = r.Postal+r.State+r.Street != ""
+		r.Address, r.Building = joinAddress(to.Address.State, to.Address.City, to.Address.Line1), to.Address.Line2
+		readable = r.Postal+r.Address != ""
 	}
 	if s.ID != id || !readable {
 		return recipient{}, &stripeError{Kind: kindUnexpected}
 	}
 	return r, nil
+}
+
+// joinAddress は、住所の部分を日本の書き方で詰めてつなぎます。前の部分がローマ字か数字で終わるときだけ、空白を入れます。
+func joinAddress(parts ...string) string {
+	var b strings.Builder
+	spaced := false
+	for _, p := range parts {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			continue
+		}
+		if spaced {
+			b.WriteByte(' ')
+		}
+		b.WriteString(p)
+		spaced = p[len(p)-1] < 0x80
+	}
+	return b.String()
 }

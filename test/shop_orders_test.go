@@ -468,6 +468,11 @@ func TestShopOrders_StackedTablesKeepLabels(t *testing.T) {
 			for _, td := range table.find("td") {
 				labels = append(labels, td.attr["data-label"])
 			}
+			for _, l := range labels {
+				if n := len([]rune(l)); n > 6 { // カードの項目名の幅は7文字分
+					t.Errorf("%s: label %q has %d letters", path, l, n)
+				}
+			}
 			if len(heads) == 0 || !slices.Equal(heads, labels) {
 				t.Errorf("%s: labels %v, headings %v", path, labels, heads)
 			}
@@ -482,5 +487,24 @@ func TestShopOrders_StackedTablesKeepLabels(t *testing.T) {
 		if !found {
 			t.Errorf("%s has no stacked table", path)
 		}
+	}
+}
+
+// TestShopOrders_AddressIsJoinedAsWritten は、住所を日本の書き方で詰めてつなぎ、ローマ字の住所は語がくっつかないことを確かめます。
+func TestShopOrders_AddressIsJoinedAsWritten(t *testing.T) {
+	e := newCheckoutShop(t, checkoutOpts{})
+	admin := e.session("admin")
+	id := e.seedOrder(orderSeed{number: "T-ONE"})
+	for _, c := range []struct{ state, city, line1, want string }{
+		{"東京都", "見本市中央区", "見本町1-2-3", "東京都見本市中央区見本町1-2-3<"},
+		{"東京都", "", "見本市中央区見本町1-2-3", "東京都見本市中央区見本町1-2-3<"},
+		{"Tokyo", "Mihon-ku", "1-2-3 Mihoncho", "Tokyo Mihon-ku 1-2-3 Mihoncho<"},
+	} {
+		e.stripe.set(func(f *fakeStripe) {
+			f.shipping = shippingTo(c.state)
+			address := f.shipping["address"].(map[string]any)
+			address["city"], address["line1"] = c.city, c.line1
+		})
+		mustContain(t, e.page(admin, ordersPath+"/"+id), "<br>"+c.want)
 	}
 }
