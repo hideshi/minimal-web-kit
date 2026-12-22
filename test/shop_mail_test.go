@@ -52,6 +52,8 @@ type fakeMail struct {
 	delay      time.Duration
 	location   string
 	onSend     func()
+	reply      string // 空でなければ、応答の本文
+	stall      bool   // 見出しだけ返し、本文を送り終えない
 }
 
 func newFakeMail(t *testing.T) *fakeMail {
@@ -70,7 +72,10 @@ func (f *fakeMail) serve(w http.ResponseWriter, r *http.Request) {
 	if len(f.statuses) > 0 {
 		status, f.statuses = f.statuses[0], f.statuses[1:]
 	}
-	retryAfter, delay, location, hook := f.retryAfter, f.delay, f.location, f.onSend
+	retryAfter, delay, location, hook, stall := f.retryAfter, f.delay, f.location, f.onSend, f.stall
+	if f.reply != "" {
+		body = []byte(f.reply)
+	}
 	f.mu.Unlock()
 	if hook != nil {
 		hook()
@@ -95,7 +100,12 @@ func (f *fakeMail) serve(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Location", location)
 	}
 	w.WriteHeader(status)
-	// 相手の応答に宛先と本文が入っていても、サイトは読まず、残さない
+	if stall {
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+		return
+	}
+	// 相手の応答に宛先と本文が入っていても、サイトは残さない
 	_, _ = w.Write(body)
 }
 
@@ -933,4 +943,86 @@ func TestShopMail_ListedButAlreadyClaimed(t *testing.T) {
 	}
 	e.wantStatus(first, "acceptance", "sent", 1)
 	e.wantStatus(second, "acceptance", "sent", 1)
+}
+
+// TestShopMail_UndeliveredInTheReply は、Cloudflare が受け付けた応答の中で、宛先に届かなかったと示したら、送り直さずに失敗にすることを確かめます（TC-248）。
+// ほかの待ちの行は、その回のうちに送ります。
+// 不変条件: SHOP-INV-44, SHOP-INV-45
+func TestShopMail_UndeliveredInTheReply(t *testing.T) {
+	for name, reply := range map[string]string{
+		"bounced":    `{"success":true,"errors":[],"messages":[],"result":{"delivered":[],"permanent_bounces":["` + mailTo + `"],"queued":[],"suppressed_recipients":[]}}`,
+		"suppressed": `{"success":true,"errors":[],"messages":[],"result":{"delivered":[],"permanent_bounces":[],"queued":[],"suppressed_recipients":["` + mailTo + `"]}}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newMailShop(t, nil, nil)
+			e.mail.set(func(f *fakeMail) { f.reply = reply })
+			first, second := e.waiting("T-A"), e.waiting("T-B")
+			e.runOnce()
+			if e.mail.count() != 2 {
+				t.Errorf("the first run sent %d mails, want 2", e.mail.count())
+			}
+			e.now = e.now.Add(48 * time.Hour)
+			e.runOnce()
+			e.wantStatus(first, "acceptance", "failed", 1)
+			e.wantStatus(second, "acceptance", "failed", 1)
+			if e.mail.count() != 2 {
+				t.Errorf("sent %d times, want 2", e.mail.count())
+			}
+			if r := e.row(first, "acceptance"); r.failure != "permanent" {
+				t.Errorf("last failure = %q", r.failure)
+			}
+			mustContain(t, e.page(e.session("admin"), orderDetailPath(first)), acceptanceFailed, markManualButton, "支払い済み")
+			if lines := e.logLines("shop mail sent"); len(lines) != 0 {
+				t.Errorf("L-9 was written: %v", lines)
+			}
+			lines := e.logLines("shop mail failed")
+			if len(lines) != 2 {
+				t.Fatalf("L-10 has %d lines, want 2", len(lines))
+			}
+			mustContain(t, lines[0], "attempt=1", "kind=permanent", "status=200", "final=true")
+			mustNotContain(t, e.run.logs.String(), mailTo)
+		})
+	}
+}
+
+// TestShopMail_AcceptedWhateverTheReply は、受け付けた応答の本文に不達が無いか、本文を読めなければ、送信済みにすることを確かめます
+// （失敗や送り直しにすると、届いたお客さんに2通目を送りうる。TC-248）。SendGrid の応答の本文は読みません。
+// 不変条件: SHOP-INV-44
+func TestShopMail_AcceptedWhateverTheReply(t *testing.T) {
+	bounced := `{"success":true,"result":{"permanent_bounces":["` + mailTo + `"]}}`
+	for name, c := range map[string]struct {
+		reply    string
+		stall    bool
+		provider string
+	}{
+		"delivered":    {reply: `{"success":true,"result":{"delivered":["` + mailTo + `"],"permanent_bounces":[],"queued":[],"suppressed_recipients":[]}}`},
+		"queued":       {reply: `{"success":true,"result":{"delivered":[],"permanent_bounces":[],"queued":["` + mailTo + `"]}}`},
+		"null":         {reply: `{"success":true,"result":{"permanent_bounces":null,"suppressed_recipients":null}}`},
+		"no result":    {reply: `{"success":true,"result":null}`},
+		"other shape":  {reply: `{"result":{"permanent_bounces":"none"}}`},
+		"not json":     {reply: `<html>`},
+		"too long":     {reply: `{"messages":["` + strings.Repeat("a", 1<<20) + `"],"result":{"permanent_bounces":["x"]}}`},
+		"never ending": {stall: true},
+		"sendgrid":     {reply: bounced, provider: "sendgrid"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := map[string]string{}
+			if c.provider != "" {
+				env["MAIL_PROVIDER"] = c.provider
+			}
+			e := newMailShop(t, env, func(h *shop.TestHooks) { h.MailTimeout = 500 * time.Millisecond })
+			e.mail.set(func(f *fakeMail) { f.reply, f.stall = c.reply, c.stall })
+			id := e.waiting("T-OK")
+			e.runOnce()
+			e.now = e.now.Add(48 * time.Hour)
+			e.runOnce()
+			e.wantStatus(id, "acceptance", "sent", 1)
+			if e.mail.count() != 1 {
+				t.Errorf("sent %d times, want 1", e.mail.count())
+			}
+			if n := len(e.logLines("shop mail sent")); n != 1 {
+				t.Errorf("L-9 has %d lines, want 1", n)
+			}
+		})
+	}
 }

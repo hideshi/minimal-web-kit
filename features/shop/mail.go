@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -12,7 +13,8 @@ import (
 	"unicode"
 )
 
-// 送信サービスへの送信（Cloudflare Email Service と SendGrid）。標準の net/http で呼び、応答の本文は読みません。
+// 送信サービスへの送信（Cloudflare Email Service と SendGrid）。標準の net/http で呼びます。
+// 応答の本文は、Cloudflare が受け付けたときの不達の有無だけを見ます（undelivered）。
 // 宛先・本文・鍵は、記録にもエラーの文にも出しません。
 
 // 送信サービス（CL-5）。
@@ -23,6 +25,9 @@ const (
 
 // defaultMailTimeout は、送信サービスへの1回の要求の時間切れです（DD-7）。実行の権利（mailLeaseSeconds）より短くします。
 const defaultMailTimeout = 10 * time.Second
+
+// maxMailReply は、送信サービスの応答の本文を読む上限です。
+const maxMailReply = 64 << 10
 
 // maxMailWait は、送信サービスが示した待ち時間（Retry-After）に従う上限です。
 const maxMailWait = 24 * time.Hour
@@ -72,6 +77,7 @@ type mailer struct {
 	key      string
 	accepted int // 受け付けたことを表す状態コード（届いたことではない）
 	encode   func(mailMessage) any
+	bounced  func(io.Reader) bool // 受け付けた応答の本文が、宛先に届かなかったことを示すか。nil なら本文を読まない
 	http     *http.Client
 	now      func() time.Time // Retry-After の日時を待ち時間に直す
 }
@@ -92,6 +98,7 @@ func newMailer(s mailSettings, timeout time.Duration, now func() time.Time) *mai
 			base = "https://api.cloudflare.com"
 		}
 		m.url, m.accepted, m.encode = base+"/client/v4/accounts/"+s.accountID+"/email/sending/send", http.StatusOK, cloudflareBody
+		m.bounced = undelivered
 	}
 	return m
 }
@@ -99,6 +106,22 @@ func newMailer(s mailSettings, timeout time.Duration, now func() time.Time) *mai
 // cloudflareBody は、Cloudflare Email Service の送信の要求の本文です（PS-30）。
 func cloudflareBody(m mailMessage) any {
 	return map[string]string{"to": m.To, "from": m.From, "subject": m.Subject, "text": m.Text}
+}
+
+// undelivered は、Cloudflare の応答の本文が、宛先に届かなかったこと（恒久的な不達か、送信停止の一覧で落とされた）を示すかです（PS-30）。
+// 1通の宛先は1つなので、有無だけを見て、宛先の値は取り出しません。本文を読めなければ、受け付けられたとして扱います
+// （失敗にして知らせ直すと、届いたお客さんに2通目が行きうる）。
+func undelivered(r io.Reader) bool {
+	var reply struct {
+		Result struct {
+			Bounced    []json.RawMessage `json:"permanent_bounces"`
+			Suppressed []json.RawMessage `json:"suppressed_recipients"`
+		} `json:"result"`
+	}
+	if err := json.NewDecoder(r).Decode(&reply); err != nil {
+		return false
+	}
+	return len(reply.Result.Bounced)+len(reply.Result.Suppressed) > 0
 }
 
 // sendGridBody は、SendGrid の v3 Mail Send の要求の本文です（PS-35）。開封とリンクの追跡と、配信停止の文の付け足しは止めます。
@@ -134,6 +157,9 @@ func (m *mailer) send(ctx context.Context, msg mailMessage) *mailError {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == m.accepted {
+		if m.bounced != nil && m.bounced(io.LimitReader(resp.Body, maxMailReply)) {
+			return &mailError{Kind: kindRejected, Status: resp.StatusCode}
+		}
 		return nil
 	}
 	e := &mailError{Kind: statusKind(resp.StatusCode), Status: resp.StatusCode}
