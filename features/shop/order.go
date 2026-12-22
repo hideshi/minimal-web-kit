@@ -22,7 +22,8 @@ func reviewText(chosen, delivered int, zones []ShipZone) string {
 		return "お届け先の都道府県を読めないため、地域を比べられません。"
 	}
 	if chosen == delivered {
-		return "選んだ都道府県とお届け先の都道府県は、どちらも" + prefectureName(chosen) + "です。"
+		// 印は付いた後に自動では外れない。同じ都道府県で印が付くのは、支払いの時に読めなかった注文だけ（needsReview）
+		return "支払いの時はお届け先の都道府県を読み取れませんでしたが、今は読めました。選んだ都道府県と同じ" + prefectureName(chosen) + "なので、送料は変わりません。"
 	}
 	text := "選んだ都道府県（" + prefectureName(chosen) + "）と、お届け先の都道府県（" + prefectureName(delivered) + "）が違います。"
 	from, to := zoneOf(zones, chosen), zoneOf(zones, delivered)

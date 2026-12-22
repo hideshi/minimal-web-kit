@@ -327,6 +327,15 @@ func TestShopOrders_ReviewComparesZones(t *testing.T) {
 			mustNotContain(t, alert[:strings.Index(alert, "</div>")], "¥", "円")
 		})
 	}
+	t.Run("readable after an unreadable payment", func(t *testing.T) {
+		e, _ := newPendingShop(t, checkoutOpts{})
+		e.stripe.set(func(f *fakeStripe) { f.shipping = shippingTo("Atlantis") })
+		e.completed("evt_1", "cs_test_1", http.StatusOK)
+		e.stripe.set(func(f *fakeStripe) { f.shipping = shippingTo("東京都") })
+		body := e.page(e.session("admin"), ordersPath+"/"+e.orderID("cs_test_1"))
+		mustContain(t, body, "<strong>要確認</strong>: 支払いの時はお届け先の都道府県を読み取れませんでしたが、今は読めました。選んだ都道府県と同じ東京都なので、送料は変わりません。")
+		mustNotContain(t, body, "が違います。", reviewMayChange, reviewZonesUnreadable)
+	})
 	t.Run("same prefecture", func(t *testing.T) {
 		e := newCheckoutShop(t, checkoutOpts{})
 		id := e.seedOrder(orderSeed{number: "T-ONE"})
