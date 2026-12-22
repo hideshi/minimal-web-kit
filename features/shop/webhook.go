@@ -146,7 +146,11 @@ func (f *Feature) applyExpired(ctx context.Context, base []any, eventID, session
 	if err != nil || number == "" {
 		return false, err
 	}
-	f.logger.Info("shop order expired", append(base, slog.String("order", number), slog.String("via", via))...)
+	level := slog.LevelInfo
+	if via == viaMissing {
+		level = slog.LevelWarn // 期限切れを確かめずに消した。鍵の取り違えなら、運営者が見る必要がある
+	}
+	f.logger.Log(ctx, level, "shop order expired", append(base, slog.String("order", number), slog.String("via", via))...)
 	return true, nil
 }
 

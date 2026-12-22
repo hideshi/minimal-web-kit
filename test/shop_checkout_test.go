@@ -182,6 +182,7 @@ func (f *fakeStripe) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		if state == "" {
 			w.WriteHeader(http.StatusNotFound)
+			_, _ = io.WriteString(w, `{"error":{"code":"resource_missing"}}`)
 			return
 		}
 		writeJSON(w, full)

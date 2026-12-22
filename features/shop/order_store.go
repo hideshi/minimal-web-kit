@@ -138,7 +138,7 @@ func recordEvent(ctx context.Context, c *sql.Conn, eventID string, now int64) (f
 	return n > 0, err
 }
 
-// ExpirePending は、出来事の記録と、期限の切れた決済の画面の決済待ちの注文を消すことを、1つのトランザクションで行い、
+// ExpirePending は、出来事の記録と、期限の切れた（か、Stripe に無い）決済の画面の決済待ちの注文を消すことを、1つのトランザクションで行い、
 // 消した注文の番号を返します（消さなければ空）。決済待ちでない注文は消しません。
 // 不変条件: SHOP-INV-25、SHOP-INV-26
 func (s *Store) ExpirePending(ctx context.Context, eventID, sessionID string, now int64) (number string, err error) {
@@ -159,20 +159,26 @@ func (s *Store) ExpirePending(ctx context.Context, eventID, sessionID string, no
 	return number, nil
 }
 
-// OverduePending は、期限を過ぎた決済待ちの注文の決済の画面の識別子を、最後に照会した（無ければ作った）のが古い順に limit 件まで返します。
-func (s *Store) OverduePending(ctx context.Context, now int64, limit int) ([]string, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT stripe_session_id FROM shop_orders WHERE status = 'pending' AND stripe_expires_at < ? ORDER BY updated_at, id LIMIT ?`, now, limit)
+// overdueOrder は、期限を過ぎた決済待ちの注文の、決済の画面の識別子と期限です。
+type overdueOrder struct {
+	sessionID string
+	expiresAt int64
+}
+
+// OverduePending は、期限を過ぎた決済待ちの注文を、最後に照会した（無ければ作った）のが古い順に limit 件まで返します。
+func (s *Store) OverduePending(ctx context.Context, now int64, limit int) ([]overdueOrder, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT stripe_session_id, stripe_expires_at FROM shop_orders WHERE status = 'pending' AND stripe_expires_at < ? ORDER BY updated_at, id LIMIT ?`, now, limit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []string
+	var out []overdueOrder
 	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
+		var o overdueOrder
+		if err := rows.Scan(&o.sessionID, &o.expiresAt); err != nil {
 			return nil, err
 		}
-		out = append(out, id)
+		out = append(out, o)
 	}
 	return out, rows.Err()
 }

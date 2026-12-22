@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/http"
 	"time"
 )
 
@@ -13,6 +14,7 @@ const (
 	stripeEventKeepDays = 30               // 受けた出来事の記録を残す日数（J-5）
 	ownerLinkSeconds    = 24 * 3600        // 注文と匿名の所有者の結びつきを、支払いから残す秒数（SHOP-INV-27）
 	sweepQueries        = 20               // 1回に Stripe へ照会する注文の数（J-2）
+	missingKeepSeconds  = 3 * 24 * 3600    // Stripe に無い決済の画面の注文を、期限から残す秒数（通知の再送が終わる長さ。PS-25、Q-61）
 	sweepDeadline       = 30 * time.Second // 照会の全体の期限（J-2。起動を長く止めない）
 )
 
@@ -61,10 +63,11 @@ func (f *Feature) Purge(ctx context.Context) error {
 }
 
 // sweepOverdue は、期限を過ぎた決済待ちの注文を1件ずつ Stripe に照会し、期限切れなら消し、支払われていれば通知の受け口と同じ反映をします
-// （通知が届かなかったときの備え）。どちらとも読めないものは残します。返すのは DB の失敗だけです。
+// （通知が届かなかったときの備え）。Stripe に決済の画面が無ければ、期限から3日で消します（鍵を替えた後に残り、そのブラウザが決済へ
+// 進めなくなるため）。どれとも読めないものは残します。返すのは DB の失敗だけです。
 // 不変条件: SHOP-INV-26
 func (f *Feature) sweepOverdue(ctx context.Context, now int64, c *sweepCount) error {
-	sessions, err := f.store.OverduePending(ctx, now, sweepQueries)
+	orders, err := f.store.OverduePending(ctx, now, sweepQueries)
 	if err != nil {
 		c.fail(err)
 		return err
@@ -77,31 +80,37 @@ func (f *Feature) sweepOverdue(ctx context.Context, now int64, c *sweepCount) er
 	asking, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	var dbErrs []error
-	for _, id := range sessions {
+	for _, o := range orders {
+		id := o.sessionID
 		if asking.Err() != nil {
 			break
 		}
 		s, err := f.stripe.readPayment(asking, id)
-		if err == nil {
-			switch {
-			case s.PaymentStatus == "paid":
-				if err := f.applyPaid(ctx, nil, "", s, now); err != nil {
-					c.fail(err)
-					dbErrs = append(dbErrs, err)
-				} else {
-					c.paid++
-				}
-				continue
-			case s.Status == "expired":
-				removed, err := f.applyExpired(ctx, nil, "", id, viaSweep, now)
-				if err != nil {
-					c.fail(err)
-					dbErrs = append(dbErrs, err)
-				} else if removed {
-					c.expired++
-				}
-				continue
+		via := ""
+		if err == nil && s.Status == "expired" {
+			via = viaSweep
+		} else if sessionMissing(err) && now-o.expiresAt >= missingKeepSeconds {
+			via = viaMissing
+		}
+		switch {
+		case err == nil && s.PaymentStatus == "paid":
+			if err := f.applyPaid(ctx, nil, "", s, now); err != nil {
+				c.fail(err)
+				dbErrs = append(dbErrs, err)
+			} else {
+				c.paid++
 			}
+			continue
+		case via != "":
+			removed, err := f.applyExpired(ctx, nil, "", id, via, now)
+			if err != nil {
+				c.fail(err)
+				dbErrs = append(dbErrs, err)
+			} else if removed {
+				c.expired++
+			}
+			continue
+		case err == nil:
 			err = &stripeError{Kind: kindUnexpected} // 期限を過ぎたのに、終わっていないか、終わったのに未払い
 		}
 		c.fail(err)
@@ -114,6 +123,12 @@ func (f *Feature) sweepOverdue(ctx context.Context, now int64, c *sweepCount) er
 		}
 	}
 	return errors.Join(dbErrs...)
+}
+
+// sessionMissing は、Stripe が「その決済の画面は無い」と答えたか（404 で、コードが resource_missing）です。ほかの 404 は含めません。
+func sessionMissing(err error) bool {
+	var se *stripeError
+	return errors.As(err, &se) && se.Status == http.StatusNotFound && se.Code == "resource_missing"
 }
 
 // sharedFailure は、残りの注文でも同じになる失敗（鍵の誤り、回数の制限、届かない、時間切れ）かです。その回の照会をやめ、次の回に回します。

@@ -45,6 +45,7 @@ const (
 const (
 	viaWebhook = "webhook" // 期限切れの通知
 	viaSweep   = "sweep"   // 定期の片づけの照会
+	viaMissing = "missing" // 期限から3日たっても、Stripe に決済の画面が無い
 )
 
 // failureAttrs は、失敗を記録の欄（kind と、相手の失敗なら status・code）にします。エラーの文は出しません（L-2・L-13・L-16）。

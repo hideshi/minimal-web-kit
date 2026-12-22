@@ -2,7 +2,7 @@
 <h1>{{.Title}}</h1>
 {{with .Order}}
 <div class="card"><p>ご注文番号: <strong>{{.Number}}</strong></p>{{if not .Pending}}<p>この番号を控えてください。お問い合わせのときにお伝えください。</p>{{end}}</div>
-{{if .Pending}}<p>お支払いの手続きは終わっています。確認には少し時間がかかることがあります。少し待ってから、この画面を開き直してください。</p>
+{{if .Pending}}<p>お支払いがお済みの場合、確認には少し時間がかかることがあります。少し待ってから、この画面を開き直してください。</p>
 {{else}}<h2>この後の流れ</h2>
 <p>受け取り方: {{.MethodName}}</p>
 {{with .MethodDescription}}<p>{{.}}</p>{{end}}

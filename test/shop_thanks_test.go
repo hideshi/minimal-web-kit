@@ -106,7 +106,7 @@ func TestShopThanks_OwnerSeesTheOrder(t *testing.T) {
 	number := e.orderNumber("cs_test_1")
 	body := b.thanks("cs_test_1")
 	mustContain(t, body, thanksWaitHead, "ご注文番号: <strong>"+number+"</strong>",
-		"お支払いの手続きは終わっています。確認には少し時間がかかることがあります。少し待ってから、この画面を開き直してください。", `href="/catalog"`)
+		"お支払いがお済みの場合、確認には少し時間がかかることがあります。少し待ってから、この画面を開き直してください。", `href="/catalog"`)
 	mustNotContain(t, body, thanksPaidHead)
 	if e.pending() != 1 || e.paid() != 0 || b.lines()[e.it.A] != 1 || e.stripe.readCount() != 0 {
 		t.Errorf("opening the page changed something: pending %d, paid %d, cart %v, reads %d", e.pending(), e.paid(), b.lines(), e.stripe.readCount())
@@ -452,6 +452,63 @@ func TestShopSweep_KeepsWhatItCannotRead(t *testing.T) {
 			e.sweep()
 			if e.orders() != 0 {
 				t.Error("the next sweep did not remove it")
+			}
+		})
+	}
+}
+
+// TestShopSweep_MissingForThreeDays は、Stripe に決済の画面が無いと言われる決済待ちの注文を、期限から3日までは残し、3日たったら消して
+// 記録に出し、そのブラウザがまた決済へ進めることを確かめます（TC-247。Q-61）。
+// 不変条件: SHOP-INV-26
+func TestShopSweep_MissingForThreeDays(t *testing.T) {
+	const threeDays = 3 * 24 * time.Hour
+	start := func(t *testing.T, after time.Duration, set func(*fakeStripe)) *checkoutShop {
+		e, _ := newPendingShop(t, checkoutOpts{})
+		var expires int64
+		if err := e.run.db.QueryRow("SELECT stripe_expires_at FROM shop_orders").Scan(&expires); err != nil {
+			t.Fatal(err)
+		}
+		e.stripe.set(set)
+		e.now = time.Unix(expires, 0).Add(after)
+		e.sweep()
+		return e
+	}
+	missing := func(f *fakeStripe) { f.states["cs_test_1"] = "" }
+	t.Run("3日の1秒前は残す", func(t *testing.T) {
+		e := start(t, threeDays-time.Second, missing)
+		if s := e.logLines("shop sweep"); e.pending() != 1 || len(s) != 1 || !strings.Contains(s[0], "failed=1 kind=rejected status=404 code=resource_missing") {
+			t.Fatalf("pending %d, L-13 = %q", e.pending(), s)
+		}
+		e.now = e.now.Add(time.Second)
+		e.sweep()
+		if e.orders() != 0 {
+			t.Error("three days later the order is still there")
+		}
+	})
+	t.Run("ちょうど3日で消す", func(t *testing.T) {
+		e := start(t, threeDays, missing)
+		if e.orders() != 0 {
+			t.Fatalf("orders %d", e.orders())
+		}
+		if s := e.logLines("shop order expired"); len(s) != 1 || !strings.Contains(s[0], "level=WARN") || !strings.Contains(s[0], "via=missing") {
+			t.Errorf("L-6 = %q", s)
+		}
+		if s := e.logLines("shop sweep"); len(s) != 1 || !strings.Contains(s[0], "expired=1 ") || !strings.Contains(s[0], "failed=0") {
+			t.Errorf("L-13 = %q", s)
+		}
+	})
+	for _, c := range []struct {
+		name string
+		set  func(*fakeStripe)
+	}{
+		{"500", func(f *fakeStripe) { f.readStatus = 500 }},
+		{"鍵の誤り", func(f *fakeStripe) { f.readStatus = 401 }},
+		{"コードの無い404", func(f *fakeStripe) { f.readStatus = 404 }},
+		{"まだ開いている", func(f *fakeStripe) { f.states["cs_test_1"] = "open" }},
+	} {
+		t.Run(c.name+"なら3日を過ぎても残す", func(t *testing.T) {
+			if e := start(t, threeDays+time.Hour, c.set); e.pending() != 1 {
+				t.Errorf("pending %d", e.pending())
 			}
 		})
 	}
