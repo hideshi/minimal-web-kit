@@ -64,7 +64,12 @@ func (s *sharedShop) shippedAgo(id string, ago time.Duration) {
 }
 
 func sharedMismatch(numbers string) string {
-	return `id="order-tracking-error">送り状番号 ` + sharedNumber + ` は注文 ` + numbers + ` にも入っています。お届け先の氏名か住所が違うため、まとめられません。別々に梱包し、別の送り状番号を入れてください。`
+	return `id="order-tracking-error">送り状番号 ` + sharedNumber + ` は注文 ` + numbers + ` にも入っています。お届け先の氏名か住所が違うため、まとめられません。書き方が違うだけでも、まとめられません。別々に梱包し、別の送り状番号を入れてください。`
+}
+
+// sharedNever は、待っても確かめられない（届け先に氏名か番地が無い、Stripe に無い）ときの文です（Q-69）。
+func sharedNever(number string) string {
+	return `id="order-tracking-error">送り状番号 ` + sharedNumber + ` は注文 ` + number + ` にも入っています。お届け先が同じかを確かめられないため、まとめられません。別々に梱包し、別の送り状番号を入れてください。`
 }
 
 func sharedUnreadable(number string) string {
@@ -186,19 +191,22 @@ func TestShopOrderShared_Unreadable(t *testing.T) {
 	for _, c := range []struct {
 		name  string
 		order string // 失敗を記録する注文
+		want  func(string) string
 		fail  func(f *fakeStripe)
 	}{
-		{"503", "T-B", func(f *fakeStripe) { f.readStatus = http.StatusServiceUnavailable }},
-		{"400", "T-B", func(f *fakeStripe) { f.readStatus = http.StatusBadRequest }},
-		{"時間切れ", "T-B", func(f *fakeStripe) { f.readDelay = 3 * time.Second }},
-		{"相手の注文だけ読めない", "T-A", func(f *fakeStripe) { f.readFail = map[string]int{"cs_test_T_A": http.StatusNotFound} }},
-		{"氏名が無い", "T-B", func(f *fakeStripe) { f.ships["cs_test_T_A"], f.ships["cs_test_T_B"] = noName, noName }},
-		{"届け先が無い", "T-A", func(f *fakeStripe) { f.ships["cs_test_T_A"] = map[string]any{} }},
+		{"503", "T-B", sharedUnreadable, func(f *fakeStripe) { f.readStatus = http.StatusServiceUnavailable }},
+		{"400", "T-B", sharedUnreadable, func(f *fakeStripe) { f.readStatus = http.StatusBadRequest }},
+		{"応答の形が違う", "T-B", sharedUnreadable, func(f *fakeStripe) { f.readBody = "<html>" }},
+		{"時間切れ", "T-B", sharedUnreadable, func(f *fakeStripe) { f.readDelay = 3 * time.Second }},
+		{"相手の注文だけ読めない", "T-A", sharedUnreadable, func(f *fakeStripe) { f.readFail = map[string]int{"cs_test_T_A": http.StatusBadGateway} }},
+		{"相手の決済が Stripe に無い", "T-A", sharedNever, func(f *fakeStripe) { f.readFail = map[string]int{"cs_test_T_A": http.StatusNotFound} }},
+		{"氏名が無い", "T-B", sharedNever, func(f *fakeStripe) { f.ships["cs_test_T_A"], f.ships["cs_test_T_B"] = noName, noName }},
+		{"届け先が無い", "T-A", sharedNever, func(f *fakeStripe) { f.ships["cs_test_T_A"] = map[string]any{} }},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			s := newSharedShop(t)
 			s.stripe.set(c.fail)
-			s.noAddressee(s.refusedEdit(s.admin, s.b, editForm("paid", "shipped", sharedYamato, "", sharedNumber), sharedUnreadable("T-A")))
+			s.noAddressee(s.refusedEdit(s.admin, s.b, editForm("paid", "shipped", sharedYamato, "", sharedNumber), c.want("T-A")))
 			s.rejected(1, "shared_unreadable", "T-B", "T-A")
 			if lines := s.logLines("shop stripe read failed"); len(lines) != 1 || !strings.Contains(lines[0], "stage=compare") || !strings.Contains(lines[0], "order="+c.order) {
 				t.Errorf("L-12 = %v", lines)

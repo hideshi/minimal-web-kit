@@ -33,17 +33,20 @@ func (a addressee) normalized() addressee {
 		State: plainText(a.State), City: plainText(a.City), Line1: plainText(a.Line1), Line2: plainText(a.Line2)}
 }
 
-// plainText は、全角の英数字と記号を半角に、横棒の種類を「-」にそろえ、空白を除きます。長音の記号は変えません。
+// plainText は、全角の英数字と記号を半角に、横棒の種類を「-」にそろえ、空白を除きます。長音の記号は、数字のすぐ後にあるときだけ
+// 横棒とみなします（番地の「1ー2ー3」。名前や建物の名前の長音は変えない。Q-69）。
 func plainText(s string) string {
+	var last rune // 1つ前に残した字
 	return strings.Map(func(r rune) rune {
 		switch {
 		case unicode.IsSpace(r):
 			return -1
 		case r >= '！' && r <= '～':
-			return r - '！' + '!'
-		case strings.ContainsRune("‐‑–—―−", r):
-			return '-'
+			r = r - '！' + '!'
+		case strings.ContainsRune("‐‑–—―−", r), strings.ContainsRune("ーｰ", r) && last >= '0' && last <= '9':
+			r = '-'
 		}
+		last = r
 		return r
 	}, s)
 }

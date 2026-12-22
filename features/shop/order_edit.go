@@ -250,6 +250,9 @@ func (f *Feature) compareShared(w http.ResponseWriter, r *http.Request, o orderD
 	defer cancel()
 	unreadable := func(number string, err error, with sharedOrder) (string, string, string) {
 		f.logger.Warn("shop stripe read failed", append([]any{web.RequestIDAttr(w), slog.String("order", number), slog.String("stage", stageCompare)}, failureAttrs(err)...)...)
+		if neverReadable(err) {
+			return sharedUnreadable, "送り状番号 " + with.Tracking + " は注文 " + with.Number + " にも入っています。お届け先が同じかを確かめられないため、まとめられません。別々に梱包し、別の送り状番号を入れてください。", with.Number
+		}
 		return sharedUnreadable, "送り状番号 " + with.Tracking + " は注文 " + with.Number + " にも入っています。お届け先が同じかを Stripe から確かめられなかったため、保存していません。時間をおいて、もう一度保存してください。", with.Number
 	}
 	own, err := f.stripe.readAddressee(ctx, o.SessionID)
@@ -277,7 +280,7 @@ func (f *Feature) compareShared(w http.ResponseWriter, r *http.Request, o orderD
 	if tracking == "" {
 		return "", "", ""
 	}
-	return sharedMismatch, "送り状番号 " + tracking + " は注文 " + strings.Join(others, "、") + " にも入っています。お届け先の氏名か住所が違うため、まとめられません。別々に梱包し、別の送り状番号を入れてください。", strings.Join(others, ",")
+	return sharedMismatch, "送り状番号 " + tracking + " は注文 " + strings.Join(others, "、") + " にも入っています。お届け先の氏名か住所が違うため、まとめられません。書き方が違うだけでも、まとめられません。別々に梱包し、別の送り状番号を入れてください。", strings.Join(others, ",")
 }
 
 // handleClearReview は、注文の要確認の印を外します（TR-11）。印が無ければ何もしません。

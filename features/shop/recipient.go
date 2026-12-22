@@ -2,6 +2,7 @@ package shop
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -73,6 +74,15 @@ func (c *stripeClient) sessionRecipient(ctx context.Context, id string) (session
 	return s, nil
 }
 
+// errNoAddressee は、Stripe の応答に、比べるのに要る氏名か番地が無いことです。待っても直りません。
+var errNoAddressee = fmt.Errorf("shop: no addressee: %w", &stripeError{Kind: kindUnexpected})
+
+// neverReadable は、届け先を読めない失敗が、待っても直らないもの（氏名か番地が無い、決済の画面が Stripe に無い）かです。
+func neverReadable(err error) bool {
+	var e *stripeError
+	return errors.Is(err, errNoAddressee) || errors.As(err, &e) && e.Status == http.StatusNotFound
+}
+
 // readAddressee は、同じ送り状番号の照らし合わせのために、届け先の氏名と住所だけを読みます。氏名か番地が無ければ、読めなかったことにします。
 // 不変条件: SHOP-INV-29、SHOP-INV-66
 func (c *stripeClient) readAddressee(ctx context.Context, id string) (addressee, error) {
@@ -83,7 +93,7 @@ func (c *stripeClient) readAddressee(ctx context.Context, id string) (addressee,
 	to := s.Collected.Shipping
 	a := addressee{Name: to.Name, Country: to.Address.Country, Postal: to.Address.Postal, State: to.Address.State, City: to.Address.City, Line1: to.Address.Line1, Line2: to.Address.Line2}
 	if !a.complete() {
-		return addressee{}, &stripeError{Kind: kindUnexpected}
+		return addressee{}, errNoAddressee
 	}
 	return a, nil
 }

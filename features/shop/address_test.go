@@ -34,7 +34,9 @@ func TestSameAddressee(t *testing.T) {
 		{"建物が片方だけ空", with(func(a *addressee) { a.Line2 = "" }), false},
 		{"国が違う", with(func(a *addressee) { a.Country = "US" }), false},
 		{"半角のカタカナ", with(func(a *addressee) { a.Line2 = "ABﾋﾞﾙ 405" }), false},
-		{"長音は横棒にしない", with(func(a *addressee) { a.Line1 = "見本町1ー2ー3" }), false},
+		{"数字のすぐ後の長音は横棒", with(func(a *addressee) { a.Line1 = "見本町1ー2ー3" }), true},
+		{"数字のすぐ後の長音（全角の数字、半角の長音、空白）", with(func(a *addressee) { a.Line1 = "見本町１ ー２ｰ３" }), true},
+		{"数字の後でない長音は別の字", with(func(a *addressee) { a.Line2 = "ABビルー405" }), false},
 	} {
 		if got := sameAddressee(base, c.b); got != c.want {
 			t.Errorf("%s: %v, want %v", c.name, got, c.want)
@@ -42,6 +44,11 @@ func TestSameAddressee(t *testing.T) {
 		if got := sameAddressee(c.b, base); got != c.want {
 			t.Errorf("%s（逆）: %v, want %v", c.name, got, c.want)
 		}
+	}
+	dash, long := base, base
+	dash.Line2, long.Line2 = "タワ-405", "タワー405"
+	if sameAddressee(dash, long) {
+		t.Error("a long vowel in a name is taken for a hyphen")
 	}
 	if sameAddressee(addressee{}, addressee{}) {
 		t.Error("two empty addressees are the same")
