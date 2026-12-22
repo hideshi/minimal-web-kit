@@ -164,7 +164,7 @@ func (m *mailer) send(ctx context.Context, msg mailMessage) *mailError {
 	}
 	e := &mailError{Kind: statusKind(resp.StatusCode), Status: resp.StatusCode}
 	if e.Kind == kindRateLimited {
-		e.Wait = retryAfter(resp.Header.Get("Retry-After"), m.now())
+		e.Wait = max(retryAfter(resp.Header.Get("Retry-After"), m.now()), untilReset(resp.Header.Get("X-RateLimit-Reset"), m.now()))
 	}
 	return e
 }
@@ -178,6 +178,15 @@ func retryAfter(value string, now time.Time) time.Duration {
 		wait = time.Duration(min(n, int64(maxMailWait/time.Second))) * time.Second
 	}
 	return max(0, min(wait, maxMailWait))
+}
+
+// untilReset は、X-RateLimit-Reset の見出し（制限が戻る時刻。UNIX 秒。SendGrid。PS-36）までの待ち時間です。読めないか過ぎていれば 0、長すぎれば maxMailWait です。
+func untilReset(value string, now time.Time) time.Duration {
+	at, err := strconv.ParseInt(value, 10, 64)
+	if err != nil {
+		return 0
+	}
+	return time.Duration(max(0, min(at-now.Unix(), int64(maxMailWait/time.Second)))) * time.Second
 }
 
 // mailAddress は、宛先か差出人に使える1つのメールアドレスの形かです。空白・制御文字・名前つきの形・複数のアドレスを断ります。

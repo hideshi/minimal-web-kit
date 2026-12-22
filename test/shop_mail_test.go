@@ -49,6 +49,7 @@ type fakeMail struct {
 	statuses   []int // 先頭から1つずつ返す。空なら、そのサービスの成功の状態コード
 	always     int   // 0 でなければ、いつもこの状態コード
 	retryAfter string
+	reset      string // X-RateLimit-Reset（SendGrid）
 	delay      time.Duration
 	location   string
 	onSend     func()
@@ -72,7 +73,7 @@ func (f *fakeMail) serve(w http.ResponseWriter, r *http.Request) {
 	if len(f.statuses) > 0 {
 		status, f.statuses = f.statuses[0], f.statuses[1:]
 	}
-	retryAfter, delay, location, hook, stall := f.retryAfter, f.delay, f.location, f.onSend, f.stall
+	retryAfter, reset, delay, location, hook, stall := f.retryAfter, f.reset, f.delay, f.location, f.onSend, f.stall
 	if f.reply != "" {
 		body = []byte(f.reply)
 	}
@@ -95,6 +96,9 @@ func (f *fakeMail) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	if retryAfter != "" {
 		w.Header().Set("Retry-After", retryAfter)
+	}
+	if reset != "" {
+		w.Header().Set("X-RateLimit-Reset", reset)
 	}
 	if location != "" {
 		w.Header().Set("Location", location)
@@ -427,6 +431,34 @@ func TestShopMail_RetryAfterIsBounded(t *testing.T) {
 	e.runOnce()
 	if r := e.row(id, "acceptance"); r.nextAt != e.now.Add(10*time.Minute).Unix() {
 		t.Errorf("Retry-After date: next in %ds, want 600", r.nextAt-e.now.Unix())
+	}
+}
+
+// TestShopMail_RateLimitReset は、SendGrid が 429 で示す、制限が戻る時刻（X-RateLimit-Reset。UNIX 秒。PS-36）まで待つことを確かめます。
+// 時計がずれていて過ぎた時刻なら間隔を、遠すぎる時刻なら1日を使います。
+func TestShopMail_RateLimitReset(t *testing.T) {
+	for name, c := range map[string]struct {
+		reset func(now time.Time) string
+		retry string
+		want  time.Duration
+	}{
+		"later":    {func(now time.Time) string { return strconv.FormatInt(now.Add(10*time.Minute).Unix(), 10) }, "", 10 * time.Minute},
+		"past":     {func(now time.Time) string { return strconv.FormatInt(now.Add(-time.Hour).Unix(), 10) }, "", time.Minute},
+		"far":      {func(time.Time) string { return "99999999999999999" }, "", 24 * time.Hour},
+		"not time": {func(time.Time) string { return "soon" }, "", time.Minute},
+		"both":     {func(now time.Time) string { return strconv.FormatInt(now.Add(10*time.Minute).Unix(), 10) }, "1200", 20 * time.Minute},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newMailShop(t, map[string]string{"MAIL_PROVIDER": "sendgrid"}, nil)
+			e.mail.set(func(f *fakeMail) {
+				f.always, f.retryAfter, f.reset = http.StatusTooManyRequests, c.retry, c.reset(e.now)
+			})
+			id := e.waiting("T-RESET")
+			e.runOnce()
+			if r := e.row(id, "acceptance"); r.nextAt != e.now.Add(c.want).Unix() {
+				t.Errorf("next in %ds, want %s", r.nextAt-e.now.Unix(), c.want)
+			}
+		})
 	}
 }
 
