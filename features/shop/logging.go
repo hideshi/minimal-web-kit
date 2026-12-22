@@ -18,8 +18,18 @@ const (
 	stageStripeCompensate = "stripe_compensate"
 )
 
-// 届け先を読めなかった場面（L-12 の stage）。照らし合わせとメールの送信は、その作業で足す。
-const stageDetail = "detail" // 注文の詳細
+// 届け先を読めなかった場面（L-12 の stage）。メールの送信は、その作業で足す。
+const (
+	stageDetail  = "detail"  // 注文の詳細
+	stageCompare = "compare" // 同じ送り状番号の照らし合わせ
+)
+
+// 同じ送り状番号の照らし合わせで保存しなかった理由（L-8 の reason）。
+const (
+	sharedMismatch   = "shared_mismatch"   // 届け先の氏名か住所が違う
+	sharedUnreadable = "shared_unreadable" // 届け先を読めない
+	sharedChanged    = "shared_changed"    // 比べた後、保存の前に、同じ番号の注文が増えた
+)
 
 // 失敗の種類（L-2・L-13・L-16 の kind）。
 const (

@@ -56,6 +56,8 @@ type Feature struct {
 	checkoutLocks    map[string]*ownerLock
 	// sweepDeadline は、試験が差し替えた、期限切れの注文の照会の全体の期限（0 なら既定）
 	sweepDeadline time.Duration
+	// beforeOrderSave は、試験が注文の保存の直前に挟む処理（nil なら何もしない）
+	beforeOrderSave func()
 }
 
 // TestHooks は、試験が差し替える時刻・乱数・Stripe の時間切れです（design.md の DD-2 の R-12 と「試験のための入口」）。
@@ -70,6 +72,8 @@ type TestHooks struct {
 	CheckoutDeadline time.Duration
 	// SweepDeadline は、期限切れの注文の照会（定期の片づけ）の全体の期限です（0 なら既定）。
 	SweepDeadline time.Duration
+	// BeforeOrderSave は、注文の編集で、送り状番号の照らし合わせの後、保存の前に呼びます。
+	BeforeOrderSave func()
 }
 
 // SetTestHooks は、試験のための差し替えを入れます。Init の前でも後でも呼べます。
@@ -88,6 +92,9 @@ func (f *Feature) SetTestHooks(h TestHooks) {
 	}
 	if h.SweepDeadline > 0 {
 		f.sweepDeadline = h.SweepDeadline
+	}
+	if h.BeforeOrderSave != nil {
+		f.beforeOrderSave = h.BeforeOrderSave
 	}
 	if h.StripeTimeout > 0 {
 		f.stripeTimeout = h.StripeTimeout

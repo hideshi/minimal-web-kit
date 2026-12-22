@@ -71,7 +71,7 @@
     </tbody>
   </table>
 </div>
-{{with .PaymentURL}}<p><a href="{{.}}" target="_blank" rel="noopener noreferrer">Stripe でこの支払いを開く（返金もここから）</a></p>{{end}}
+{{with .PaymentURL}}<p><a href="{{.}}" target="_blank" rel="noopener noreferrer">Stripe でこの支払いを開く</a></p>{{end}}
 <h2>{{if .Order.NeedsAddress}}お届け先{{else}}ご連絡先{{end}}</h2>
 {{if .Unreadable}}<div class="alert alert-warning">
   <p>{{if .Order.NeedsAddress}}お届け先{{else}}ご連絡先{{end}}を Stripe から読めませんでした。時間をおいて、この画面を開き直してください。</p>

@@ -42,6 +42,7 @@ type checkoutStripe struct {
 	deliver string            // 空でなければ、状態を読む応答の届け先の都道府県（TASK-11 の E2E-11）
 	numbers map[string]string // 決済の画面の識別子 → metadata の注文番号
 	broken  bool              // 状態を読む要求に 503 を返す
+	line1   map[string]string // 決済の画面の識別子 → 届け先の番地（ある画面だけ。TASK-13 の E2E-12）
 }
 
 func newCheckoutStripe(t *testing.T) *checkoutStripe {
@@ -106,7 +107,7 @@ func (s *checkoutStripe) serve(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/checkout/sessions/"):
 		id := strings.TrimPrefix(r.URL.Path, "/v1/checkout/sessions/")
 		s.mu.Lock()
-		state, deliver, broken, number := s.states[id], s.deliver, s.broken, s.numbers[id]
+		state, deliver, broken, number, line1 := s.states[id], s.deliver, s.broken, s.numbers[id], s.line1[id]
 		s.mu.Unlock()
 		if broken {
 			w.WriteHeader(http.StatusServiceUnavailable)
@@ -116,9 +117,12 @@ func (s *checkoutStripe) serve(w http.ResponseWriter, r *http.Request) {
 		if state == "complete" {
 			body["payment_status"], body["payment_intent"] = "paid", "pi_"+id
 		}
+		if line1 == "" {
+			line1 = "見本町1-2-3"
+		}
 		if deliver != "" {
 			body["collected_information"] = map[string]any{"shipping_details": map[string]any{"name": "見本 花子",
-				"address": map[string]any{"country": "JP", "postal_code": "100-0001", "state": deliver, "city": "見本市中央区", "line1": "見本町1-2-3", "line2": "見本ビル 405"}}}
+				"address": map[string]any{"country": "JP", "postal_code": "100-0001", "state": deliver, "city": "見本市中央区", "line1": line1, "line2": "見本ビル 405"}}}
 			body["customer_details"] = map[string]any{"name": "見本 花子", "email": "hanako@example.test", "phone": "+819000000000"}
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -387,4 +391,49 @@ func TestCheckout_ReviewIsShownToTheAdmin(t *testing.T) {
 	if f.orders("shipped") != 1 {
 		t.Error("the order is not shipped")
 	}
+}
+
+// TestCheckout_SharedTrackingNumber は、発送済みの注文 A と同じ運送会社と送り状番号を、届け先が同じ注文 B には保存でき、違う注文 C には
+// 保存できず、Stripe から読めないときは確かめられなかったことが出ることを確かめます（E2E-12。AC-75・AC-77・AC-78）。
+func TestCheckout_SharedTrackingNumber(t *testing.T) {
+	s := newCheckoutStripe(t)
+	s.deliver, s.line1 = "東京都", map[string]string{"cs_e2e_C": "見本町1-2-4"}
+	f := newCartFixture(t, "SHOP_STRIPE_API_BASE", s.srv.URL)
+	now, ids := time.Now().Unix(), map[string]int64{}
+	for _, name := range []string{"A", "B", "C"} {
+		res, err := f.db.Exec(`INSERT INTO shop_orders (number, status, method_name, needs_address, pref_code, items_total_yen, shipping_yen, total_yen, stripe_session_id, stripe_expires_at, consent, created_at, paid_at, updated_at)
+			VALUES (?, 'paid', '宅配便', 1, 13, 3000, 800, 3800, ?, ?, 0, ?, ?, ?)`, "ORD-E2E-"+name, "cs_e2e_"+name, now, now, now, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids[name], _ = res.LastInsertId()
+	}
+	b := newCheckoutBrowser(t, s)
+	admin, _ := authtest.NewAccountSession(t, f.db, "admin")
+	b.do(t, siteCookie(f.origin, admin))
+	ship := func(name string) {
+		b.do(t, chromedp.Navigate(fmt.Sprintf("%s/admin/shop/orders/%d/edit", f.origin, ids[name])),
+			chromedp.Click(`input[name="status"][value="shipped"]`), chromedp.Click(`input[name="carrier"][value="ヤマト運輸"]`),
+			chromedp.SendKeys(`textarea[name="tracking"]`, "1111-2222-3333"), chromedp.Click("main form button[type=submit]"))
+	}
+	for _, name := range []string{"A", "B"} {
+		ship(name)
+		b.waitFor(t, `document.body.textContent.includes("保存しました。") && document.body.textContent.includes("1111-2222-3333")`)
+	}
+	refused := func(want string) {
+		ship("C")
+		b.waitFor(t, `document.getElementById("order-tracking-error") && document.getElementById("order-tracking-error").textContent.includes("`+want+`")`)
+		page := evaluate[string](t, b, `document.body.textContent`)
+		if !strings.Contains(page, "注文 ORD-E2E-A") || strings.Contains(page, "見本 花子") || strings.Contains(page, "見本町") {
+			t.Errorf("the page lacks the other order or has its addressee: %q", page)
+		}
+		if f.orders("shipped") != 2 || f.orders("paid") != 1 {
+			t.Error("the refused order changed")
+		}
+	}
+	refused("お届け先の氏名か住所が違うため、まとめられません。")
+	s.mu.Lock()
+	s.broken = true
+	s.mu.Unlock()
+	refused("Stripe から確かめられなかったため、保存していません。")
 }

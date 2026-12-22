@@ -340,7 +340,7 @@ func shopTable(name string) string {
 // TestShop_JudgmentFilesArePure は、業務の判断のファイルが、DB・HTTP・今の時刻を参照しないことを確かめます（TC-188、design.md の DD-2）。
 // 業務の判断のファイルを足す作業（注文の遷移、届け先の比べ方）は、この一覧に足す。
 func TestShop_JudgmentFilesArePure(t *testing.T) {
-	for _, name := range []string{"calc.go", "order.go", "prefectures.go"} {
+	for _, name := range []string{"address.go", "calc.go", "order.go", "prefectures.go"} {
 		path := filepath.Join("..", "features", "shop", name)
 		file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
 		if err != nil {

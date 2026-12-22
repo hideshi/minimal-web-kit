@@ -3,6 +3,7 @@ package shop
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"slices"
 
@@ -346,11 +347,60 @@ func (s *Store) SavePendingOrder(ctx context.Context, o newOrder, now int64) err
 // errOrderMoved は、保存しようとした注文の状態が、画面を開いたときと変わっていたことです。
 var errOrderMoved = errors.New("shop: the order status changed")
 
+// sharedOrder は、同じ運送会社・同じ送り状番号の、ほかの注文です。
+type sharedOrder struct {
+	Tracking  string
+	ID        int64
+	Number    string
+	SessionID string
+}
+
+// errOrderShared は、比べていないほかの注文に、同じ送り状番号が入っていたことです。
+type errOrderShared struct{ With sharedOrder }
+
+func (errOrderShared) Error() string { return "shop: another order has the same tracking number" }
+
+// sharedWindow は、同じ送り状番号を比べる相手の範囲です。発送済みにしてからこの時間の内の注文とだけ比べます（Q-36 の P-8）。
+const sharedWindow = 30 * 24 * 60 * 60
+
+// SharedOrders は、ch の運送会社と送り状番号のどれかを持つほかの注文を、ch の番号の順、注文の順に返します。比べなくてよい保存なら空です。
+func (s *Store) SharedOrders(ctx context.Context, o orderDetail, ch orderChange, now int64) ([]sharedOrder, error) {
+	if !needsCompare(o.Status, o.Carrier, o.Parcels, ch) {
+		return nil, nil
+	}
+	return sharedOrders(ctx, s.db, o.ID, ch, now)
+}
+
+func sharedOrders(ctx context.Context, q queryer, id int64, ch orderChange, now int64) ([]sharedOrder, error) {
+	numbers, err := json.Marshal(ch.Parcels)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := q.QueryContext(ctx, `SELECT p.tracking_no, o.id, o.number, o.stripe_session_id
+		FROM shop_orders o JOIN shop_parcels p ON p.order_id = o.id JOIN json_each(?) n ON n.value = p.tracking_no
+		WHERE o.shipped_at >= ? AND o.carrier = ? AND o.id <> ? ORDER BY n.key, o.id`, string(numbers), now-sharedWindow, ch.Carrier, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []sharedOrder
+	for rows.Next() {
+		var o sharedOrder
+		if err := rows.Scan(&o.Tracking, &o.ID, &o.Number, &o.SessionID); err != nil {
+			return nil, err
+		}
+		out = append(out, o)
+	}
+	return out, rows.Err()
+}
+
 // SaveOrder は、注文の状態・運送会社・送り状番号を1つのトランザクションで保存し、何か変えたかを返します。遷移の可否は呼ぶ側が
 // ch.Before について確かめておきます。今の状態が ch.Before でなければ errOrderMoved で、何も書きません。
+// compared は、同じ送り状番号で、届け先が同じと確かめたほかの注文です。保存のトランザクションの中で読み直し、確かめていない注文が
+// あれば errOrderShared で、何も書きません。
 // 発送の時刻は、発送済みになったときに入れ、発送済みから戻したら消します。
 // 不変条件: SHOP-INV-32、SHOP-INV-65、SHOP-INV-66
-func (s *Store) SaveOrder(ctx context.Context, id int64, ch orderChange, now int64) (changed bool, err error) {
+func (s *Store) SaveOrder(ctx context.Context, id int64, ch orderChange, compared []sharedOrder, now int64) (changed bool, err error) {
 	err = store.Atomic(ctx, s.db, func(c *sql.Conn) error {
 		changed = false
 		var status, carrier string
@@ -370,6 +420,17 @@ func (s *Store) SaveOrder(ctx context.Context, id int64, ch orderChange, now int
 		}
 		if status == ch.Status && carrier == ch.Carrier && slices.Equal(parcels, ch.Parcels) {
 			return nil
+		}
+		if needsCompare(status, carrier, parcels, ch) {
+			shared, err := sharedOrders(ctx, c, id, ch, now)
+			if err != nil {
+				return err
+			}
+			for _, o := range shared {
+				if !slices.Contains(compared, o) {
+					return errOrderShared{o}
+				}
+			}
 		}
 		if _, err := c.ExecContext(ctx, `UPDATE shop_orders SET status = ?, carrier = ?, updated_at = ?,
 				shipped_at = CASE WHEN ? <> 'shipped' THEN NULL WHEN status = 'shipped' THEN shipped_at ELSE ? END

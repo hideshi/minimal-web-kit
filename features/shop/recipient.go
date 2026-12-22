@@ -27,6 +27,11 @@ const redactedRecipient = "[redacted]"
 // Format は、fmt のどの書式でも値を伏せます（エラーの文に混ざるのを防ぐ）。
 func (recipient) Format(s fmt.State, _ rune) { _, _ = io.WriteString(s, redactedRecipient) }
 
+// Format と LogValue は、比べるために読んだ届け先も同じく伏せます。
+func (addressee) Format(s fmt.State, _ rune) { _, _ = io.WriteString(s, redactedRecipient) }
+
+func (addressee) LogValue() slog.Value { return slog.StringValue(redactedRecipient) }
+
 // LogValue は、記録に出る値を伏せます。
 func (recipient) LogValue() slog.Value { return slog.StringValue(redactedRecipient) }
 
@@ -37,11 +42,12 @@ type sessionRecipient struct {
 		Shipping struct {
 			Name    string `json:"name"`
 			Address struct {
-				Postal string `json:"postal_code"`
-				State  string `json:"state"`
-				City   string `json:"city"`
-				Line1  string `json:"line1"`
-				Line2  string `json:"line2"`
+				Country string `json:"country"`
+				Postal  string `json:"postal_code"`
+				State   string `json:"state"`
+				City    string `json:"city"`
+				Line1   string `json:"line1"`
+				Line2   string `json:"line2"`
 			} `json:"address"`
 		} `json:"shipping_details"`
 	} `json:"collected_information"`
@@ -52,15 +58,42 @@ type sessionRecipient struct {
 	} `json:"customer_details"`
 }
 
-// readRecipient は、決済の画面の届け先と連絡先を読みます（GET /v1/checkout/sessions/{id}）。
+// sessionRecipient は、決済の画面の届け先と連絡先の欄を読みます（GET /v1/checkout/sessions/{id}）。頼んだ画面の応答でなければ失敗です。
+func (c *stripeClient) sessionRecipient(ctx context.Context, id string) (sessionRecipient, error) {
+	var s sessionRecipient
+	if !stripeObjectID.MatchString(id) {
+		return s, &stripeError{Kind: kindUnexpected}
+	}
+	if err := c.send(ctx, http.MethodGet, "/v1/checkout/sessions/"+id, "", nil, &s); err != nil {
+		return sessionRecipient{}, err
+	}
+	if s.ID != id {
+		return sessionRecipient{}, &stripeError{Kind: kindUnexpected}
+	}
+	return s, nil
+}
+
+// readAddressee は、同じ送り状番号の照らし合わせのために、届け先の氏名と住所だけを読みます。氏名か番地が無ければ、読めなかったことにします。
+// 不変条件: SHOP-INV-29、SHOP-INV-66
+func (c *stripeClient) readAddressee(ctx context.Context, id string) (addressee, error) {
+	s, err := c.sessionRecipient(ctx, id)
+	if err != nil {
+		return addressee{}, err
+	}
+	to := s.Collected.Shipping
+	a := addressee{Name: to.Name, Country: to.Address.Country, Postal: to.Address.Postal, State: to.Address.State, City: to.Address.City, Line1: to.Address.Line1, Line2: to.Address.Line2}
+	if !a.complete() {
+		return addressee{}, &stripeError{Kind: kindUnexpected}
+	}
+	return a, nil
+}
+
+// readRecipient は、決済の画面の届け先と連絡先を読みます。
 // 頼んだ画面の応答でないか、住所の要る注文に住所が無い（手渡しでは連絡先が何も無い）ときは、読めなかったことにします。
 // 不変条件: SHOP-INV-29、SHOP-INV-35
 func (c *stripeClient) readRecipient(ctx context.Context, id string, needsAddress bool) (recipient, error) {
-	if !stripeObjectID.MatchString(id) {
-		return recipient{}, &stripeError{Kind: kindUnexpected}
-	}
-	var s sessionRecipient
-	if err := c.send(ctx, http.MethodGet, "/v1/checkout/sessions/"+id, "", nil, &s); err != nil {
+	s, err := c.sessionRecipient(ctx, id)
+	if err != nil {
 		return recipient{}, err
 	}
 	r := recipient{Name: s.Customer.Name, Phone: s.Customer.Phone, Email: s.Customer.Email}
@@ -71,7 +104,7 @@ func (c *stripeClient) readRecipient(ctx context.Context, id string, needsAddres
 		r.Address, r.Building = joinAddress(to.Address.State, to.Address.City, to.Address.Line1), to.Address.Line2
 		readable = r.Postal+r.Address != ""
 	}
-	if s.ID != id || !readable {
+	if !readable {
 		return recipient{}, &stripeError{Kind: kindUnexpected}
 	}
 	return r, nil

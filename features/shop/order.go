@@ -50,6 +50,13 @@ func checkMove(from, to string, needsAddress bool) orderMove {
 	return moveAllowed
 }
 
+// needsCompare は、今の値（status・carrier・parcels）の注文に ch を保存する前に、同じ送り状番号のほかの注文と届け先を比べるかです。
+// 発送済みになるときと、運送会社か送り状番号が変わるときに比べます。番号をそのままにして状態を戻すだけなら比べません。
+// 不変条件: SHOP-INV-66
+func needsCompare(status, carrier string, parcels []string, ch orderChange) bool {
+	return len(ch.Parcels) > 0 && (ch.Status == statusShipped && status != statusShipped || carrier != ch.Carrier || !slices.Equal(parcels, ch.Parcels))
+}
+
 // carriers は、運送会社の固定の一覧です（CL-9）。ほかの会社は、運営者が名前を入れます。
 // 不変条件: SHOP-INV-68
 var carriers = []string{"ヤマト運輸", "佐川急便", "日本郵便", "西濃運輸", "福山通運"}

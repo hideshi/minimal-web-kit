@@ -341,6 +341,7 @@ func TestAdminScreenshots(t *testing.T) {
 		for _, q := range []string{
 			`INSERT INTO shop_order_lines (order_id, line_no, item_id, name, unit_price_yen, quantity, made_to_order, lead_time) VALUES
 				(?1, 1, 1, '受注生産のショートソード（フォーム材・グリップの色を選べる長い名前の見本）', 8000, 1, 1, '入金から3週間以内に発送'), (?1, 2, 2, '見本の手袋', 3000, 2, 0, 'ご入金の確認後、5日以内に発送します。')`,
+			`UPDATE shop_orders SET shipped_at = paid_at WHERE id = ?1 AND status = 'shipped'`,
 			`INSERT INTO shop_mails (order_id, kind, status, next_at, created_at, updated_at) SELECT ?1, 'acceptance', 'failed', 0, 0, 0 WHERE '` + o.mail + `' = 'failed'`,
 			`INSERT INTO shop_parcels (order_id, tracking_no) SELECT ?1, value FROM json_each('["1111-2222-3333","1111-2222-3344"]') WHERE '` + o.carrier + `' <> ''`,
 		} {
@@ -359,6 +360,23 @@ func TestAdminScreenshots(t *testing.T) {
 	shoot("99v-shop-order-handover", fmt.Sprintf("/admin/shop/orders/%d", orderIDs["SHOT0003"]))
 	shoot("99x-shop-order-edit", fmt.Sprintf("/admin/shop/orders/%d/edit", orderIDs["SHOT0001"]))
 	shoot("99y-shop-order-edit-handover", fmt.Sprintf("/admin/shop/orders/%d/edit", orderIDs["SHOT0003"]))
+	// 送り状番号が、届け先の違うほかの注文と同じ（応答は400のため、ブラウザのログのエラーは確かめない）
+	stripe.mu.Lock()
+	stripe.line1 = map[string]string{"cs_shot_SHOT0001": "見本町9-9-9"}
+	stripe.mu.Unlock()
+	b.do(t, chromedp.Navigate(fmt.Sprintf("%s/admin/shop/orders/%d/edit", srv.URL, orderIDs["SHOT0001"])), chromedp.Click(`input[name="status"][value="shipped"]`),
+		chromedp.Click(`input[name="carrier"][value="ヤマト運輸"]`), chromedp.SendKeys(`textarea[name="tracking"]`, "1111-2222-3333"), chromedp.Click("main form button[type=submit]"))
+	b.waitFor(t, `document.getElementById("order-tracking-error") !== null`)
+	for _, width := range []int64{1100, 360} {
+		ctx, cancel := context.WithTimeout(b.ctx, 20*time.Second)
+		_, _ = chromedp.Run(ctx, chromedp.EmulateViewport(width, 800))
+		buf, err := chromedp.Run(ctx, chromedp.FullScreenshot(85))
+		cancel()
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = os.WriteFile(filepath.Join(dir, fmt.Sprintf("99z-shop-order-shared-%d.jpg", width)), buf, 0o600)
+	}
 	stripe.mu.Lock()
 	stripe.broken = true
 	stripe.mu.Unlock()

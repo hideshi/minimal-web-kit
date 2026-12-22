@@ -674,7 +674,7 @@ func TestShopPurge_StripeEvents(t *testing.T) {
 }
 
 // TestShopCanary_PersonalInformation は、届け先の氏名・住所・メールアドレス・電話番号を、DB・ログ・応答・backup の複製のどこにも残さないことを確かめます
-// （TC-181 の枠。決済・支払い完了・署名の拒否・保存の失敗・Stripe の失敗まで。注文の一覧と詳細まで。照らし合わせ・送信は、その作業で足す）。
+// （TC-181 の枠。決済・支払い完了・署名の拒否・保存の失敗・Stripe の失敗まで。注文の一覧と詳細、送り状番号の照らし合わせまで。送信は、その作業で足す）。
 // 不変条件: SHOP-INV-29
 func TestShopCanary_PersonalInformation(t *testing.T) {
 	canaries := []string{"カナリア太郎", "canary-line1", "カナリア市", "999-9999", "canary-mail@example.invalid", "+819099999999"}
@@ -736,6 +736,26 @@ func TestShopCanary_PersonalInformation(t *testing.T) {
 		body := e.page(admin, detail)
 		mustContain(t, body, recipientUnreadable)
 		fmt.Fprint(&answers, body)
+	}
+
+	// 同じ送り状番号の照らし合わせ（TASK-13）。一致、不一致、読めない
+	e.stripe.set(func(f *fakeStripe) {
+		f.readBody = ""
+		other := map[string]any{"name": canaries[0], "address": map[string]any{"country": "JP", "postal_code": canaries[3], "state": "東京都", "city": canaries[2], "line1": "別の番地"}}
+		f.ships = map[string]map[string]any{"cs_test_T_SAME": f.shipping, "cs_test_T_OTHER": other}
+	})
+	e.savedEdit(admin, e.orderID("cs_test_1"), editForm("paid", "shipped", "ヤマト運輸", "", "1234"))
+	for number, want := range map[string]int{"T-SAME": http.StatusSeeOther, "T-OTHER": http.StatusBadRequest} {
+		id := e.seedOrder(orderSeed{number: number})
+		deliver(want, func() *httptest.ResponseRecorder {
+			return e.postAs(admin, editPath(id), editForm("paid", "shipped", "ヤマト運輸", "", "1234"))
+		})
+		e.stripe.set(func(f *fakeStripe) { f.readFail = map[string]int{"cs_test_1": http.StatusBadGateway} })
+		id = e.seedOrder(orderSeed{number: number + "-2"})
+		deliver(http.StatusBadRequest, func() *httptest.ResponseRecorder {
+			return e.postAs(admin, editPath(id), editForm("paid", "shipped", "ヤマト運輸", "", "1234"))
+		})
+		e.stripe.set(func(f *fakeStripe) { f.readFail = nil })
 	}
 
 	path := filepath.Join(t.TempDir(), "backup.db")

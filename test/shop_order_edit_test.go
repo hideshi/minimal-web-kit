@@ -577,6 +577,6 @@ func TestShopOrders_StripeLink(t *testing.T) {
 			mustNotContain(t, body, "dashboard.stripe.com")
 			continue
 		}
-		mustContain(t, body, `<a href="`+c.want+`" target="_blank" rel="noopener noreferrer">Stripe でこの支払いを開く（返金もここから）</a>`)
+		mustContain(t, body, `<a href="`+c.want+`" target="_blank" rel="noopener noreferrer">Stripe でこの支払いを開く</a>`)
 	}
 }

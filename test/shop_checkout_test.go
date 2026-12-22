@@ -68,12 +68,13 @@ type fakeStripe struct {
 	readBody     string        // 空でなければ、状態を読む要求に 200 でこの本文を返す
 	onExpire     func(string)  // 終了の要求が成功した後、応答を返す前に呼ぶ（画面の識別子を渡す）
 
-	numbers       map[string]string // 決済の画面の metadata の注文番号（作成の要求で受けたもの）
-	paymentStatus string            // 空でなければ、状態を読む応答の payment_status
-	shipping      map[string]any    // 状態を読む応答の届け先（nil なら届け先なし）
-	customer      map[string]any    // 状態を読む応答のお客さんの連絡先
-	readFail      map[string]int    // 決済の画面ごとに、状態を読む要求に返す失敗の状態コード
-	readDelay     time.Duration     // 状態を読む応答を返すまで待つ
+	numbers       map[string]string         // 決済の画面の metadata の注文番号（作成の要求で受けたもの）
+	paymentStatus string                    // 空でなければ、状態を読む応答の payment_status
+	shipping      map[string]any            // 状態を読む応答の届け先（nil なら届け先なし）
+	customer      map[string]any            // 状態を読む応答のお客さんの連絡先
+	ships         map[string]map[string]any // 決済の画面ごとの届け先（ある画面だけ。状態は支払い済みとして返す）
+	readFail      map[string]int            // 決済の画面ごとに、状態を読む要求に返す失敗の状態コード
+	readDelay     time.Duration             // 状態を読む応答を返すまで待つ
 }
 
 func newFakeStripe(t *testing.T) *fakeStripe {
@@ -162,6 +163,9 @@ func (f *fakeStripe) serve(w http.ResponseWriter, r *http.Request) {
 		if n := f.readFail[id]; n != 0 {
 			status = n
 		}
+		if _, ok := f.ships[id]; ok {
+			state = "complete"
+		}
 		full := f.sessionBody(id)
 		f.mu.Unlock()
 		if delay > 0 {
@@ -201,8 +205,12 @@ func (f *fakeStripe) sessionBody(id string) map[string]any {
 			paid = "paid"
 		}
 	}
+	shipping := f.shipping
+	if own, ok := f.ships[id]; ok {
+		shipping = own
+	}
 	body := map[string]any{"id": id, "object": "checkout.session", "status": f.states[id], "payment_status": paid, "payment_intent": nil,
-		"metadata": map[string]any{}, "customer_details": f.customer, "collected_information": map[string]any{"shipping_details": f.shipping}}
+		"metadata": map[string]any{}, "customer_details": f.customer, "collected_information": map[string]any{"shipping_details": shipping}}
 	if n := f.numbers[id]; n != "" {
 		body["metadata"] = map[string]any{"order_number": n}
 	}
