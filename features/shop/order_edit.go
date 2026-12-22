@@ -1,0 +1,218 @@
+package shop
+
+// 注文の管理画面のうち、編集（SCR-9）と、詳細の「要確認を外す」（SCR-8）。
+// ほかの注文と同じ送り状番号の照らし合わせは TASK-13、出荷の知らせは TASK-16 で足す。
+
+import (
+	"errors"
+	"log/slog"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+
+	"minimal-web-kit/features"
+	"minimal-web-kit/internal/web"
+	"minimal-web-kit/internal/web/form"
+	"minimal-web-kit/internal/web/notice"
+)
+
+// orderMessages は、注文の管理の完了の案内です（screens.md の画面の流れ）。
+var orderMessages = notice.Messages{"saved": "保存しました。", "reviewed": "要確認を外しました。"}
+
+// 注文の編集の欄の誤りの文（screens.md の SCR-9）。
+const (
+	carrierRequiredMessage = "運送会社を選んでください。"
+	carrierNameMessage     = "運送会社の名前を入れてください。"
+	carrierFormMessage     = "運送会社の名前は、1〜40文字で、改行を含めずに入れてください。"
+	trackingMessage        = "送り状番号を入れてください。"
+	trackingTwiceMessage   = "同じ送り状番号が2回入っています。"
+	trackingFormMessage    = "送り状番号は、1行に1つ、半角の英数字と「-」で40文字まで、50個まで入れてください。"
+)
+
+const (
+	carrierOther      = "other" // 運送会社の選択の「その他」の値
+	maxCarrierLetters = 40
+)
+
+// orderChange は、注文の編集で保存する値です。Before は画面を開いたときの状態です。
+type orderChange struct {
+	Before, Status, Carrier string
+	Parcels                 []string
+}
+
+// orderForm は、注文の編集の画面の値です。
+type orderForm struct {
+	Status, Carrier, CarrierOther, Tracking string
+	Errors                                  fieldErrors
+}
+
+func orderFormFrom(o orderDetail) orderForm {
+	v := orderForm{Status: o.Status, Carrier: o.Carrier, Tracking: strings.Join(o.Parcels, "\n"), Errors: fieldErrors{}}
+	if o.Carrier != "" && !slices.Contains(carriers, o.Carrier) {
+		v.Carrier, v.CarrierOther = carrierOther, o.Carrier
+	}
+	return v
+}
+
+// staleStatus は、送られた状態を受けられなかったときの誤りです。今の状態を選んだ形に戻します。
+func (v *orderForm) staleStatus(current string) {
+	v.Status = current
+	v.Errors = fieldErrors{"status": "ほかの方が先に状態を変えたか、今の状態からは選べない状態です。今の状態は「" + orderStatusLabel(current) + "」です。選び直して保存してください。"}
+}
+
+// parseOrder は、送られた値を、今の注文（o）に照らして検査します。手渡しの注文では、運送会社と送り状番号を読みません。
+// 不変条件: SHOP-INV-32、SHOP-INV-33、SHOP-INV-34、SHOP-INV-66、SHOP-INV-68
+func parseOrder(r *http.Request, o orderDetail) (orderForm, orderChange, bool) {
+	v := orderForm{Status: r.PostForm.Get("status"), Carrier: r.PostForm.Get("carrier"), CarrierOther: r.PostForm.Get("carrier_other"), Tracking: r.PostForm.Get("tracking"), Errors: fieldErrors{}}
+	ch := orderChange{Before: r.PostForm.Get("before"), Status: v.Status}
+	move := checkMove(o.Status, ch.Status, o.NeedsAddress)
+	if ch.Before != o.Status || move == moveRefused {
+		v.staleStatus(o.Status)
+		return v, ch, false
+	}
+	if move == moveMismatch {
+		right := statusHandedOver
+		if o.NeedsAddress {
+			right = statusShipped
+		}
+		v.Errors["status"] = "この受け取り方の注文は、「" + orderStatusLabel(ch.Status) + "」にできません。「" + orderStatusLabel(right) + "」を選んでください。"
+	}
+	if !o.NeedsAddress {
+		return v, ch, len(v.Errors) == 0
+	}
+	switch {
+	case v.Carrier == carrierOther:
+		name, err := form.Line(v.CarrierOther, maxCarrierLetters, false)
+		if err != nil {
+			v.Errors["carrier_other"] = carrierFormMessage
+		} else if name == "" {
+			v.Errors["carrier_other"] = carrierNameMessage
+		}
+		ch.Carrier = name
+	case v.Carrier == "" && ch.Status != statusShipped, slices.Contains(carriers, v.Carrier):
+		ch.Carrier = v.Carrier
+	default:
+		v.Errors["carrier"] = carrierRequiredMessage
+	}
+	numbers, twice, ok := parseTracking(v.Tracking)
+	switch {
+	case !ok:
+		v.Errors["tracking"] = trackingFormMessage
+	case twice:
+		v.Errors["tracking"] = trackingTwiceMessage
+	case len(numbers) == 0 && ch.Status == statusShipped:
+		v.Errors["tracking"] = trackingMessage
+	}
+	ch.Parcels = numbers
+	return v, ch, len(v.Errors) == 0
+}
+
+// Fields は、編集の画面の欄です。状態は、今の状態と、そこから移れる状態だけを出します（守りは parseOrder）。
+func (v orderForm) Fields(o orderDetail) map[string]any {
+	status := form.Choices{ID: "order-status", Name: "status", Legend: "状態", Required: true, Error: v.Errors["status"], Hint: "今の状態と、そこから移れる状態だけを出しています。",
+		Options: []form.Option{{Value: o.Status, Label: orderStatusLabel(o.Status), Selected: v.Status == o.Status}}}
+	for _, s := range orderStatuses {
+		if s.Value != o.Status && checkMove(o.Status, s.Value, o.NeedsAddress) == moveAllowed {
+			status.Options = append(status.Options, form.Option{Value: s.Value, Label: s.Label, Selected: v.Status == s.Value})
+		}
+	}
+	out := map[string]any{"Status": status}
+	if !o.NeedsAddress {
+		return out
+	}
+	carrier := form.Choices{ID: "order-carrier", Name: "carrier", Legend: "運送会社", Error: v.Errors["carrier"], Hint: "発送済みにするときは必須です。"}
+	for _, name := range carriers {
+		carrier.Options = append(carrier.Options, form.Option{Value: name, Label: name, Selected: v.Carrier == name})
+	}
+	carrier.Options = append(carrier.Options, form.Option{Value: carrierOther, Label: "その他", Selected: v.Carrier == carrierOther})
+	out["Carrier"] = carrier
+	out["CarrierOther"] = form.Field{ID: "order-carrier-other", Name: "carrier_other", Label: "その他の運送会社の名前", Value: v.CarrierOther, Error: v.Errors["carrier_other"], MaxLength: maxCarrierLetters,
+		Hint: "「その他」を選んだときだけ入れてください。ほかを選んだときは使いません。"}
+	out["Tracking"] = form.Field{ID: "order-tracking", Name: "tracking", Label: "送り状番号", Value: v.Tracking, Error: v.Errors["tracking"], Rows: 3,
+		Hint: "発送済みにするときは必須です。1行に1つ。荷物が複数のときは、行を分けて入れてください。別の注文とまとめて送るときは、同じ運送会社と送り状番号を入れてください。まとめられるのは、お届け先の氏名と住所が同じ注文だけです（送料の差額の返金は Stripe の管理画面で行います）。"}
+	return out
+}
+
+func (f *Feature) editPage(w http.ResponseWriter, s features.AdminSession, o orderDetail, v orderForm, status int) {
+	items := make([]string, 0, len(o.Lines))
+	for _, l := range o.Lines {
+		items = append(items, l.Name+" × "+strconv.Itoa(l.Quantity))
+	}
+	data := s.PageData("注文の編集", ordersRoot)
+	data["Order"], data["Items"] = o, strings.Join(items, "、")
+	data["StatusLabel"], data["Method"] = orderStatusLabel(o.Status), orderMethodLabel(o.MethodName, o.NeedsAddress, o.Pref)
+	data["CanCancel"] = o.Status != statusCancelled && checkMove(o.Status, statusCancelled, o.NeedsAddress) == moveAllowed
+	data["Fields"] = v.Fields(o)
+	f.renderAdmin(w, status, "admin_order_edit.html", data)
+}
+
+// orderFrom は、経路の識別子の注文を読みます。無いか決済待ちなら 404 を返し、ok が偽です。
+func (f *Feature) orderFrom(w http.ResponseWriter, r *http.Request) (orderDetail, bool) {
+	id, ok := web.PathID(w, r, "id")
+	if !ok {
+		return orderDetail{}, false
+	}
+	o, err := f.store.Order(r.Context(), id)
+	return o, f.result(w, r, err)
+}
+
+// handleEditOrder は、注文の編集の画面です（SCR-9）。
+func (f *Feature) handleEditOrder(w http.ResponseWriter, r *http.Request, s features.AdminSession) {
+	if o, ok := f.orderFrom(w, r); ok {
+		f.editPage(w, s, o, orderFormFrom(o), http.StatusOK)
+	}
+}
+
+// handleSaveOrder は、注文の状態・運送会社・送り状番号を保存します。
+// 不変条件: SHOP-INV-32
+func (f *Feature) handleSaveOrder(w http.ResponseWriter, r *http.Request, s features.AdminSession) {
+	o, ok := f.orderFrom(w, r)
+	if !ok {
+		return
+	}
+	v, ch, ok := parseOrder(r, o)
+	if !ok {
+		f.editPage(w, s, o, v, http.StatusBadRequest)
+		return
+	}
+	changed, err := f.store.SaveOrder(r.Context(), o.ID, ch, f.now())
+	if errors.Is(err, errOrderMoved) {
+		// 読んだ後、保存の前に、ほかの人が状態を変えた
+		if o, ok = f.orderFrom(w, r); ok {
+			v.staleStatus(o.Status)
+			f.editPage(w, s, o, v, http.StatusBadRequest)
+		}
+		return
+	}
+	if !f.result(w, r, err) {
+		return
+	}
+	if changed {
+		f.logOrder(s, o.Number, ch.Before, ch.Status, len(ch.Parcels))
+	}
+	notice.Redirect(w, r, orderPath(o.ID), "saved")
+}
+
+// handleClearReview は、注文の要確認の印を外します（TR-11）。印が無ければ何もしません。
+func (f *Feature) handleClearReview(w http.ResponseWriter, r *http.Request, s features.AdminSession) {
+	o, ok := f.orderFrom(w, r)
+	if !ok {
+		return
+	}
+	cleared, err := f.store.ClearReview(r.Context(), o.ID, f.now())
+	if !f.result(w, r, err) {
+		return
+	}
+	if cleared {
+		f.logOrder(s, o.Number, o.Status, o.Status, len(o.Parcels))
+	}
+	notice.Redirect(w, r, orderPath(o.ID), "reviewed")
+}
+
+func orderPath(id int64) string { return ordersRoot + "/" + strconv.FormatInt(id, 10) }
+
+// logOrder は、注文を変えた操作を1行残します（L-7）。運送会社と送り状番号は残しません。
+func (f *Feature) logOrder(s features.AdminSession, number, from, to string, parcels int) {
+	f.logger.Info("shop order updated", slog.String("order", number), slog.Int64("account", s.AccountID()), slog.String("from", from), slog.String("to", to), slog.Int("parcels", parcels))
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 
 	"minimal-web-kit/internal/store"
 )
@@ -205,7 +206,7 @@ func (s *Store) UnlinkOwners(ctx context.Context, before int64, limit int) (int6
 // ownOrder は、完了の案内に出す、始めたブラウザの注文です。
 type ownOrder struct {
 	Number            string
-	Pending           bool
+	Status            string
 	MethodName        string
 	MethodDescription string
 	NeedsAddress      bool
@@ -218,9 +219,9 @@ type ownOrder struct {
 // 不変条件: SHOP-INV-59
 func (s *Store) OwnOrder(ctx context.Context, owner, sessionID string, paidAfter int64) (o ownOrder, found bool, err error) {
 	var id int64
-	err = s.db.QueryRowContext(ctx, `SELECT id, number, status = 'pending', method_name, method_description, needs_address, consent FROM shop_orders
+	err = s.db.QueryRowContext(ctx, `SELECT id, number, status, method_name, method_description, needs_address, consent FROM shop_orders
 		WHERE stripe_session_id = ? AND owner_id = ? AND (paid_at IS NULL OR paid_at > ?)`, sessionID, owner, paidAfter).
-		Scan(&id, &o.Number, &o.Pending, &o.MethodName, &o.MethodDescription, &o.NeedsAddress, &o.Consent)
+		Scan(&id, &o.Number, &o.Status, &o.MethodName, &o.MethodDescription, &o.NeedsAddress, &o.Consent)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ownOrder{}, false, nil
 	}
@@ -340,4 +341,61 @@ func (s *Store) SavePendingOrder(ctx context.Context, o newOrder, now int64) err
 		}
 		return nil
 	})
+}
+
+// errOrderMoved は、保存しようとした注文の状態が、画面を開いたときと変わっていたことです。
+var errOrderMoved = errors.New("shop: the order status changed")
+
+// SaveOrder は、注文の状態・運送会社・送り状番号を1つのトランザクションで保存し、何か変えたかを返します。遷移の可否は呼ぶ側が
+// ch.Before について確かめておきます。今の状態が ch.Before でなければ errOrderMoved で、何も書きません。
+// 発送の時刻は、発送済みになったときに入れ、発送済みから戻したら消します。
+// 不変条件: SHOP-INV-32、SHOP-INV-65、SHOP-INV-66
+func (s *Store) SaveOrder(ctx context.Context, id int64, ch orderChange, now int64) (changed bool, err error) {
+	err = store.Atomic(ctx, s.db, func(c *sql.Conn) error {
+		changed = false
+		var status, carrier string
+		err := c.QueryRowContext(ctx, `SELECT status, carrier FROM shop_orders WHERE id = ? AND status <> 'pending'`, id).Scan(&status, &carrier)
+		if errors.Is(err, sql.ErrNoRows) {
+			return errNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if status != ch.Before {
+			return errOrderMoved
+		}
+		parcels, err := orderParcels(ctx, c, id)
+		if err != nil {
+			return err
+		}
+		if status == ch.Status && carrier == ch.Carrier && slices.Equal(parcels, ch.Parcels) {
+			return nil
+		}
+		if _, err := c.ExecContext(ctx, `UPDATE shop_orders SET status = ?, carrier = ?, updated_at = ?,
+				shipped_at = CASE WHEN ? <> 'shipped' THEN NULL WHEN status = 'shipped' THEN shipped_at ELSE ? END
+			WHERE id = ?`, ch.Status, ch.Carrier, now, ch.Status, now, id); err != nil {
+			return err
+		}
+		if _, err := c.ExecContext(ctx, `DELETE FROM shop_parcels WHERE order_id = ?`, id); err != nil {
+			return err
+		}
+		for _, n := range ch.Parcels {
+			if _, err := c.ExecContext(ctx, `INSERT INTO shop_parcels (order_id, tracking_no) VALUES (?, ?)`, id, n); err != nil {
+				return err
+			}
+		}
+		changed = true
+		return nil
+	})
+	return changed && err == nil, err
+}
+
+// ClearReview は、注文の要確認の印を外し、外したかを返します。
+func (s *Store) ClearReview(ctx context.Context, id, now int64) (bool, error) {
+	res, err := s.db.ExecContext(ctx, `UPDATE shop_orders SET needs_review = 0, updated_at = ? WHERE id = ? AND needs_review = 1 AND status <> 'pending'`, now, id)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
 }

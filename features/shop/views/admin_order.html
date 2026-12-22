@@ -1,8 +1,11 @@
 {{define "content"}}
-<h1>注文: {{.Order.Number}}</h1>
+<h1>注文: {{.Order.Number}}</h1>{{template "notice" .Notice}}
 {{if .Review}}<div class="alert alert-warning">
   <p><strong>要確認</strong>: {{.Review}}</p>
+  <p>お届け先を確かめたら、要確認を外してください。</p>
+  {{template "post-button" (postButton (printf "/admin/shop/orders/%d/review" .Order.ID) .CSRFToken "要確認を外す")}}
 </div>{{end}}
+<div class="action-bar"><a href="/admin/shop/orders/{{.Order.ID}}/edit" class="btn btn-primary">{{if .Order.NeedsAddress}}状態と送り状番号を編集する{{else}}状態を編集する{{end}}</a></div>
 <h2>状態</h2>
 <div class="table-container">
   <table>

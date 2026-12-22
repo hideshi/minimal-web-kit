@@ -52,6 +52,9 @@ func (f *Feature) registerAdmin(mux *web.IsolatedMux) {
 	// 注文の管理は、設定（SHOP_ORDER_ROLES）で開くことにした役割だけ（SHOP-INV-31）
 	mux.HandleFunc("GET /admin/shop/orders", f.orderPage(f.handleOrders))
 	mux.HandleFunc("GET /admin/shop/orders/{id}", f.orderPage(f.handleOrder))
+	mux.HandleFunc("GET /admin/shop/orders/{id}/edit", f.orderPage(f.handleEditOrder))
+	mux.HandleFunc("POST /admin/shop/orders/{id}/edit", f.orderAction(f.handleSaveOrder))
+	mux.HandleFunc("POST /admin/shop/orders/{id}/review", f.orderAction(f.handleClearReview))
 	mux.HandleFunc("GET /admin/shop/methods", f.admin.Page(f.handleMethods))
 	mux.HandleFunc("GET /admin/shop/methods/new", f.admin.Page(f.handleNewMethod))
 	mux.HandleFunc("POST /admin/shop/methods", f.admin.Form(f.handleSaveMethod))

@@ -14,6 +14,79 @@ func needsReview(needsAddress bool, chosen, delivered int) bool {
 	return needsAddress && (delivered == 0 || chosen != delivered)
 }
 
+// 注文の状態です。決済待ち（pending）は、運営者の操作の対象ではありません。
+const (
+	statusPaid       = "paid"
+	statusMaking     = "making"
+	statusShipped    = "shipped"
+	statusHandedOver = "handed_over"
+	statusCancelled  = "cancelled"
+)
+
+// orderMove は、運営者が注文の状態を from から to へ変えられるかの答えです。
+type orderMove int
+
+const (
+	moveRefused  orderMove = iota // 遷移の表に無い
+	moveMismatch                  // 表にはあるが、この受け取り方では選べない（手渡しの発送済み、住所の要る注文の受け渡し済み）
+	moveAllowed                   // 変えられるか、同じ状態のまま
+)
+
+// checkMove は、遷移の表（TR-4〜TR-8、TR-17）と受け取り方に照らします。
+// 不変条件: SHOP-INV-32、SHOP-INV-34、SHOP-INV-65
+func checkMove(from, to string, needsAddress bool) orderMove {
+	open := func(s string) bool { return s == statusPaid || s == statusMaking }
+	done := func(s string) bool { return s == statusShipped || s == statusHandedOver || s == statusCancelled }
+	switch {
+	case !open(from) && !done(from), !open(to) && !done(to):
+		return moveRefused
+	case from == to, open(to):
+		return moveAllowed
+	case done(from):
+		return moveRefused
+	case to == statusShipped && !needsAddress, to == statusHandedOver && needsAddress:
+		return moveMismatch
+	}
+	return moveAllowed
+}
+
+// carriers は、運送会社の固定の一覧です（CL-9）。ほかの会社は、運営者が名前を入れます。
+// 不変条件: SHOP-INV-68
+var carriers = []string{"ヤマト運輸", "佐川急便", "日本郵便", "西濃運輸", "福山通運"}
+
+const (
+	maxTrackingLetters = 40
+	maxParcels         = 50
+)
+
+// parseTracking は、1行に1つの送り状番号を読みます。空の行は飛ばし、全角の英数字と、日本語の入力で打たれやすい横棒は半角に直します。
+// 形の合わない行があるか多すぎれば ok が偽、同じ番号が2回あれば twice が真です。
+// 不変条件: SHOP-INV-66
+func parseTracking(raw string) (numbers []string, twice, ok bool) {
+	for _, line := range strings.Split(strings.ReplaceAll(raw, "\r\n", "\n"), "\n") {
+		n := strings.Map(func(r rune) rune {
+			switch {
+			case r >= '！' && r <= '～':
+				return r - '！' + '!'
+			case r == '−' || r == '‐' || r == 'ー':
+				return '-'
+			}
+			return r
+		}, strings.TrimSpace(line))
+		if n == "" {
+			continue
+		}
+		if len(n) > maxTrackingLetters || strings.Trim(n, "-") == "" || strings.ContainsFunc(n, func(r rune) bool {
+			return r != '-' && (r < '0' || r > '9') && (r < 'A' || r > 'Z') && (r < 'a' || r > 'z')
+		}) {
+			return nil, false, false
+		}
+		twice = twice || slices.Contains(numbers, n)
+		numbers = append(numbers, n)
+	}
+	return numbers, twice, len(numbers) <= maxParcels
+}
+
 // reviewText は、要確認の注文の詳細に出す、都道府県と地域の比べ方の文です。chosen はカートで選んだ都道府県、delivered は
 // 届け先の都道府県（読めなければ0）、zones は開いたときの地域の設定です。注文は当時の送料の表を持たないので、額は出しません。
 // 不変条件: SHOP-INV-28

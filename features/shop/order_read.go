@@ -115,7 +115,7 @@ func (s *Store) Order(ctx context.Context, id int64) (orderDetail, error) {
 	if o.Lines, err = s.orderLines(ctx, id); err != nil {
 		return orderDetail{}, err
 	}
-	o.Parcels, err = s.orderParcels(ctx, id)
+	o.Parcels, err = orderParcels(ctx, s.db, id)
 	return o, err
 }
 
@@ -136,8 +136,13 @@ func (s *Store) orderLines(ctx context.Context, id int64) ([]orderLine, error) {
 	return out, rows.Err()
 }
 
-func (s *Store) orderParcels(ctx context.Context, id int64) ([]string, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT tracking_no FROM shop_parcels WHERE order_id = ? ORDER BY rowid`, id)
+// queryer は、トランザクションの中でも外でも読めるようにする口です。
+type queryer interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}
+
+func orderParcels(ctx context.Context, q queryer, id int64) ([]string, error) {
+	rows, err := q.QueryContext(ctx, `SELECT tracking_no FROM shop_parcels WHERE order_id = ? ORDER BY rowid`, id)
 	if err != nil {
 		return nil, err
 	}

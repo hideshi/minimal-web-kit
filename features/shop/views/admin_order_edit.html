@@ -1,0 +1,25 @@
+{{define "content"}}
+<h1>{{.Title}}</h1>
+<div class="table-container">
+  <table>
+    <caption class="visually-hidden">どの注文か</caption>
+    <tbody>
+      <tr><th scope="row" class="nowrap">注文番号</th><td>{{.Order.Number}}</td></tr>
+      <tr><th scope="row" class="nowrap">商品と数量</th><td>{{.Items}}</td></tr>
+      <tr><th scope="row" class="nowrap">受け取り方</th><td>{{.Method}}</td></tr>
+      <tr><th scope="row" class="nowrap">今の状態</th><td>{{.StatusLabel}}</td></tr>
+    </tbody>
+  </table>
+</div>
+{{if .CanCancel}}<p>キャンセルにしても、返金はされません。返金は Stripe の管理画面で行ってください。</p>{{end}}
+<form method="post" action="/admin/shop/orders/{{.Order.ID}}/edit" class="card">
+  <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+  <input type="hidden" name="before" value="{{.Order.Status}}">
+  {{template "choices" .Fields.Status}}
+  {{with .Fields.Carrier}}{{template "choices" .}}{{end}}
+  {{with .Fields.CarrierOther}}{{template "field" .}}{{end}}
+  {{with .Fields.Tracking}}{{template "field" .}}{{end}}
+  <button type="submit" class="btn btn-primary">変更を保存する</button>
+</form>
+<p><a href="/admin/shop/orders/{{.Order.ID}}">注文の詳細へ戻る</a></p>
+{{end}}

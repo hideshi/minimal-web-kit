@@ -841,7 +841,7 @@ AIエージェントの接続の認可とトークンは4節の `auth_agent_*` �
 | `consent_at` | INTEGER | YES | 同意した時刻 | 同上 | |
 | `created_at` | INTEGER | NO | 注文を作った時刻 | 同上 | |
 | `paid_at` | INTEGER | YES | 支払われた時刻 | 同上 | |
-| `shipped_at` | INTEGER | YES | 発送済みにした時刻（送り状番号の照らし合わせの範囲） | 同上 | |
+| `shipped_at` | INTEGER | YES | 発送済みにした時刻（送り状番号の照らし合わせの範囲） | 同上 | 発送済みから戻すと NULL |
 | `updated_at` | INTEGER | NO | 最後に更新した時刻（保持の起点） | 同上 | |
 
 ### テーブル: `shop_order_lines`

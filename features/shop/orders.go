@@ -1,7 +1,7 @@
 package shop
 
 // 注文の管理画面のうち、一覧（SCR-7）と詳細（SCR-8）。
-// 編集と要確認を外すのは TASK-12、メールの状態と送り直しは TASK-14〜16 で足す。
+// 編集と要確認を外すのは order_edit.go。メールの状態と送り直しは TASK-14〜16 で足す。
 
 import (
 	"log/slog"
@@ -43,7 +43,7 @@ func (f *Feature) orderNavLink() web.NavLink {
 	return web.NavLink{Label: "注文の管理", Href: ordersRoot, AdminOnly: !f.cfg.SiteAdminOrders}
 }
 
-// orderPage は、注文の管理の画面（GET）を、設定で開くことにした役割だけに守る包みです。注文の経路は全部これに通します。
+// orderPage は、注文の管理の画面（GET）を、設定で開くことにした役割だけに守る包みです。注文の経路は全部これか orderAction に通します。
 // 役割の確かめは注文を読む前なので、開けない人には注文の有無も分かりません。
 // 不変条件: SHOP-INV-31
 func (f *Feature) orderPage(next func(http.ResponseWriter, *http.Request, features.AdminSession)) http.HandlerFunc {
@@ -51,6 +51,15 @@ func (f *Feature) orderPage(next func(http.ResponseWriter, *http.Request, featur
 		return f.admin.Page(next)
 	}
 	return f.admin.AdminPage(next)
+}
+
+// orderAction は、注文の管理の操作（POST）を、orderPage と同じ役割だけに守り、CSRF の値を確かめる包みです。
+// 不変条件: SHOP-INV-31
+func (f *Feature) orderAction(next func(http.ResponseWriter, *http.Request, features.AdminSession)) http.HandlerFunc {
+	if f.cfg.SiteAdminOrders {
+		return f.admin.Form(next)
+	}
+	return f.admin.AdminForm(next)
 }
 
 // parseOrderFilter は、URL の絞り込みの条件を読みます。f の無い URL（ナビから開いたとき）は既定の条件です。
@@ -143,14 +152,11 @@ type orderLineView struct {
 // handleOrder は、注文の詳細です（SCR-8）。届け先は開くたびに Stripe から読み、この応答にだけ出します。
 // 不変条件: SHOP-INV-29、SHOP-INV-35
 func (f *Feature) handleOrder(w http.ResponseWriter, r *http.Request, s features.AdminSession) {
-	id, ok := web.PathID(w, r, "id")
+	o, ok := f.orderFrom(w, r)
 	if !ok {
 		return
 	}
-	o, err := f.store.Order(r.Context(), id)
-	if !f.result(w, r, err) {
-		return
-	}
+	var err error
 	var zones []ShipZone
 	if o.NeedsReview {
 		if zones, err = f.store.Zones(r.Context()); !f.result(w, r, err) {
@@ -174,6 +180,7 @@ func (f *Feature) handleOrder(w http.ResponseWriter, r *http.Request, s features
 		lines = append(lines, orderLineView{Name: l.Name, Lead: lead, UnitPrice: yen(l.UnitPrice), Quantity: l.Quantity, Subtotal: yen(LineSubtotal(l.UnitPrice, l.Quantity))})
 	}
 	data := s.PageData("注文: "+o.Number, ordersRoot)
+	data["Notice"] = orderMessages.From(r)
 	data["Order"], data["Lines"] = o, lines
 	data["StatusLabel"], data["Method"] = orderStatusLabel(o.Status), orderMethodLabel(o.MethodName, o.NeedsAddress, o.Pref)
 	data["ParcelsLabel"] = parcelsLabel(len(o.Parcels))

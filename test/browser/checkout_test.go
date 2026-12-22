@@ -372,4 +372,15 @@ func TestCheckout_ReviewIsShownToTheAdmin(t *testing.T) {
 	if strings.ContainsAny(text, "¥円") {
 		t.Errorf("the note has an amount: %q", text)
 	}
+	// 要確認を外し、編集で発送済みにして、詳細へ戻る（TASK-12）
+	b.do(t, chromedp.Click(".alert-warning button"))
+	b.waitFor(t, `document.body.textContent.includes("要確認を外しました。") && !document.querySelector(".alert-warning")`)
+	b.do(t, chromedp.Click(".action-bar a.btn-primary"))
+	b.waitFor(t, `document.querySelector("h1").textContent === "注文の編集"`)
+	b.do(t, chromedp.Click(`input[name="status"][value="shipped"]`), chromedp.Click(`input[name="carrier"][value="ヤマト運輸"]`),
+		chromedp.SendKeys(`textarea[name="tracking"]`, "1111-2222-3333"), chromedp.Click("main form button[type=submit]"))
+	b.waitFor(t, `document.body.textContent.includes("保存しました。") && document.body.textContent.includes("1111-2222-3333")`)
+	if f.orders("shipped") != 1 {
+		t.Error("the order is not shipped")
+	}
 }

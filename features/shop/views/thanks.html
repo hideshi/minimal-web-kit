@@ -1,8 +1,13 @@
 {{define "content"}}
 <h1>{{.Title}}</h1>
 {{with .Order}}
-<div class="card"><p>ご注文番号: <strong>{{.Number}}</strong></p>{{if not .Pending}}<p>この番号を控えてください。お問い合わせのときにお伝えください。</p>{{end}}</div>
-{{if .Pending}}<p>お支払いがお済みの場合、確認には少し時間がかかることがあります。少し待ってから、この画面を開き直してください。</p>
+<div class="card"><p>ご注文番号: <strong>{{.Number}}</strong></p>{{if ne .Status "pending"}}<p>この番号を控えてください。お問い合わせのときにお伝えください。</p>{{end}}</div>
+{{if eq .Status "pending"}}<p>お支払いがお済みの場合、確認には少し時間がかかることがあります。少し待ってから、この画面を開き直してください。</p>
+{{else if eq .Status "cancelled"}}<p>このご注文はキャンセルになりました。</p>
+{{else if eq .Status "shipped"}}<p>受け取り方: {{.MethodName}}</p>
+<p>ご注文の商品は発送しました。</p>
+{{else if eq .Status "handed_over"}}<p>受け取り方: {{.MethodName}}</p>
+<p>ご注文の商品はお渡ししました。</p>
 {{else}}<h2>この後の流れ</h2>
 <p>受け取り方: {{.MethodName}}</p>
 {{with .MethodDescription}}<p>{{.}}</p>{{end}}

@@ -357,6 +357,8 @@ func TestAdminScreenshots(t *testing.T) {
 	shoot("99t-shop-order-review", fmt.Sprintf("/admin/shop/orders/%d", orderIDs["SHOT0001"]))
 	shoot("99u-shop-order-shipped", fmt.Sprintf("/admin/shop/orders/%d", orderIDs["SHOT0002"]))
 	shoot("99v-shop-order-handover", fmt.Sprintf("/admin/shop/orders/%d", orderIDs["SHOT0003"]))
+	shoot("99x-shop-order-edit", fmt.Sprintf("/admin/shop/orders/%d/edit", orderIDs["SHOT0001"]))
+	shoot("99y-shop-order-edit-handover", fmt.Sprintf("/admin/shop/orders/%d/edit", orderIDs["SHOT0003"]))
 	stripe.mu.Lock()
 	stripe.broken = true
 	stripe.mu.Unlock()

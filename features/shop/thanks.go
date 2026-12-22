@@ -32,8 +32,11 @@ func (f *Feature) handleThanks(w http.ResponseWriter, r *http.Request) {
 			}
 			data["Order"] = thanksView{ownOrder: o, AcceptanceMail: o.Consent && f.cfg.sendsAcceptance(mto), ShipmentMail: o.Consent && o.NeedsAddress && f.cfg.ShipmentMail}
 			data["Title"] = "ご注文ありがとうございます"
-			if o.Pending {
+			switch o.Status {
+			case "pending":
 				data["Title"] = "お支払いを確認しています"
+			case statusCancelled:
+				data["Title"] = "ご注文はキャンセルになりました"
 			}
 		}
 	}
