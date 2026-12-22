@@ -68,7 +68,7 @@ const (
 
 // parseTracking は、1行に1つの送り状番号を読みます。空の行は飛ばし、全角の英数字と、日本語の入力や
 // 写し取りで混ざる横棒は半角に、英字は大文字に直します。途中の空白は、2つの番号を1つにつなぐ恐れがあるので、取り除かずに拒みます。
-// 形の合わない行があるか多すぎれば ok が偽、同じ番号が2回あれば twice が真です。
+// 形の合わない行があるか多すぎれば ok が偽、同じ番号（trackingKey）が2回あれば twice が真です。
 // 不変条件: SHOP-INV-66
 func parseTracking(raw string) (numbers []string, twice, ok bool) {
 	for _, line := range strings.Split(strings.ReplaceAll(raw, "\r\n", "\n"), "\n") {
@@ -92,11 +92,19 @@ func parseTracking(raw string) (numbers []string, twice, ok bool) {
 		}) {
 			return nil, false, false
 		}
-		twice = twice || slices.Contains(numbers, n)
+		twice = twice || slices.ContainsFunc(numbers, func(other string) bool { return trackingKey(other) == trackingKey(n) })
 		numbers = append(numbers, n)
 	}
 	return numbers, twice, len(numbers) <= maxParcels
 }
+
+// trackingKey は、同じ荷物の番号かを比べる形です。送り状の控えと運送会社の画面で横棒の有無が違うので、横棒を除きます。
+// 不変条件: SHOP-INV-66
+func trackingKey(number string) string { return strings.ReplaceAll(number, "-", "") }
+
+// carrierKey は、同じ運送会社かを比べる形です。「その他」に入れた名前の、途中の空白の有無を同じとみなします。
+// 不変条件: SHOP-INV-66
+func carrierKey(name string) string { return strings.NewReplacer(" ", "", "　", "").Replace(name) }
 
 // reviewText は、要確認の注文の詳細に出す、都道府県と地域の比べ方の文です。chosen はカートで選んだ都道府県、delivered は
 // 届け先の都道府県（読めなければ0）、zones は開いたときの地域の設定です。注文は当時の送料の表を持たないので、額は出しません。

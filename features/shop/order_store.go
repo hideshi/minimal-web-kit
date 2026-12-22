@@ -349,7 +349,7 @@ var errOrderMoved = errors.New("shop: the order status changed")
 
 // sharedOrder は、同じ運送会社・同じ送り状番号の、ほかの注文です。
 type sharedOrder struct {
-	Tracking  string
+	Tracking  string // 保存しようとした番号（ほかの注文の番号は、横棒の有無が違うことがある）
 	ID        int64
 	Number    string
 	SessionID string
@@ -371,14 +371,19 @@ func (s *Store) SharedOrders(ctx context.Context, o orderDetail, ch orderChange,
 	return sharedOrders(ctx, s.db, o.ID, ch, now)
 }
 
+// sharedOrders の SQL の式は、trackingKey・carrierKey と同じそろえ方です。
 func sharedOrders(ctx context.Context, q queryer, id int64, ch orderChange, now int64) ([]sharedOrder, error) {
-	numbers, err := json.Marshal(ch.Parcels)
+	keys := make([]string, len(ch.Parcels))
+	for i, n := range ch.Parcels {
+		keys[i] = trackingKey(n)
+	}
+	numbers, err := json.Marshal(keys)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := q.QueryContext(ctx, `SELECT p.tracking_no, o.id, o.number, o.stripe_session_id
-		FROM shop_orders o JOIN shop_parcels p ON p.order_id = o.id JOIN json_each(?) n ON n.value = p.tracking_no
-		WHERE o.shipped_at >= ? AND o.carrier = ? AND o.id <> ? ORDER BY n.key, o.id`, string(numbers), now-sharedWindow, ch.Carrier, id)
+	rows, err := q.QueryContext(ctx, `SELECT n.key, o.id, o.number, o.stripe_session_id
+		FROM shop_orders o JOIN shop_parcels p ON p.order_id = o.id JOIN json_each(?) n ON n.value = replace(p.tracking_no, '-', '')
+		WHERE o.shipped_at >= ? AND replace(replace(o.carrier, ' ', ''), '　', '') = ? AND o.id <> ? ORDER BY n.key, o.id`, string(numbers), now-sharedWindow, carrierKey(ch.Carrier), id)
 	if err != nil {
 		return nil, err
 	}
@@ -386,9 +391,11 @@ func sharedOrders(ctx context.Context, q queryer, id int64, ch orderChange, now 
 	var out []sharedOrder
 	for rows.Next() {
 		var o sharedOrder
-		if err := rows.Scan(&o.Tracking, &o.ID, &o.Number, &o.SessionID); err != nil {
+		var i int
+		if err := rows.Scan(&i, &o.ID, &o.Number, &o.SessionID); err != nil {
 			return nil, err
 		}
+		o.Tracking = ch.Parcels[i]
 		out = append(out, o)
 	}
 	return out, rows.Err()

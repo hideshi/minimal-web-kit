@@ -196,14 +196,14 @@ func (f *Feature) handleSaveOrder(w http.ResponseWriter, r *http.Request, s feat
 	if !f.result(w, r, err) {
 		return
 	}
-	// refuse は、送り状番号の欄の誤りを付けて画面へ戻し、理由を1行残します（L-8）。
-	refuse := func(reason, message string) {
-		f.logger.Warn("shop order update rejected", web.RequestIDAttr(w), slog.String("order", o.Number), slog.Int64("account", s.AccountID()), slog.String("reason", reason))
+	// refuse は、送り状番号の欄の誤りを付けて画面へ戻し、理由と相手の注文番号を1行残します（L-8）。
+	refuse := func(reason, message, with string) {
+		f.logger.Warn("shop order update rejected", web.RequestIDAttr(w), slog.String("order", o.Number), slog.Int64("account", s.AccountID()), slog.String("reason", reason), slog.String("with", with))
 		v.Errors["tracking"] = message
 		f.editPage(w, s, o, v, http.StatusBadRequest)
 	}
-	if reason, message := f.compareShared(w, r, o, shared); reason != "" {
-		refuse(reason, message)
+	if reason, message, with := f.compareShared(w, r, o, shared); reason != "" {
+		refuse(reason, message, with)
 		return
 	}
 	if f.beforeOrderSave != nil {
@@ -212,7 +212,7 @@ func (f *Feature) handleSaveOrder(w http.ResponseWriter, r *http.Request, s feat
 	changed, err := f.store.SaveOrder(r.Context(), o.ID, ch, shared, f.now())
 	var moved errOrderShared
 	if errors.As(err, &moved) {
-		refuse(sharedChanged, "送り状番号 "+moved.With.Tracking+" は、ほかの方が注文 "+moved.With.Number+" に先に保存しました。保存していません。お届け先が同じかを確かめ直すため、もう一度保存してください。")
+		refuse(sharedChanged, "送り状番号 "+moved.With.Tracking+" は、ほかの方が注文 "+moved.With.Number+" に先に保存しました。保存していません。お届け先が同じかを確かめ直すため、もう一度保存してください。", moved.With.Number)
 		return
 	}
 	if errors.Is(err, errOrderMoved) {
@@ -236,17 +236,21 @@ func (f *Feature) handleSaveOrder(w http.ResponseWriter, r *http.Request, s feat
 const compareDeadline = 10 * time.Second
 
 // compareShared は、注文 o の届け先が、同じ送り状番号のほかの注文（shared）の届け先と同じかを、Stripe から読んで比べます。
-// 全部同じなら空、違うか読めなければ、理由の語と欄に出す文を返します。文には注文番号だけを出し、氏名と住所は出しません。
+// 全部同じなら空、違うか読めなければ、理由の語と、欄に出す文と、相手の注文番号を返します。文には注文番号だけを出し、氏名と住所は出しません。
 // 不変条件: SHOP-INV-29、SHOP-INV-66
-func (f *Feature) compareShared(w http.ResponseWriter, r *http.Request, o orderDetail, shared []sharedOrder) (reason, message string) {
+func (f *Feature) compareShared(w http.ResponseWriter, r *http.Request, o orderDetail, shared []sharedOrder) (reason, message, numbers string) {
 	if len(shared) == 0 {
-		return "", ""
+		return "", "", ""
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), compareDeadline)
+	limit := f.compareDeadline
+	if limit == 0 {
+		limit = compareDeadline
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), limit)
 	defer cancel()
-	unreadable := func(number string, err error, with sharedOrder) (string, string) {
+	unreadable := func(number string, err error, with sharedOrder) (string, string, string) {
 		f.logger.Warn("shop stripe read failed", append([]any{web.RequestIDAttr(w), slog.String("order", number), slog.String("stage", stageCompare)}, failureAttrs(err)...)...)
-		return sharedUnreadable, "送り状番号 " + with.Tracking + " は注文 " + with.Number + " にも入っています。お届け先が同じかを Stripe から確かめられなかったため、保存していません。時間をおいて、もう一度保存してください。"
+		return sharedUnreadable, "送り状番号 " + with.Tracking + " は注文 " + with.Number + " にも入っています。お届け先が同じかを Stripe から確かめられなかったため、保存していません。時間をおいて、もう一度保存してください。", with.Number
 	}
 	own, err := f.stripe.readAddressee(ctx, o.SessionID)
 	if err != nil {
@@ -271,9 +275,9 @@ func (f *Feature) compareShared(w http.ResponseWriter, r *http.Request, o orderD
 		}
 	}
 	if tracking == "" {
-		return "", ""
+		return "", "", ""
 	}
-	return sharedMismatch, "送り状番号 " + tracking + " は注文 " + strings.Join(others, "、") + " にも入っています。お届け先の氏名か住所が違うため、まとめられません。別々に梱包し、別の送り状番号を入れてください。"
+	return sharedMismatch, "送り状番号 " + tracking + " は注文 " + strings.Join(others, "、") + " にも入っています。お届け先の氏名か住所が違うため、まとめられません。別々に梱包し、別の送り状番号を入れてください。", strings.Join(others, ",")
 }
 
 // handleClearReview は、注文の要確認の印を外します（TR-11）。印が無ければ何もしません。

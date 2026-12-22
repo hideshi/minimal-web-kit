@@ -30,8 +30,15 @@ func addresseeOf(name, postal, line1 string) map[string]any {
 }
 
 func newSharedShop(t *testing.T) *sharedShop {
+	t.Helper()
+	return newSharedShopHooks(t, func(*shop.TestHooks) {})
+}
+
+func newSharedShopHooks(t *testing.T, more func(*shop.TestHooks)) *sharedShop {
+	t.Helper()
 	s := &sharedShop{}
 	s.checkoutShop = newCheckoutShopHooks(t, checkoutOpts{}, func(h *shop.TestHooks) {
+		more(h)
 		h.BeforeOrderSave = func() {
 			if s.hook != nil {
 				s.hook()
@@ -76,14 +83,14 @@ func (s *sharedShop) noAddressee(body string) {
 	}
 }
 
-// rejected は、L-8 の行が、その理由で1行増えていて、送り状番号と運送会社を含まないことを確かめます。
-func (s *sharedShop) rejected(n int, reason, number string) {
+// rejected は、L-8 の行が、その理由と相手の注文番号で1行増えていて、送り状番号と運送会社を含まないことを確かめます。
+func (s *sharedShop) rejected(n int, reason, number, with string) {
 	s.t.Helper()
 	lines := s.logLines("shop order update rejected")
 	if len(lines) != n {
 		s.t.Fatalf("%d rejections, want %d: %v", len(lines), n, lines)
 	}
-	mustContain(s.t, lines[n-1], "order="+number, "account="+s.admin.id, "reason="+reason)
+	mustContain(s.t, lines[n-1], "order="+number, "account="+s.admin.id, "reason="+reason, "with="+with)
 	mustNotContain(s.t, s.run.logs.String(), sharedNumber, sharedYamato)
 }
 
@@ -124,7 +131,7 @@ func TestShopOrderShared_OtherAddressee(t *testing.T) {
 	s := newSharedShop(t)
 	body := s.refusedEdit(s.admin, s.c, editForm("paid", "shipped", sharedYamato, "", "9999\n"+sharedNumber), sharedMismatch("T-A"), ">9999\n"+sharedNumber+"</textarea>")
 	s.noAddressee(body)
-	s.rejected(1, "shared_mismatch", "T-C")
+	s.rejected(1, "shared_mismatch", "T-C", "T-A")
 	// 発送済みにしない保存でも比べる
 	s.refusedEdit(s.admin, s.c, editForm("paid", "making", sharedYamato, "", sharedNumber), sharedMismatch("T-A"))
 	s.shippedAgo(s.a, 30*24*time.Hour-time.Minute)
@@ -133,7 +140,7 @@ func TestShopOrderShared_OtherAddressee(t *testing.T) {
 	// 当たる注文はすべて比べる
 	s.savedEdit(s.admin, s.b, editForm("paid", "shipped", sharedYamato, "", sharedNumber))
 	s.refusedEdit(s.admin, s.c, editForm("paid", "shipped", sharedYamato, "", sharedNumber), sharedMismatch("T-A、T-B"))
-	s.rejected(4, "shared_mismatch", "T-C")
+	s.rejected(4, "shared_mismatch", "T-C", "T-A,T-B")
 
 	// 運送会社が違えば比べない
 	reads := s.stripe.readCount()
@@ -192,7 +199,7 @@ func TestShopOrderShared_Unreadable(t *testing.T) {
 			s := newSharedShop(t)
 			s.stripe.set(c.fail)
 			s.noAddressee(s.refusedEdit(s.admin, s.b, editForm("paid", "shipped", sharedYamato, "", sharedNumber), sharedUnreadable("T-A")))
-			s.rejected(1, "shared_unreadable", "T-B")
+			s.rejected(1, "shared_unreadable", "T-B", "T-A")
 			if lines := s.logLines("shop stripe read failed"); len(lines) != 1 || !strings.Contains(lines[0], "stage=compare") || !strings.Contains(lines[0], "order="+c.order) {
 				t.Errorf("L-12 = %v", lines)
 			}
@@ -226,7 +233,7 @@ func TestShopOrderShared_AtTheSameTime(t *testing.T) {
 			t.Errorf("%s: %d, %d orders have the number", order, w.Code, both(s))
 		}
 		mustContain(t, w.Body.String(), strings.ReplaceAll(sharedChanged(winner), sharedNumber, number))
-		s.rejected(1, "shared_changed", map[string]string{"T-B": "T-C", "T-C": "T-B"}[winner])
+		s.rejected(1, "shared_changed", map[string]string{"T-B": "T-C", "T-C": "T-B"}[winner], winner)
 		// もう一度保存すると、比べて断る
 		s.refusedEdit(s.admin, first, editForm(from, "shipped", sharedYamato, "", number), strings.ReplaceAll(sharedMismatch(winner), sharedNumber, number))
 	}
@@ -267,5 +274,45 @@ func TestShopOrderShared_ParcelsChangedBeforeSaving(t *testing.T) {
 	mustContain(t, w.Body.String(), sharedChanged("T-A"))
 	if p := s.orderState(s.c).parcels; p != "8888" {
 		t.Errorf("parcels = %q", p)
+	}
+}
+
+// TestShopOrderShared_WritingOfTheNumber は、横棒の有無だけが違う送り状番号と、空白だけが違う運送会社の名前も、同じとして比べることを
+// 確かめます（review-brief-20 の R15-1・R15-2）。画面には、入れた番号を出します。
+// 不変条件: SHOP-INV-66
+func TestShopOrderShared_WritingOfTheNumber(t *testing.T) {
+	s := newSharedShop(t)
+	plain := strings.ReplaceAll(sharedNumber, "-", "")
+	s.refusedEdit(s.admin, s.c, editForm("paid", "shipped", sharedYamato, "", plain), strings.ReplaceAll(sharedMismatch("T-A"), sharedNumber, plain))
+	s.refusedEdit(s.admin, s.c, editForm("paid", "shipped", sharedYamato, "", plain+"\n"+sharedNumber), editTrackingTwice)
+
+	// 相手の番号に横棒が無いときも、同じ届け先なら保存でき、違えば断る
+	if _, err := s.run.db.Exec(`UPDATE shop_parcels SET tracking_no = ? WHERE order_id = ?`, plain, s.a); err != nil {
+		t.Fatal(err)
+	}
+	s.refusedEdit(s.admin, s.c, editForm("paid", "shipped", sharedYamato, "", sharedNumber), sharedMismatch("T-A"))
+	s.savedEdit(s.admin, s.b, editForm("paid", "shipped", sharedYamato, "", sharedNumber))
+
+	if _, err := s.run.db.Exec(`UPDATE shop_orders SET carrier = 'エコ配' WHERE id = ?`, s.a); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"エコ配", "エコ 配", "エコ　配"} {
+		s.refusedEdit(s.admin, s.c, editForm("paid", "shipped", "other", name, sharedNumber), sharedMismatch("T-A"))
+	}
+	if _, err := s.run.db.Exec(`UPDATE shop_orders SET carrier = 'エコ　配' WHERE id = ?`, s.a); err != nil {
+		t.Fatal(err)
+	}
+	s.refusedEdit(s.admin, s.c, editForm("paid", "shipped", "other", "エコ配", sharedNumber), sharedMismatch("T-A"))
+}
+
+// TestShopOrderShared_Deadline は、1件ずつは期限の内に読めても、照らし合わせ全体の期限を過ぎたら、保存せずに返すことを確かめます
+// （TC-130 の全体の期限。R15-7）。
+// 不変条件: SHOP-INV-66
+func TestShopOrderShared_Deadline(t *testing.T) {
+	s := newSharedShopHooks(t, func(h *shop.TestHooks) { h.CompareDeadline = 300 * time.Millisecond })
+	s.stripe.set(func(f *fakeStripe) { f.readDelay = 200 * time.Millisecond })
+	s.refusedEdit(s.admin, s.b, editForm("paid", "shipped", sharedYamato, "", sharedNumber), sharedUnreadable("T-A"))
+	if n := s.stripe.readCount(); n != 2 {
+		t.Errorf("read the addressee %d times, want 2", n)
 	}
 }
