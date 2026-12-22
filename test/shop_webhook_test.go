@@ -674,7 +674,7 @@ func TestShopPurge_StripeEvents(t *testing.T) {
 }
 
 // TestShopCanary_PersonalInformation は、届け先の氏名・住所・メールアドレス・電話番号を、DB・ログ・応答・backup の複製のどこにも残さないことを確かめます
-// （TC-181 の枠。決済・支払い完了・署名の拒否・保存の失敗・Stripe の失敗まで。注文の詳細・照らし合わせ・送信は、その作業で足す）。
+// （TC-181 の枠。決済・支払い完了・署名の拒否・保存の失敗・Stripe の失敗まで。注文の一覧と詳細まで。照らし合わせ・送信は、その作業で足す）。
 // 不変条件: SHOP-INV-29
 func TestShopCanary_PersonalInformation(t *testing.T) {
 	canaries := []string{"カナリア太郎", "canary-line1", "カナリア市", "999-9999", "canary-mail@example.invalid", "+819099999999"}
@@ -716,6 +716,26 @@ func TestShopCanary_PersonalInformation(t *testing.T) {
 	deliver(http.StatusOK, good)
 	if e.paid() != 1 {
 		t.Fatal("not paid")
+	}
+	// 注文の一覧と詳細（TASK-11）。届け先は詳細の応答にだけ出て、読めないときと一覧には出ない
+	admin := e.session("admin")
+	detail := ordersPath + "/" + e.orderID("cs_test_1")
+	mustContain(t, e.page(admin, detail), canaries[0], canaries[1], canaries[2], canaries[3], canaries[4], canaries[5][1:])
+	fmt.Fprint(&answers, e.page(admin, ordersPath))
+	for _, fail := range []func(f *fakeStripe){
+		func(f *fakeStripe) { f.readStatus = http.StatusServiceUnavailable },
+		func(f *fakeStripe) {
+			f.readStatus = 0
+			f.readBody = `{"id":"` + canaries[4] + `","customer_details":{"name":"` + canaries[0] + `"}}`
+		},
+		func(f *fakeStripe) {
+			f.readBody = `{"customer_details":{"name":"` + canaries[0] + `","email":"` + canaries[4]
+		},
+	} {
+		e.stripe.set(fail)
+		body := e.page(admin, detail)
+		mustContain(t, body, recipientUnreadable)
+		fmt.Fprint(&answers, body)
 	}
 
 	path := filepath.Join(t.TempDir(), "backup.db")

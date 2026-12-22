@@ -91,7 +91,7 @@ func setupAdminUI(t *testing.T, full bool) *adminUI {
 	// 物販の管理画面を集めるため、決済の鍵の置き場を見本の値で埋める（Stripe へは送らない）
 	t.Setenv("SHOP_STRIPE_SECRET_KEY_FILE", writeShopKey(t, filepath.Dir(secret), "shop-secret.key", shopTestSecretKey, 0o600))
 	t.Setenv("SHOP_STRIPE_WEBHOOK_SECRET_FILE", writeShopKey(t, filepath.Dir(secret), "shop-webhook.key", shopTestWebhookSecret, 0o600))
-	t.Setenv("SHOP_STRIPE_API_BASE", "")
+	t.Setenv("SHOP_STRIPE_API_BASE", "https://127.0.0.1:1") // 注文の詳細が届け先を読みに行くので、つながらない接続先にする（外へ出さない）
 	setShopTestEnv(t, nil)
 	core, err := store.NewSQLiteStore(filepath.Join(t.TempDir(), "app.db"))
 	if err != nil {
@@ -313,6 +313,23 @@ func setupAdminUI(t *testing.T, full bool) *adminUI {
 		t.Fatal(err)
 	}
 
+	// 注文: 支払い済みで要確認の宅配便（受注生産と在庫品）、受け渡し済みの手渡し。届け先は、Stripe の接続先が無いので読めない状態で出る
+	paid := time.Now().Unix()
+	for key, q := range map[string]string{
+		"order":      `INSERT INTO shop_orders (number, status, needs_review, method_name, needs_address, pref_code, items_total_yen, shipping_yen, total_yen, stripe_session_id, stripe_expires_at, consent, consent_at, created_at, paid_at, updated_at) VALUES ('ORD-SAMPLE01', 'paid', 1, '宅配便', 1, 13, 15000, 800, 15800, 'cs_test_sample1', 0, 1, ?, ?, ?, ?)`,
+		"order_hand": `INSERT INTO shop_orders (number, status, needs_review, method_name, needs_address, pref_code, items_total_yen, shipping_yen, total_yen, stripe_session_id, stripe_expires_at, consent, consent_at, created_at, paid_at, updated_at) VALUES ('ORD-SAMPLE02', 'handed_over', 0, '手渡し', 0, NULL, 15000, 800, 15800, 'cs_test_sample2', 0, 0, ?, ?, ?, ?)`,
+	} {
+		res, err := db.Exec(q, paid, paid, paid, paid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		id, _ := res.LastInsertId()
+		ui.ids[key] = itoa(id)
+		if _, err := db.Exec(`INSERT INTO shop_order_lines (order_id, line_no, item_id, name, unit_price_yen, quantity, made_to_order, lead_time) VALUES (?, 1, 1, '見本の棒', 9000, 1, 1, '3週間以内に発送'), (?, 2, 2, '見本の手袋', 3000, 2, 0, '5日以内に発送')`, id, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+
 	// 業務記録: 自分の日報、全員の備品、削除済みのアカウント（使われたことの無いID）の日報
 	now := time.Now().Unix()
 	for key, q := range map[string][]any{
@@ -451,6 +468,9 @@ var adminSamples = []adminSample{
 	{"GET /admin/catalog/classifications/tags", "/admin/catalog/classifications/tags", "site_admin", "admin_classifications.html", kindListAdd},
 	{"GET /admin/catalog/classifications/tags/{id}", "/admin/catalog/classifications/tags/{tag}", "admin", "admin_classification.html", kindForm},
 	{"GET /admin/catalog/classifications/tags/{id}/delete", "/admin/catalog/classifications/tags/{tag_unused}/delete", "admin", "admin_classification.html", kindConfirm},
+	{"GET /admin/shop/orders", "/admin/shop/orders", "admin", "admin_orders.html", kindList},
+	{"GET /admin/shop/orders/{id}", "/admin/shop/orders/{order}", "admin", "admin_order.html", kindDetail},
+	{"GET /admin/shop/orders/{id}", "/admin/shop/orders/{order_hand}", "admin", "admin_order.html", kindDetail},
 	{"GET /admin/shop/methods", "/admin/shop/methods", "admin", "admin_shipping.html", kindList},
 	{"GET /admin/shop/methods/new", "/admin/shop/methods/new", "site_admin", "admin_method.html", kindForm},
 	{"GET /admin/shop/methods/{id}", "/admin/shop/methods/{ship_method}", "admin", "admin_method.html", kindForm},
@@ -1170,6 +1190,8 @@ func TestAdminUI_NavCurrent(t *testing.T) {
 		{"admin", "/admin/catalog", `<a href="/admin/catalog" aria-current="page">`},
 		{"admin", "/admin/catalog/{item_draft}", `<a href="/admin/catalog" aria-current="true">`},
 		{"admin", "/admin/catalog/classifications/categories", `<a href="/admin/catalog" aria-current="true">`},
+		{"admin", "/admin/shop/orders", `<a href="/admin/shop/orders" aria-current="page">`},
+		{"admin", "/admin/shop/orders/{order}", `<a href="/admin/shop/orders" aria-current="true">`},
 		{"admin", "/admin/shop/methods", `<a href="/admin/shop/methods" aria-current="page">`},
 		{"admin", "/admin/shop/classes/{ship_class}", `<a href="/admin/shop/methods" aria-current="true">`},
 		{"admin", "/admin/shop/zones/{ship_zone}", `<a href="/admin/shop/methods" aria-current="true">`},

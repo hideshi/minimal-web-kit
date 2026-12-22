@@ -49,6 +49,7 @@ var shopTestEnv = map[string]string{
 	"SHOP_LEGAL_PAGE_PATH":       "/legal",
 	"SHOP_ACCEPTANCE_MAIL":       "",
 	"SHOP_SHIPMENT_MAIL":         "",
+	"SHOP_ORDER_ROLES":           "",
 	"SHOP_STRIPE_CHECKOUT_HOSTS": "",
 	"SHOP_MAIL_FROM":             "shop@example.test",
 	"SHOP_SELLER_NAME":           "見本の工房",

@@ -40,15 +40,18 @@ func (f *Feature) result(w http.ResponseWriter, r *http.Request, err error) bool
 	case errors.Is(err, errNotFound):
 		http.NotFound(w, r)
 	default:
-		f.logger.Error("shop settings failed", web.RequestIDAttr(w))
+		f.logger.Error("shop admin failed", web.RequestIDAttr(w))
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 	}
 	return false
 }
 
-// registerAdmin は、送料の設定の管理画面（受け取り方・送料区分・地域・地域の見本・送料の表）を登録します。どれもシステム管理者とサイト管理者だけ（SHOP-INV-19）。
+// registerAdmin は、注文の管理と、送料の設定の管理画面（受け取り方・送料区分・地域・地域の見本・送料の表）を登録します。送料の設定はシステム管理者とサイト管理者だけ（SHOP-INV-19）。
 // 経路は文字列のリテラルで書く（管理画面の検査が、ソースに書いた経路と登録された経路を突き合わせる）。
 func (f *Feature) registerAdmin(mux *web.IsolatedMux) {
+	// 注文の管理は、設定（SHOP_ORDER_ROLES）で開くことにした役割だけ（SHOP-INV-31）
+	mux.HandleFunc("GET /admin/shop/orders", f.orderPage(f.handleOrders))
+	mux.HandleFunc("GET /admin/shop/orders/{id}", f.orderPage(f.handleOrder))
 	mux.HandleFunc("GET /admin/shop/methods", f.admin.Page(f.handleMethods))
 	mux.HandleFunc("GET /admin/shop/methods/new", f.admin.Page(f.handleNewMethod))
 	mux.HandleFunc("POST /admin/shop/methods", f.admin.Form(f.handleSaveMethod))

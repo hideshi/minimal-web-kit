@@ -18,6 +18,9 @@ const (
 	stageStripeCompensate = "stripe_compensate"
 )
 
+// 届け先を読めなかった場面（L-12 の stage）。照らし合わせとメールの送信は、その作業で足す。
+const stageDetail = "detail" // 注文の詳細
+
 // 失敗の種類（L-2・L-13・L-16 の kind）。
 const (
 	kindNetwork     = "network"          // 接続できない、名前を引けない、接続が切れた

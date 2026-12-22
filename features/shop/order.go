@@ -1,6 +1,9 @@
 package shop
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // 注文の判断。DB・HTTP・時刻を参照しない。
 
@@ -9,6 +12,38 @@ import "strings"
 // 不変条件: SHOP-INV-28
 func needsReview(needsAddress bool, chosen, delivered int) bool {
 	return needsAddress && (delivered == 0 || chosen != delivered)
+}
+
+// reviewText は、要確認の注文の詳細に出す、都道府県と地域の比べ方の文です。chosen はカートで選んだ都道府県、delivered は
+// 届け先の都道府県（読めなければ0）、zones は開いたときの地域の設定です。注文は当時の送料の表を持たないので、額は出しません。
+// 不変条件: SHOP-INV-28
+func reviewText(chosen, delivered int, zones []ShipZone) string {
+	if delivered == 0 {
+		return "お届け先の都道府県を読めないため、地域を比べられません。"
+	}
+	if chosen == delivered {
+		return "選んだ都道府県とお届け先の都道府県は、どちらも" + prefectureName(chosen) + "です。"
+	}
+	text := "選んだ都道府県（" + prefectureName(chosen) + "）と、お届け先の都道府県（" + prefectureName(delivered) + "）が違います。"
+	from, to := zoneOf(zones, chosen), zoneOf(zones, delivered)
+	switch {
+	case from == nil || to == nil:
+		return text + "今の地域の設定に入っていない都道府県があるため、地域を比べられません。"
+	case from.ID == to.ID:
+		return text + "どちらも「" + from.Name + "」なので、送料は変わりません。"
+	default:
+		return text + "地域が「" + from.Name + "」から「" + to.Name + "」に変わります。送料が変わることがあります。"
+	}
+}
+
+// zoneOf は、都道府県の入っている地域です。無ければ nil です。
+func zoneOf(zones []ShipZone, pref int) *ShipZone {
+	for i := range zones {
+		if slices.Contains(zones[i].Codes, pref) {
+			return &zones[i]
+		}
+	}
+	return nil
 }
 
 // prefectureRomaji は、JIS X 0401 のコードの順の、都道府県のローマ字の名前（小文字、長音の印なし）です。

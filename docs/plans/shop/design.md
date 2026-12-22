@@ -398,7 +398,7 @@
 | `tracking_shared_mismatch` | ほかの注文と同じ運送会社・送り状番号で、届け先の氏名か住所が違う | 業務 | 番号を直す。ほかの注文の注文番号だけを出し、氏名と住所は出さない | SCR-9 の shared-mismatch の文 | する（出来事 `shop order update rejected`、理由の語。注文番号だけ） | AC-77 |
 | `tracking_shared_unreadable` | 同じ番号の照らし合わせで Stripe の届け先を読めない | 技術（次の行動が変わる） | 保存されていない。時間をおいてもう一度保存する | SCR-9 の shared-unread の文 | する（段 `stripe_read`） | AC-78 |
 | `tracking_shared_changed` | 照らし合わせの後、保存の前に、同じ番号の注文の組が変わった（DD-6 の同時の保存） | 業務 | もう一度保存する（もう一度照らし合わせる） | SCR-9（文は下の「未確認」） | しない | AC-77 |
-| `recipient_unreadable` | 注文の詳細で Stripe の届け先を読めない | 技術（次の行動が変わる） | 届け先の欄だけ「今は読めない。時間をおいて開き直す」。ほかの欄は出す | SCR-8 の届け先の欄 | する（段 `stripe_read`） | AC-40 |
+| `recipient_unreadable` | 注文の詳細で Stripe の届け先を読めない | 技術（次の行動が変わる） | 届け先の欄だけ「今は読めない。時間をおいて開き直す」。ほかの欄は出す | SCR-8 の届け先の欄 | する（段 `detail`） | AC-40 |
 | `mail_sending` | 出荷の知らせを送っている最中（権利が取られている間）に、発送済みから戻す保存をした | 業務 | 数秒〜数分おいてもう一度保存する（送信の担当が落ちた後は、権利の5分が過ぎるまで）。もう一度保存したときに知らせが送られていれば、知らせはもう届いている（取り消せない）ので、直してから発送済みにし直し、出荷の知らせを送り直す | SCR-9 の状態の欄のエラー（screens.md。Q-35 で足し、レビューの D-28 で直した） | しない | AC-72 |
 | `resend_recipient_unreadable` | 送り直しの確認の画面で、宛先を Stripe から読めない | 技術（次の行動が変わる） | 時間をおいて確認の画面を開き直す。文面と「送り直す」は出さない | SCR-10 の「お客さまのメールアドレスを Stripe から読めませんでした。…」 | する（段 `stripe_read`） | AC-58 |
 | `resend_not_allowed` | 送信が「待ち」の間の送り直し、条件に合わない注文の送り直し | 業務 | 何もしない（詳細へ戻す。操作は出ていない） | SCR-8（送り直しの操作を出さない） | しない | AC-68 |
@@ -406,7 +406,7 @@
 | `prefecture_taken` | 都道府県が既にほかの地域にある | 業務 | どちらかの地域から外す | SCR-17 | しない | AC-20 |
 | `method_address_immutable` | 受け取り方の住所の要否を変える要求 | 業務 | 何もしない（欄を出さない。送られた値を使わない） | SCR-12（欄を出さない） | しない | AC-67 |
 | `default_class_undeletable` | 既定の送料区分を消す要求 | 業務 | 何もしない | SCR-13（操作を出さない） | しない | AC-21 |
-| `forbidden` | 役割が足りない | 業務（守り） | 既存の管理画面の拒否 | 既存 | 既存の守りに従う | AC-24、AC-41 |
+| `forbidden` | 役割が足りない | 業務（守り） | 既存の管理画面の拒否（役割の足りないログイン済みの人には 403 の画面、未ログインの人はログインの画面へ移す） | 既存 | 既存の守りに従う | AC-24、AC-41 |
 | `mail_temporary`・`mail_permanent` | 送信サービスの失敗（CL-7） | 技術 | 一時的なら間隔をあけて送り直す。恒久的か上限なら「失敗」の印。運営者がひな形で自分で知らせる | SCR-7・SCR-8 の失敗の印、MSG-5 | する（`shop mail failed`、種類、相手の状態コード） | AC-50、AC-59 |
 | `config_invalid` | 設定の不備（S-1〜S-14）、カタログを有効にしていない | 技術 | サーバーを起動しない。どの設定かを示し、値とパスは出さない | 起動の時の標準エラー | する（起動の失敗） | AC-44、AC-51、AC-53 |
 | `config_warning` | `AUTH_ORIGIN` を書かず、開発用の既定のオリジンが `SITE_URL` と違う（再レビューの RR-6） | 技術 | 起動する。どの設定かだけを示し、値は出さない | 起動の記録（警告） | しない | AC-44 |
@@ -715,7 +715,7 @@ CL-7 のとおり。接続できない・時間切れ・409・429・5xx は一�
 | L-9 | `shop mail sent` | 送信サービスが受け付けた | `order`、`mail`（`acceptance`・`shipment`）、`attempt` |
 | L-10 | `shop mail failed` | 送信の失敗（一時的・恒久的） | `order`、`mail`、`attempt`、`kind`（`temporary`・`permanent`・`recipient_unreadable`・`abandoned`（上限の回で送り始めた担当が落ち、それ以上送らずに失敗にした。届いたかは分からない。送信サービスが受け付けた後、結果の保存の前に落ちたなら届いている（形式モデルの I-3）。Q-39））、`status`、`final`（`failed` にしたなら true） |
 | L-11 | `shop mail resend requested`・`shop mail cancelled`・`shop mail marked manual` | 運営者の送り直し、発送済みから戻した取り消し、自分で知らせた | `order`、`mail`、`account`（運営者の操作なら） |
-| L-12 | `shop stripe read failed` | 詳細・照らし合わせ・送信の前の届け先の読み取りの失敗 | `order`、`stage`（`detail`・`compare`・`mail`）、`kind`、`status` |
+| L-12 | `shop stripe read failed` | 詳細・照らし合わせ・送信の前の届け先の読み取りの失敗 | `order`、`stage`（`detail`・`compare`・`mail`）、`kind`、`status`、`code` |
 | L-13 | `shop sweep` | J-2〜J-5 の1回の終わり。消した・変えたものも失敗も無い回は出さない（TASK-10。Core の放置セッションの片づけと同じ） | `expired`、`paid`、`unbound`、`purged`（J-4。TASK-17 で足す）、`events`、`failed`（件数）。失敗があれば、最初の失敗の `kind`・`status`・`code`（L-2 と同じ） |
 | L-14 | `shop settings changed` | 送料の設定の保存・削除・見本での置き換え | `account`、`target`（`method`・`class`・`zone`・`rate`・`preset`）、`action` |
 | L-15 | `shop request rejected` | 公開の POST の出どころの違い | `route`（経路の型の文字列） |

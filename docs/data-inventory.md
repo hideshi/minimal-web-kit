@@ -744,7 +744,7 @@ AIエージェントの接続の認可とトークンは4節の `auth_agent_*` �
 
 `features/shop/migration.sql` の表です。物販は作っている途中で、表は先に全部作り、画面と処理を作業ごとに足します（[plans/shop/tasks.md](plans/shop/tasks.md)）。仕様は `docs/domain/shop.md` にあります。日時は UNIXエポック秒です。値はログに記録しません。
 
-取得しないもの: 届け先の氏名・住所・電話番号、メールアドレス（どの表にも列を作らず、要るときに Stripe から読んでプロセスの中だけに置く）、届け先の都道府県（選んだ受け取り方の都道府県 `pref_code` だけを持つ）、照合のためのハッシュ、カード番号などの支払いの情報（Stripe の決済の画面だけが扱う）。
+取得しないもの: 届け先の氏名・住所・電話番号、メールアドレス（どの表にも列を作らず、要るときに Stripe から読んでプロセスの中だけに置く。注文の詳細の画面には、開くたびに読んで出す。見られるのは `SHOP_ORDER_ROLES` の役割だけ）、届け先の都道府県（選んだ受け取り方の都道府県 `pref_code` だけを持つ）、照合のためのハッシュ、カード番号などの支払いの情報（Stripe の決済の画面だけが扱う）。
 
 匿名の所有者（`owners`）に CASCADE で紐づけるのは、ブラウザ単位の一時データであるカートの行だけです。注文は所有者が消えても残り（`owner_id` は SET NULL）、保持の日数の設定で消します。
 
@@ -855,7 +855,7 @@ AIエージェントの接続の認可とトークンは4節の `auth_agent_*` �
 | `unit_price_yen` | INTEGER | NO | 単価の写し | 同上 | |
 | `quantity` | INTEGER | NO | 数量 | 同上 | 1〜10。項目ごとの上限（`shop_item_terms.max_quantity`）は処理で守る |
 | `made_to_order` | INTEGER | NO | 受注生産の印の写し | 同上 | 0か1 |
-| `lead_time` | TEXT | NO | 発送までの目安の写し | 同上 | |
+| `lead_time` | TEXT | NO | 発送までの目安の写し | 同上 | 在庫品は、設定の在庫品の目安（`SHOP_STOCK_LEAD_TIME`）の写し |
 
 ### テーブル: `shop_parcels`
 

@@ -770,6 +770,40 @@ th, td {
   }
 }
 
+/* 狭い画面では、1行を1枚のカードにして「項目名　値」を縦に並べる（列の多い表の列が細くなって縦長になるのを防ぐ）。
+   項目名はセルの data-label。display を変えると表の意味が消えるブラウザがあるので、テンプレートに role を書く */
+@media (max-width: 39.99rem) {
+  .table-stack, .table-stack caption, .table-stack tbody, .table-stack tr, .table-stack td {
+    display: block;
+  }
+  .table-stack thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .table-stack tr {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+    padding: var(--space-sm);
+    margin-bottom: var(--space-sm);
+  }
+  .table-stack td {
+    border: 0;
+    position: relative;
+    padding: 0.15rem 0 0.15rem 6.5em;
+  }
+  /* 項目名は見出しのセルが読み上げで伝えるので、作った文字は読ませない（"/" の後が読み上げの文字） */
+  .table-stack td::before {
+    position: absolute;
+    left: 0;
+    font-weight: 700;
+    content: attr(data-label);
+    content: attr(data-label) / "";
+  }
+}
+
 /* 日時は、日付と時刻の間でだけ折り返す（「2026年10月30日」の途中では折らない） */
 td time {
   word-break: keep-all;

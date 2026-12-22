@@ -153,15 +153,15 @@ func (f *Feature) Init(db *sql.DB) error {
 // RegisterRoutes はCoreの経路に何も登録せず、カートの経路が使う匿名のセッションだけを受け取ります。
 func (f *Feature) RegisterRoutes(mux *http.ServeMux, sm *web.SessionManager) { f.sm = sm }
 
-// AdminNavLinks は、管理画面のナビに「送料の管理」を足します（注文の管理は TASK-11 で足す）。
-func (*Feature) AdminNavLinks() []web.NavLink {
-	return []web.NavLink{{Label: "送料の管理", Href: "/admin/shop/methods"}}
+// AdminNavLinks は、管理画面のナビに「注文の管理」と「送料の管理」を足します。
+func (f *Feature) AdminNavLinks() []web.NavLink {
+	return []web.NavLink{f.orderNavLink(), {Label: "送料の管理", Href: "/admin/shop/methods"}}
 }
 
 // SetAdmin は管理者認証を受け取り、管理画面のテンプレートを読みます。
 func (f *Feature) SetAdmin(admin features.Admin) error {
 	pages, err := web.ParsePages(admin.Layout(), adminFS, "admin_shipping.html", "admin_method.html", "admin_classes.html", "admin_class.html",
-		"admin_zones.html", "admin_zone.html", "admin_zone_preset.html", "admin_rates.html")
+		"admin_zones.html", "admin_zone.html", "admin_zone_preset.html", "admin_rates.html", "admin_orders.html", "admin_order.html")
 	if err != nil {
 		return err
 	}

@@ -1,0 +1,88 @@
+{{define "content"}}
+<h1>注文: {{.Order.Number}}</h1>
+{{if .Review}}<div class="alert alert-warning">
+  <p><strong>要確認</strong>: {{.Review}}</p>
+</div>{{end}}
+<h2>状態</h2>
+<div class="table-container">
+  <table>
+    <caption class="visually-hidden">状態</caption>
+    <tbody>
+      <tr><th scope="row">状態</th><td>{{.StatusLabel}}</td></tr>
+      <tr><th scope="row">要確認</th><td>{{if .Order.NeedsReview}}あり{{else}}なし{{end}}</td></tr>
+      <tr><th scope="row">受け取り方</th><td>{{.Method}}</td></tr>
+      <tr><th scope="row">注文の日時</th><td>{{template "datetime" .Order.CreatedAt}}</td></tr>
+      <tr><th scope="row">支払いの日時</th><td>{{template "datetime" .Order.PaidAt}}</td></tr>
+      <tr><th scope="row">最後の更新の日時</th><td>{{template "datetime" .Order.UpdatedAt}}</td></tr>
+    </tbody>
+  </table>
+</div>
+{{if .Order.NeedsAddress}}
+<h2>発送</h2>
+<div class="table-container">
+  <table>
+    <caption class="visually-hidden">発送</caption>
+    <tbody>
+      <tr><th scope="row">運送会社</th><td>{{or .Order.Carrier "—"}}</td></tr>
+      <tr><th scope="row">{{.ParcelsLabel}}</th><td>{{range $i, $n := .Order.Parcels}}{{if $i}}<br>{{end}}{{$n}}{{else}}—{{end}}</td></tr>
+    </tbody>
+  </table>
+</div>
+{{end}}
+<h2>メール</h2>
+<div class="table-container">
+  <table>
+    <caption class="visually-hidden">メール</caption>
+    <tbody>
+      <tr><th scope="row">お知らせへの同意</th><td>{{if .Order.Consent}}あり（{{template "datetime" .Order.ConsentAt}}）{{else}}なし{{end}}</td></tr>
+    </tbody>
+  </table>
+</div>
+<h2>明細</h2>
+<div class="table-container">
+  <table class="table-stack" role="table">
+    <caption class="admin-caption">明細（注文の時の写し）</caption>
+    <thead role="rowgroup">
+      <tr role="row">
+        <th scope="col" role="columnheader">商品</th>
+        <th scope="col" role="columnheader">発送の目安</th>
+        <th scope="col" role="columnheader">単価</th>
+        <th scope="col" role="columnheader">数量</th>
+        <th scope="col" role="columnheader">小計</th>
+      </tr>
+    </thead>
+    <tbody role="rowgroup">
+      {{range .Lines}}
+      <tr role="row"><td role="cell" data-label="商品">{{.Name}}</td><td role="cell" data-label="発送の目安">{{.Lead}}</td><td role="cell" data-label="単価">{{.UnitPrice}}</td><td role="cell" data-label="数量">{{.Quantity}}</td><td role="cell" data-label="小計">{{.Subtotal}}</td></tr>
+      {{end}}
+    </tbody>
+  </table>
+</div>
+<div class="table-container">
+  <table>
+    <caption class="admin-caption">お支払い</caption>
+    <tbody>
+      <tr><th scope="row">商品の合計</th><td>{{.ItemsTotal}}</td></tr>
+      <tr><th scope="row">送料</th><td>{{.Shipping}}</td></tr>
+      <tr><th scope="row">合計（税込）</th><td><strong>{{.Total}}</strong></td></tr>
+    </tbody>
+  </table>
+</div>
+<h2>{{if .Order.NeedsAddress}}お届け先{{else}}ご連絡先{{end}}</h2>
+{{if .Unreadable}}<div class="alert alert-warning">
+  <p>{{if .Order.NeedsAddress}}お届け先{{else}}ご連絡先{{end}}を Stripe から読めませんでした。時間をおいて、この画面を開き直してください。</p>
+</div>{{else}}{{with .To}}
+<div class="table-container">
+  <table>
+    <caption class="admin-caption">{{if $.Order.NeedsAddress}}お届け先{{else}}ご連絡先{{end}}（開いたときに Stripe から読んだ値）</caption>
+    <tbody>
+      <tr><th scope="row">お名前</th><td>{{or .Name "—"}}</td></tr>
+      {{if $.Order.NeedsAddress}}<tr><th scope="row">住所</th><td>{{if .Postal}}〒{{.Postal}}<br>{{end}}{{.State}} {{.Street}}{{if .Building}}<br>{{.Building}}{{end}}</td></tr>{{end}}
+      <tr><th scope="row">電話番号</th><td>{{or .Phone "—"}}</td></tr>
+      <tr><th scope="row">メールアドレス</th><td>{{or .Email "—"}}</td></tr>
+    </tbody>
+  </table>
+</div>
+{{end}}{{end}}
+<p><a href="/admin/shop/orders">注文の一覧へ戻る</a></p>
+{{end}}

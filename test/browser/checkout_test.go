@@ -2,6 +2,9 @@ package browser
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"html"
@@ -18,6 +21,7 @@ import (
 	"github.com/chromedp/cdproto/network"
 	"github.com/chromedp/chromedp"
 
+	"minimal-web-kit/features/auth/authtest"
 	"minimal-web-kit/features/shop"
 )
 
@@ -35,11 +39,14 @@ type checkoutStripe struct {
 	states  map[string]string // 決済の画面の状態（open・expired・complete。TASK-20 の E2E-6）
 	expired int               // 終わらせた決済の画面の数
 	expires int               // 終了の要求の数（拒んだものを含む）
+	deliver string            // 空でなければ、状態を読む応答の届け先の都道府県（TASK-11 の E2E-11）
+	numbers map[string]string // 決済の画面の識別子 → metadata の注文番号
+	broken  bool              // 状態を読む要求に 503 を返す
 }
 
 func newCheckoutStripe(t *testing.T) *checkoutStripe {
 	t.Helper()
-	s := &checkoutStripe{cancel: map[string]string{}, success: map[string]string{}, states: map[string]string{}}
+	s := &checkoutStripe{cancel: map[string]string{}, success: map[string]string{}, states: map[string]string{}, numbers: map[string]string{}}
 	s.srv = httptest.NewTLSServer(http.HandlerFunc(s.serve))
 	t.Cleanup(s.srv.Close)
 	return s
@@ -57,6 +64,7 @@ func (s *checkoutStripe) serve(w http.ResponseWriter, r *http.Request) {
 			s.cancel[id] = r.PostForm.Get("cancel_url")
 			s.success[id] = strings.Replace(r.PostForm.Get("success_url"), "{CHECKOUT_SESSION_ID}", id, 1)
 			s.states[id] = "open"
+			s.numbers[id] = r.PostForm.Get("metadata[order_number]")
 		}
 		s.mu.Unlock()
 		if delay > 0 {
@@ -98,10 +106,23 @@ func (s *checkoutStripe) serve(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/checkout/sessions/"):
 		id := strings.TrimPrefix(r.URL.Path, "/v1/checkout/sessions/")
 		s.mu.Lock()
-		state := s.states[id]
+		state, deliver, broken, number := s.states[id], s.deliver, s.broken, s.numbers[id]
 		s.mu.Unlock()
+		if broken {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		body := map[string]any{"id": id, "status": state, "metadata": map[string]any{"order_number": number}}
+		if state == "complete" {
+			body["payment_status"], body["payment_intent"] = "paid", "pi_"+id
+		}
+		if deliver != "" {
+			body["collected_information"] = map[string]any{"shipping_details": map[string]any{"name": "見本 花子",
+				"address": map[string]any{"country": "JP", "postal_code": "100-0001", "state": deliver, "city": "見本市中央区", "line1": "見本町1-2-3", "line2": "見本ビル 405"}}}
+			body["customer_details"] = map[string]any{"name": "見本 花子", "email": "hanako@example.test", "phone": "+819000000000"}
+		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{"id": id, "status": state})
+		_ = json.NewEncoder(w).Encode(body)
 	case r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/c/pay/"):
 		// 支払う（偽）。通知は送らず、状態だけを支払い済みにする
 		s.mu.Lock()
@@ -301,4 +322,54 @@ func TestCheckout_ReturnShowsThanks(t *testing.T) {
 	b.waitFor(t, `document.querySelector("h1").textContent === "ご注文ありがとうございます" && document.querySelector("main").textContent.includes("`+number+`")`)
 	b.do(t, siteCookie(f.origin, &http.Cookie{Name: f.cookie.Name, Value: strings.Repeat("0", 32)}), chromedp.Navigate(back))
 	b.waitFor(t, `document.querySelector("h1").textContent === "ご注文の完了の案内" && !document.querySelector("main").textContent.includes("`+number+`")`)
+}
+
+// TestCheckout_ReviewIsShownToTheAdmin は、選んだ都道府県と違う都道府県へ届ける支払いの通知を受けた後、運営者が一覧を開くと要確認の印が、
+// 注文番号から詳細を開くと両方の都道府県と地域と、送料が変わる可能性が出て、注意書きに額が無いことを確かめます（E2E-11。AC-36・AC-73）。
+func TestCheckout_ReviewIsShownToTheAdmin(t *testing.T) {
+	s := newCheckoutStripe(t)
+	s.deliver = "福岡県"
+	f := newCartFixture(t, "SHOP_STRIPE_API_BASE", s.srv.URL)
+	for _, q := range []string{`INSERT INTO shop_zones (id, name, sort) VALUES (2, '九州', 2)`, `INSERT INTO shop_zone_prefectures (pref_code, zone_id) VALUES (40, 2)`} {
+		if _, err := f.db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b := newCheckoutBrowser(t, s)
+	b.do(t, siteCookie(f.origin, f.cookie), chromedp.Navigate(f.origin+"/cart"))
+	readyToPay(t, b)
+	_ = evaluate[any](t, b, pressCheckout)
+	b.waitFor(t, `location.href === "https://checkout.stripe.com/c/pay/cs_test_1"`)
+	b.do(t, chromedp.Click("#pay"))
+	b.waitFor(t, `document.getElementById("done") !== null`)
+
+	event := `{"id":"evt_1","type":"checkout.session.completed","data":{"object":{"id":"cs_test_1"}}}`
+	at := time.Now().Unix()
+	mac := hmac.New(sha256.New, []byte("whsec_cart"))
+	fmt.Fprintf(mac, "%d.%s", at, event)
+	req, _ := http.NewRequest(http.MethodPost, f.origin+"/shop/stripe/webhook", strings.NewReader(event))
+	req.Header.Set("Stripe-Signature", fmt.Sprintf("t=%d,v1=%s", at, hex.EncodeToString(mac.Sum(nil))))
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || f.orders("paid") != 1 {
+		t.Fatalf("webhook = %d, paid %d", resp.StatusCode, f.orders("paid"))
+	}
+
+	admin, _ := authtest.NewAccountSession(t, f.db, "admin")
+	b.do(t, siteCookie(f.origin, admin), chromedp.Navigate(f.origin+"/admin/shop/orders"))
+	b.waitFor(t, `document.querySelector("tbody tr") && document.querySelector("tbody tr").textContent.includes("要確認")`)
+	b.do(t, chromedp.Click("tbody tr a"))
+	b.waitFor(t, `document.querySelector("h1").textContent.startsWith("注文: ORD-") && document.querySelector(".alert-warning")`)
+	text := evaluate[string](t, b, `document.querySelector(".alert-warning").textContent`)
+	for _, want := range []string{"選んだ都道府県（東京都）", "お届け先の都道府県（福岡県）", "「関東」から「九州」", "送料が変わることがあります。"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the note %q lacks %q", text, want)
+		}
+	}
+	if strings.ContainsAny(text, "¥円") {
+		t.Errorf("the note has an amount: %q", text)
+	}
 }

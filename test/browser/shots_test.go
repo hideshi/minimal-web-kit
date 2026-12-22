@@ -43,7 +43,7 @@ func TestAdminScreenshots(t *testing.T) {
 	t.Setenv("SITE_NAME", "見本のサイト")
 	t.Setenv("LINE_CHANNEL_ID", "1234567890")
 	t.Setenv("LINE_CHANNEL_SECRET_FILE", lineSecret)
-	// 物販の送料の管理画面を撮るため、決済の鍵の置き場を見本の値で埋める（Stripe へは通信しない）
+	// 物販の送料の管理画面を撮るため、決済の鍵の置き場を見本の値で埋める（届け先は偽の Stripe から読む。Stripe へは通信しない）
 	for env, value := range map[string]string{"SHOP_STRIPE_SECRET_KEY_FILE": "sk_test_shots", "SHOP_STRIPE_WEBHOOK_SECRET_FILE": "whsec_shots"} {
 		file := filepath.Join(filepath.Dir(lineSecret), env)
 		if err := os.WriteFile(file, []byte(value), 0o600); err != nil {
@@ -51,7 +51,9 @@ func TestAdminScreenshots(t *testing.T) {
 		}
 		t.Setenv(env, file)
 	}
-	t.Setenv("SHOP_STRIPE_API_BASE", "")
+	stripe := newCheckoutStripe(t) // 注文の詳細の届け先を返す偽の Stripe
+	stripe.deliver = "福岡県"
+	t.Setenv("SHOP_STRIPE_API_BASE", stripe.srv.URL)
 	for env, value := range map[string]string{"SHOP_STOCK_LEAD_TIME": "ご入金の確認後、5日以内に発送します。", "SHOP_LEGAL_PAGE_PATH": "/legal",
 		"SHOP_ACCEPTANCE_MAIL": "", "SHOP_SHIPMENT_MAIL": "", "SHOP_STRIPE_CHECKOUT_HOSTS": "", "SHOP_MAIL_FROM": "shop@example.test", "SHOP_SELLER_NAME": "見本の工房"} {
 		t.Setenv(env, value)
@@ -124,7 +126,7 @@ func TestAdminScreenshots(t *testing.T) {
 				maxColumns = 99
 			}
 			got := evaluate[string](t, b, fmt.Sprintf(`Array.from(document.querySelectorAll(".table-container"))
-				.filter(c => !c.closest(".richtext") && c.querySelector("table").rows[0].cells.length <= %d && c.scrollWidth > c.clientWidth)
+				.filter(c => !c.closest(".richtext") && (c.querySelector(".table-stack") || c.querySelector("table").rows[0].cells.length <= %d) && c.scrollWidth > c.clientWidth)
 				.map(c => c.querySelector("caption").textContent + ": " + (c.scrollWidth - c.clientWidth) + "px").join(", ")`, maxColumns))
 			if got != "" {
 				t.Errorf("%s: 幅%dpxで表が横に動く（%s）", name, width, got)
@@ -314,6 +316,51 @@ func TestAdminScreenshots(t *testing.T) {
 	shoot("99n-shop-thanks-handover", "/shop/thanks?session_id=cs_shot_1")
 	shoot("99o-shop-thanks-confirming", "/shop/thanks?session_id=cs_shot_2")
 	shoot("99p-shop-thanks-unknown", "/shop/thanks?session_id=cs_none")
+	// 注文の管理（SCR-7・SCR-8）
+	shoot("99q-shop-orders-few", "/admin/shop/orders")
+	orderIDs := map[string]int64{}
+	shipped := time.Now().Add(-26 * time.Hour).Unix()
+	for _, o := range []struct {
+		key, status, method, carrier string
+		address, review              int
+		pref                         any
+		mail                         string
+	}{
+		{"SHOT0001", "making", "宅配便", "", 1, 1, 13, ""},
+		{"SHOT0002", "shipped", "宅配便", "ヤマト運輸", 1, 0, 40, "failed"},
+		{"SHOT0003", "handed_over", "手渡し（イベント会場）", "", 0, 0, nil, ""},
+	} {
+		res, err := db.Exec(`INSERT INTO shop_orders (number, status, needs_review, method_name, needs_address, pref_code, items_total_yen, shipping_yen, total_yen,
+			stripe_session_id, stripe_expires_at, carrier, consent, consent_at, created_at, paid_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 14000, 800, 14800, ?, 0, ?, 1, ?, ?, ?, ?)`,
+			"ORD-"+o.key, o.status, o.review, o.method, o.address, o.pref, "cs_shot_"+o.key, o.carrier, shipped, shipped, shipped, shipped)
+		if err != nil {
+			t.Fatal(err)
+		}
+		id, _ := res.LastInsertId()
+		orderIDs[o.key] = id
+		for _, q := range []string{
+			`INSERT INTO shop_order_lines (order_id, line_no, item_id, name, unit_price_yen, quantity, made_to_order, lead_time) VALUES
+				(?1, 1, 1, '受注生産のショートソード（フォーム材・グリップの色を選べる長い名前の見本）', 8000, 1, 1, '入金から3週間以内に発送'), (?1, 2, 2, '見本の手袋', 3000, 2, 0, 'ご入金の確認後、5日以内に発送します。')`,
+			`INSERT INTO shop_mails (order_id, kind, status, next_at, created_at, updated_at) SELECT ?1, 'acceptance', 'failed', 0, 0, 0 WHERE '` + o.mail + `' = 'failed'`,
+			`INSERT INTO shop_parcels (order_id, tracking_no) SELECT ?1, value FROM json_each('["1111-2222-3333","1111-2222-3344"]') WHERE '` + o.carrier + `' <> ''`,
+		} {
+			if _, err := db.Exec(q, id); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	shoot("99r-shop-orders", "/admin/shop/orders")
+	shoot("99s-shop-orders-none", "/admin/shop/orders?f=1&status=cancelled")
+	if _, err := db.Exec(`INSERT INTO shop_zones (id, name, sort) VALUES (90, '九州', 3); INSERT INTO shop_zone_prefectures (pref_code, zone_id) VALUES (40, 90)`); err != nil {
+		t.Fatal(err)
+	}
+	shoot("99t-shop-order-review", fmt.Sprintf("/admin/shop/orders/%d", orderIDs["SHOT0001"]))
+	shoot("99u-shop-order-shipped", fmt.Sprintf("/admin/shop/orders/%d", orderIDs["SHOT0002"]))
+	shoot("99v-shop-order-handover", fmt.Sprintf("/admin/shop/orders/%d", orderIDs["SHOT0003"]))
+	stripe.mu.Lock()
+	stripe.broken = true
+	stripe.mu.Unlock()
+	shoot("99w-shop-order-unreadable", fmt.Sprintf("/admin/shop/orders/%d", orderIDs["SHOT0001"]))
 	shoot("99j-shop-detail-limit-2", fmt.Sprintf("/catalog/%d", lastItem))
 	shoot("16-pages-admin", "/admin/pages")
 	shoot("17-page-form", fmt.Sprintf("/admin/pages/%d", page))

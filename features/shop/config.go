@@ -46,7 +46,9 @@ type Config struct {
 	StripeLink bool
 	// OrderPrefix は、注文番号の接頭辞です（S-5。SHOP-INV-53）。
 	OrderPrefix string
-	keys        stripeKeys
+	// SiteAdminOrders は、注文の管理をサイト管理者にも開くかです（S-7。既定はシステム管理者だけ。SHOP-INV-31）。
+	SiteAdminOrders bool
+	keys            stripeKeys
 }
 
 // 承諾等の通知を送る範囲（CL-3）。
@@ -132,8 +134,8 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 // defaultOrderPrefix は、注文番号の接頭辞の既定です（S-5）。
 const defaultOrderPrefix = "ORD-"
 
-// loadCheckoutSettings は、決済の開始が使う設定（S-3・S-5）を読みます。
-// 不変条件: SHOP-INV-53、SHOP-INV-67
+// loadCheckoutSettings は、決済の開始と注文の管理が使う設定（S-3・S-5・S-7）を読みます。
+// 不変条件: SHOP-INV-31、SHOP-INV-53、SHOP-INV-67
 func (cfg *Config) loadCheckoutSettings(getenv func(string) string) error {
 	switch getenv("SHOP_STRIPE_LINK") {
 	case "", "off":
@@ -141,6 +143,13 @@ func (cfg *Config) loadCheckoutSettings(getenv func(string) string) error {
 		cfg.StripeLink = true
 	default:
 		return configError("SHOP_STRIPE_LINK", "must be on or off")
+	}
+	switch getenv("SHOP_ORDER_ROLES") {
+	case "", "admin":
+	case "admin,site_admin":
+		cfg.SiteAdminOrders = true
+	default:
+		return configError("SHOP_ORDER_ROLES", "must be admin or admin,site_admin")
 	}
 	cfg.OrderPrefix = getenv("SHOP_ORDER_PREFIX")
 	if cfg.OrderPrefix == "" {

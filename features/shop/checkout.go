@@ -426,7 +426,8 @@ func (f *Feature) freshOrderNumber(ctx context.Context) (string, error) {
 	return "", errNumberTaken
 }
 
-// newOrder は、決済待ちの注文の値を作ります。行は決済の作成の時の名前と価格を写します。
+// newOrder は、決済待ちの注文の値を作ります。行は決済の作成の時の名前・価格・目安を写します。在庫品の目安は、その時の設定（S-6）です。
+// 不変条件: SHOP-INV-30
 func (f *Feature) newOrder(owner, number string, lines []cartLine, t cartTotals, choice cartChoice, now int64) newOrder {
 	o := newOrder{Number: number, Owner: owner, MethodName: t.Chosen.Name, MethodDescription: t.Chosen.Description, NeedsAddress: t.Chosen.NeedsAddress,
 		ZoneName: t.ZoneName, ItemsTotal: t.ItemsYen, Shipping: t.ShippingYen, Total: t.TotalYen, ExpiresAt: now + checkoutExpiresIn, Consent: choice.Consent}
@@ -434,7 +435,7 @@ func (f *Feature) newOrder(owner, number string, lines []cartLine, t cartTotals,
 		o.Pref = choice.Pref
 	}
 	for _, l := range lines {
-		line := orderLine{ItemID: l.ItemID, Name: l.Title, UnitPrice: l.PriceYen, Quantity: l.Quantity, MadeToOrder: l.MadeToOrder}
+		line := orderLine{ItemID: l.ItemID, Name: l.Title, UnitPrice: l.PriceYen, Quantity: l.Quantity, MadeToOrder: l.MadeToOrder, LeadTime: f.cfg.StockLeadTime}
 		if l.MadeToOrder {
 			line.LeadTime = l.LeadTime
 		}
