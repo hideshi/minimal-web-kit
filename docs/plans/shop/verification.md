@@ -1648,3 +1648,64 @@ Fable のレビュー（[review-brief-18.md](review-brief-18.md)、読んだ版 
 - 残作業: 別の課題として切り出し済み: 編集と要確認を外す・R13-4（TASK-12）、メールの状態と送り直し（TASK-14〜16）。残したもの: R13-5（上の表のとおり）。
 - 確定の候補にするパス: `5f860e3` からの差分のとおり。除くものは無い。
 - 実施しなかったこと: 本物の Stripe での確認、読み上げのソフトとスマホの実機での確かめ。
+
+## TASK-12 注文の編集と状態の遷移
+
+依頼者の「いいよ、TASK-12に進めて」（2026-12-22）で始めた。使ったスキルは `dev-test-first`・`dev-diff-check`（`a0e5ff4`。取り直した）。`go.mod`・保存の表と列・CSS/JS のファイル・外部への通信・セキュリティヘッダーは変えていない。
+
+### テストする境界
+
+- HTTP の試験（`test/shop_order_edit_test.go`）: `GET`・`POST /admin/shop/orders/{id}/edit` と `POST /admin/shop/orders/{id}/review` の応答、開き直した詳細と一覧、保存された注文と荷物の行、ログの行。完了の案内の応答。
+- ブラウザの試験: E2E-11 の流れの続きで、要確認を外し、編集で発送済みにして詳細へ戻る。画面の写し（横にはみ出さないかの確かめを含む）。
+
+### 実行した検証
+
+| 区分 | ケース | 日時 | 版 | コマンド | 結果 |
+|---|---|---|---|---|---|
+| 当てはまらない | TC-72・TC-117・TC-118・TC-122・TC-123・TC-124・TC-126・TC-127・TC-134・TC-135・TC-137、TC-91 の注文の部分、TC-182 の L-7、TC-119・TC-120 の編集の部分、TC-188 の `order.go` | 2026-12-22 | `b0caf7b` | `go test ./test -run 'TestShopOrderEdit｜TestShopThanks｜TestShop_JudgmentFilesArePure' -count=1` | 通った。編集の試験は、実装の前は経路が無く 404・403 で落ちた |
+| 当てはまらない | 全体 | 2026-12-22 | `b0caf7b` | `go vet ./...` と `go test ./... -count=1`（3つに分けて同時に流した） | `TestFetch_RealDialerBlocks` だけ落ちた（前から） |
+| 当てはまらない | 同時の要求の競合 | 2026-12-22 | `b0caf7b` | `-race` で `^TestShop(Order｜Webhook｜Canary｜Thanks)` | 通った |
+| 当てはまらない | ブラウザの試験 | 2026-12-22 | `b0caf7b` | `cd test/browser && CHROME_PATH=/opt/pw-browsers/chromium go test ./ -run 'TestCheckout｜TestLayout｜TestCartHTMX｜TestAdminScreenshots' -count=1` | 通った。編集（360px・1100px）と要確認の詳細（360px）を目で見た |
+
+- 完了の案内の試験（`TestShopThanks_AfterTheOrderMoved`）は、実装の前は試験の準備の誤り（同意を付けずに決済へ進んだ）で落ちた。準備を直した後、写しで完了の案内の画面だけを前の形に戻して流し直し、古い案内（「発送します。」など）が出て落ちることを確かめた。
+- `TestShopOrderEdit_NotStored` の `no-store` は管理画面の共通の守りで、実装の前から一覧と詳細に付いていた。初めの期待（値がちょうど `no-store`）は誤りで、頭の一致に直した。
+- 送り状番号の説明に設計の文を入れたとき、欄のエラーの文と同じ語が説明にもあり、エラーの有無を見分けられなくなった。試験の期待に欄のエラーの `id` を付けて直した。
+- テストケース表にまだ無い試験は、作業の一覧の変更の事実の行に挙げた。
+
+### 誤りを入れた版（`dev-test-first` の手順3a）
+
+コミットの前の版の写し（誤りごとに別の写し）に入れて `^TestShopOrder` を流した。写しは消した。12件とも落ちた。
+
+| 入れた誤り | 落ちた試験 |
+|---|---|
+| 前の状態を、読んだ時も保存の時も照らさない | `TestShopOrderEdit_StaleStatus`・`TestShopOrderEdit_AtTheSameTime` |
+| 保存のトランザクションの中だけ、前の状態を照らさない | `TestShopOrderEdit_AtTheSameTime` |
+| 終わった状態の間を移れる | `TestShopOrderEdit_Transitions` |
+| 受け取り方を照らさない | `TestShopOrderEdit_Transitions` |
+| 発送済みで運送会社が空でもよい | `TestShopOrderEdit_ShippingFields` |
+| 発送済みで送り状番号が空でもよい | `TestShopOrderEdit_ShippingFields` |
+| 全角を半角に直さない | `TestShopOrderEdit_TrackingNumbers`・`TestShopOrderEdit_ShippingFields` |
+| 発送済みのままの保存で発送の時刻を変える | `TestShopOrderEdit_ShippedOnce` |
+| 決済待ちの注文を読める | `TestShopOrderEdit_PendingIsMissing` |
+| 操作をいつもサイト管理者に開く | `TestShopOrderEdit_Roles` |
+| 記録に運送会社の名前を足す | `TestShopOrderEdit_Log` |
+| 手渡しの注文でも運送会社と番号を保存する | `TestShopOrderEdit_HandOver` |
+
+選ばなかった分岐: 「その他」の名前の形、個数の上限、完了の案内の状態ごとの文。どれも試験の期待が1つの値で、誤っても外へ情報が出ない。
+
+### 差分の点検（実装した側が読んで点検した記録。実行した検証ではない）
+
+点検した版は `b0caf7b`、2026-12-22、差分を読んだ。照らした期待: AC-39・AC-55・AC-66・AC-74・AC-81、SHOP-INV-31〜34・65・66（同じ注文の中）・68、DD-2（R-2）・DD-3・DD-5・DD-6・DD-9（L-7）・DD-10（G-4）、SCR-4・SCR-8・SCR-9。
+
+| 番号 | 重大度 | 所在 | 期待と実際 | 扱い |
+|---|---|---|---|---|
+| V-1 | 低 | SCR-4・SCR-8・SCR-9 の文、送り状番号の個数の上限 | 設計に無い文と上限が要った | 担当が決め、Q-65 で聞く |
+| V-2 | 低 | SCR-9 の出荷の知らせの注意 | 設計には3つの注意があるが、メールはまだ送らない | 出していない。TASK-16 で足す（Q-65 の (4)） |
+| V-3 | 低 | `SaveOrder` | DD-6 は、発送済みから戻したときの `shipped_at` を決めていない | 戻したら消し、もう一度発送済みにした時に入れる。照らし合わせ（TASK-13）が古い時刻を使わないため |
+| V-4 | 低 | `parseTracking` | G-4 は全角の英数字を半角に直すとする。日本語の入力では「-」が「ー」「−」「‐」になりやすい | この3つも「-」に直す |
+| V-5 | 低 | 送り状番号の説明 | 「まとめられるのは、お届け先の氏名と住所が同じ注文だけ」と出すが、照らし合わせはまだ無い | TASK-13 で守る。それまでは、違う届け先の注文に同じ番号を入れても保存される |
+
+### 未実施の検証
+
+- 独立したレビュー、差分の安全の点検、完了前の監査。テストと実装は同じ担当が書いた。TASK-11 の直し `61d863d` の安全の点検も、この作業のレビューの範囲（`9437c56` から）に入れる。
+- 読み上げのソフトとスマホの実機での確かめ。
