@@ -109,9 +109,19 @@ func (f *Feature) sweepOverdue(ctx context.Context, now int64, c *sweepCount) er
 			dbErrs = append(dbErrs, err)
 		}
 		var se *stripeError
-		if errors.As(err, &se) && (se.Kind == kindAuth || se.Kind == kindRateLimited) {
-			break // 鍵の誤りと回数の制限は、残りの注文でも同じになる
+		if errors.As(err, &se) && sharedFailure(se.Kind) {
+			break
 		}
 	}
 	return errors.Join(dbErrs...)
+}
+
+// sharedFailure は、残りの注文でも同じになる失敗（鍵の誤り、回数の制限、届かない、時間切れ）かです。その回の照会をやめ、次の回に回します。
+// 起動時の片づけは待ち受けの前に走るので、時間切れを注文の数だけ待たないためでもあります。
+func sharedFailure(kind string) bool {
+	switch kind {
+	case kindAuth, kindRateLimited, kindNetwork, kindTimeout:
+		return true
+	}
+	return false
 }

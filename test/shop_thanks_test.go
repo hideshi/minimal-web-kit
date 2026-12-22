@@ -539,6 +539,37 @@ func TestShopSweep_StopsOnSharedFailure(t *testing.T) {
 	}
 }
 
+// TestShopSweep_StopsWhenUnreachable は、Stripe に届かないか時間切れのとき、最初の1件でその回の照会をやめることを確かめます
+// （起動時の片づけは待ち受けの前に走るので、時間切れを注文の数だけ待たない。review-brief-16 の R11-1）。
+func TestShopSweep_StopsWhenUnreachable(t *testing.T) {
+	t.Run("時間切れ", func(t *testing.T) {
+		e := newCheckoutShop(t, checkoutOpts{timeout: 200 * time.Millisecond})
+		e.overdue(3, "expired")
+		e.stripe.set(func(f *fakeStripe) { f.readDelay = 2 * time.Second })
+		e.sweep()
+		if e.stripe.readCount() != 1 || e.pending() != 3 {
+			t.Errorf("reads %d, pending %d", e.stripe.readCount(), e.pending())
+		}
+		if s := e.logLines("shop sweep"); len(s) != 1 || !strings.Contains(s[0], "failed=1 kind=timeout") {
+			t.Errorf("L-13 = %q", s)
+		}
+		e.stripe.set(func(f *fakeStripe) { f.readDelay = 0 })
+		e.sweep()
+		if e.pending() != 0 {
+			t.Errorf("the next sweep left %d", e.pending())
+		}
+	})
+	t.Run("届かない", func(t *testing.T) {
+		e := newCheckoutShop(t, checkoutOpts{})
+		e.overdue(3, "expired")
+		e.stripe.srv.Close()
+		e.sweep()
+		if s := e.logLines("shop sweep"); e.pending() != 3 || len(s) != 1 || !strings.Contains(s[0], "failed=1 kind=network") {
+			t.Errorf("pending %d, L-13 = %q", e.pending(), s)
+		}
+	})
+}
+
 // TestShopSweep_StoreFailure は、片づけの保存の失敗を数えて返し、ほかの片づけを止めないことを確かめます。
 func TestShopSweep_StoreFailure(t *testing.T) {
 	e := newCheckoutShop(t, checkoutOpts{})
