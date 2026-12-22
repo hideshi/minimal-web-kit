@@ -256,14 +256,18 @@ func TestShopOrderEdit_TrackingNumbers(t *testing.T) {
 	e := newCheckoutShop(t, checkoutOpts{})
 	admin := e.session("admin")
 	id := e.seedOrder(orderSeed{number: "T-ONE"})
-	for _, twice := range []string{"1111-2222\n1111-2222", "1111-2222\n１１１１－２２２２", "AB12\n3333\nＡＢ１２", " 1111 \n1111"} {
+	for _, twice := range []string{"1111-2222\n1111-2222", "1111-2222\n１１１１－２２２２", "AB12\n3333\nＡＢ１２", "AB12\nab12", " 1111 \n1111"} {
 		e.refusedEdit(admin, id, editForm("paid", "shipped", "ヤマト運輸", "", twice), editTrackingTwice)
+	}
+	// 日本語の入力と写し取りで混ざる横棒は半角に、英字は大文字にそろえる。空白で2つ並んだ番号は、つながずに拒む
+	for _, dash := range []string{"-", "－", "−", "‐", "‑", "–", "—", "―", "ー", "ｰ"} {
+		mustContain(t, e.savedEdit(admin, id, editForm("paid", "paid", "ヤマト運輸", "", "ab"+dash+"12")), "<td>AB-12</td>")
 	}
 	var many []string
 	for i := range 51 {
 		many = append(many, "N-"+itoa(int64(i)))
 	}
-	for _, bad := range []string{strings.Repeat("1", 41), "1111 2222", "番号1", "1111_2222", "1111\x002222", "<b>", strings.Join(many, "\n")} {
+	for _, bad := range []string{strings.Repeat("1", 41), "1111 2222", "1111　2222", "番号1", "1111_2222", "1111\x002222", "<b>", strings.Join(many, "\n")} {
 		body := e.refusedEdit(admin, id, editForm("paid", "shipped", "ヤマト運輸", "", bad), editTrackingForm)
 		mustNotContain(t, body, "<b>")
 	}
@@ -359,6 +363,40 @@ func TestShopOrderEdit_NothingChanged(t *testing.T) {
 	}
 }
 
+// TestShopOrderEdit_FocusesTheFirstError は、保存できなかった画面が、誤りのある最初の欄だけにフォーカスを置き、
+// 初めに開いた画面は置かないことを確かめます（狭い幅では、誤りの欄が画面の下にあるため）。
+func TestShopOrderEdit_FocusesTheFirstError(t *testing.T) {
+	e := newCheckoutShop(t, checkoutOpts{})
+	admin := e.session("admin")
+	id := e.seedOrder(orderSeed{number: "T-ONE"})
+	focused := func(body string) string {
+		var ids []string
+		parseHTML(t, body).walk(func(n *node) {
+			if _, ok := n.attr["autofocus"]; ok {
+				ids = append(ids, n.attr["id"])
+			}
+		})
+		return strings.Join(ids, ",")
+	}
+	if got := focused(e.page(admin, editPath(id))); got != "" {
+		t.Errorf("the page focuses %q before an error", got)
+	}
+	for _, c := range []struct {
+		form url.Values
+		want string
+	}{
+		{editForm("making", "shipped", "", "", ""), "order-status"},
+		{editForm("paid", "handed_over", "", "", "a b"), "order-status"},
+		{editForm("paid", "shipped", "", "", ""), "order-carrier"},
+		{editForm("paid", "shipped", "other", "", ""), "order-carrier-other"},
+		{editForm("paid", "shipped", "ヤマト運輸", "", ""), "order-tracking"},
+	} {
+		if got := focused(e.refusedEdit(admin, id, c.form)); got != c.want {
+			t.Errorf("%v focuses %q, want %q", c.form, got, c.want)
+		}
+	}
+}
+
 // TestShopOrderEdit_Log は、保存ごとに決めた欄だけの1行が残り、運送会社と送り状番号が残らないことを確かめます（TC-182 の L-7）。
 func TestShopOrderEdit_Log(t *testing.T) {
 	e := newCheckoutShop(t, checkoutOpts{})
@@ -372,8 +410,8 @@ func TestShopOrderEdit_Log(t *testing.T) {
 	if len(lines) != 2 {
 		t.Fatalf("%d lines: %v", len(lines), lines)
 	}
-	mustContain(t, lines[0], "T-ONE", admin.id, "paid", "shipped", "2")
-	mustContain(t, lines[1], "T-ONE", admin.id, "shipped")
+	mustContain(t, lines[0], "edit", "T-ONE", admin.id, "paid", "shipped", "2")
+	mustContain(t, lines[1], "review", "T-ONE", admin.id, "shipped")
 	mustNotContain(t, e.run.logs.String(), "TRACK-", "試験運送")
 }
 

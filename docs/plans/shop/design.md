@@ -710,7 +710,7 @@ CL-7 のとおり。接続できない・時間切れ・409・429・5xx は一�
 | L-4 | `shop order paid` | 支払い済みにした（運営者への通知が数える） | `order`、`review`（要確認なら true）、`mail`（承諾等の通知を作ったなら true） |
 | L-5 | `shop payment without order` | 署名の正しい完了で、注文番号の印があるのに注文が無い（運営者への通知が数える） | `event`（Stripe の出来事の識別子）、`session`（決済の画面の識別子）、`order`（印の注文番号）。運営者が Stripe の管理画面で探すため（Q-36 の P-7） |
 | L-6 | `shop order expired` | 期限切れで消した（通知か J-2）。`via=missing` は、期限から3日たっても Stripe に無いので消した（Warn。Q-61） | `order`、`via`（`webhook`・`sweep`・`missing`） |
-| L-7 | `shop order updated` | 運営者が注文の状態・運送会社・送り状番号・要確認・自分で知らせたを保存した | `order`、`account`（操作した管理者の識別子）、`from`、`to`（状態の語）、`parcels`（荷物の数） |
+| L-7 | `shop order updated` | 運営者が注文の状態・運送会社・送り状番号・要確認・自分で知らせたを保存した | `action`（何をしたか。`edit`・`review`）、`order`、`account`（操作した管理者の識別子）、`from`、`to`（状態の語）、`parcels`（荷物の数） |
 | L-8 | `shop order update rejected` | 同じ送り状番号の照らし合わせで保存しなかった | `order`、`account`、`reason`（`shared_mismatch`・`shared_unreadable`・`shared_changed`） |
 | L-9 | `shop mail sent` | 送信サービスが受け付けた | `order`、`mail`（`acceptance`・`shipment`）、`attempt` |
 | L-10 | `shop mail failed` | 送信の失敗（一時的・恒久的） | `order`、`mail`、`attempt`、`kind`（`temporary`・`permanent`・`recipient_unreadable`・`abandoned`（上限の回で送り始めた担当が落ち、それ以上送らずに失敗にした。届いたかは分からない。送信サービスが受け付けた後、結果の保存の前に落ちたなら届いている（形式モデルの I-3）。Q-39））、`status`、`final`（`failed` にしたなら true） |
@@ -766,7 +766,7 @@ CL-7 のとおり。接続できない・時間切れ・409・429・5xx は一�
 | G-1 | 公開の POST の出どころ | 必須 | 独立経路の公開の POST の先頭で `guard.SameOrigin`（`Sec-Fetch-Site: same-origin` と `Origin` がサイトのオリジン。比べるオリジンは管理者認証と同じ `AUTH_ORIGIN`）。合わなければ 403 で何もしない。カートの画面のフォーム（`POST /cart`・`POST /cart/checkout`）は、セッションがあれば加えて CSRF の値（`SessionManager` の値）を入れて確かめる。カタログの詳細からの「カートに入れる」（`POST /cart/items`）は、セッションの有無によらず出どころの確かめだけで受ける。カタログの詳細はセッションを読まず（SHOP-INV-8、CATALOG-INV-7）、フォームに CSRF の値を入れられないため。別のサイトからの要求は `Sec-Fetch-Site` の必須で拒み、カートの Cookie は SameSite=Lax で別のサイトの POST に付かない。お問い合わせの機能と同じ受け方（SHOP-INV-21、T-3。Q-42 で直した） |
 | G-2 | セッションの発行 | 必須 | 「カートに入れる」で初めて `EnsureSession`（既存の Cookie の属性: HttpOnly、SameSite=Lax、Secure は設定、30日）。カタログの公開の画面とカートの GET では発行しない（SHOP-INV-8） |
 | G-3 | 認証が成り立つ所と権限が上がる所 | 対象外 | 物販は認証を作らない。匿名のセッションは権限を持たない。管理者のログインは既存 |
-| G-4 | 入力の形 | 必須 | 数量は、カタログの詳細（SCR-1）からは `1`〜`3`、カート（SCR-3）からは `0`〜`3`（`0` は行を外す）の半角の数字、項目の識別子は正の整数、都道府県は 1〜47、受け取り方は存在する識別子、送り状番号は半角の英数字と `-` の 1〜40 文字（全角は半角に直してから検査）、運送会社は CL-9 の値か「その他」＋名前（1〜40 文字、制御の文字を拒む）。許す形の列挙で検査する |
+| G-4 | 入力の形 | 必須 | 数量は、カタログの詳細（SCR-1）からは `1`〜`3`、カート（SCR-3）からは `0`〜`3`（`0` は行を外す）の半角の数字、項目の識別子は正の整数、都道府県は 1〜47、受け取り方は存在する識別子、送り状番号は半角の英数字と `-` の 1〜40 文字（全角と、日本語の入力や写し取りで混ざる横棒は半角に、英字は大文字に直してから検査。途中の空白は、2つの番号をつなぐ恐れがあるので直さず拒む）、運送会社は CL-9 の値か「その他」＋名前（1〜40 文字、制御の文字を拒む）。許す形の列挙で検査する |
 | G-5 | 本文の大きさ | 必須 | 公開と管理画面の POST は Core の既定（1 MiB）。通知の受け口は 64 KiB（独立経路に上限つきで登録する口を Core に足す。今の `HandleUpload` は名前が合わないため、`HandleLimited` のような名前の口を足す案。Core の変更） |
 | G-6 | 外からの値の出力 | 必須 | 画面は `html/template` の自動の変換。メールは本文をテキストで作り、見出し（件名、宛先）は改行と制御の文字を拒んでから組む（T-18）。送信サービスへの要求は JSON の符号化で組む |
 | G-7 | 問い合わせ | 必須 | 固定の文に値を埋める形だけ（キットの「SQLの文が固定であることの検査」に乗る） |

@@ -92,7 +92,7 @@
 | SHOP-INV-51 | 公開の画面のカートは、JavaScript なしで使える（受け取り方と都道府県を選び、「数量と送料を計算し直す」で送料と合計が出る） | `views/cart.html`・`handleUpdate` |
 | SHOP-INV-54 | 在庫品の発送の目安は、物販の設定に1つ持つ。カートの行と、受注生産でない項目の詳細に出す。物販を有効にして設定が空なら起動しない | `loadCartSettings`・`buildCart`・`views/item_detail.html` |
 | SHOP-INV-65 | 1つの注文は1回でまとめて発送する。カートのご注文の条件に、まとめて発送すること（受注生産の商品を含むときは、いちばん遅い目安に合わせること）を示す。発送済みの注文の送り状番号を直しても、発送の時刻は変わらない | `buildTotals`（`shipTermsAddress`）・`buildCart`（`stockWithMTOText`）・`SaveOrder` |
-| SHOP-INV-66 | 1つの注文の送り状番号は1つ以上で、同じ注文の中では重ならない。全角の英数字は半角に直してから比べる | `shop_parcels`・`parseTracking` |
+| SHOP-INV-66 | 1つの注文の送り状番号は1つ以上で、同じ注文の中では重ならない。全角の英数字は半角に、英字は大文字に直してから比べる | `shop_parcels`・`parseTracking` |
 | SHOP-INV-68 | 運送会社は、キットに固定の一覧から選ぶか、「その他」を選んで名前を入れる。注文には名前を持つ | `carriers`・`parseOrder` |
 
 - 起動の前提: 物販はカタログの項目に販売条件を足すので、カタログが無い構成では起動しない。`SITE_URL` が無いか正しくないとき、Stripe の接続先が https のオリジンでないときも起動しない。誤りの文は設定の名前だけを示し、値とパスを含まない。

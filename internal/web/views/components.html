@@ -92,7 +92,7 @@
   <legend>{{.Legend}}{{if .Required}}<span class="field-mark">（必須）</span>{{end}}</legend>
   {{if .Hint}}<p class="field-hint" id="{{.ID}}-hint">{{.Hint}}</p>{{end}}
   {{if .Error}}<p class="field-error" id="{{.ID}}-error">{{.Error}}</p>{{end}}
-  <div class="choices-options">{{range $i, $o := .Options}}<label class="choice"><input type="{{if $.Multiple}}checkbox{{else}}radio{{end}}"{{if and (eq $i 0) $.ID}} id="{{$.ID}}"{{end}} name="{{$.Name}}" value="{{$o.Value}}"{{if $o.Selected}} checked{{end}}{{if and $.Required (not $.Multiple)}} required{{end}}{{if $o.Invalid}} aria-invalid="true"{{end}}> {{$o.Label}}</label>{{else}}{{if $.Empty}}<p>{{$.Empty}}</p>{{end}}{{end}}</div>
+  <div class="choices-options">{{range $i, $o := .Options}}<label class="choice"><input type="{{if $.Multiple}}checkbox{{else}}radio{{end}}"{{if and (eq $i 0) $.ID}} id="{{$.ID}}"{{end}}{{if and (eq $i 0) $.Autofocus}} autofocus{{end}} name="{{$.Name}}" value="{{$o.Value}}"{{if $o.Selected}} checked{{end}}{{if and $.Required (not $.Multiple)}} required{{end}}{{if $o.Invalid}} aria-invalid="true"{{end}}> {{$o.Label}}</label>{{else}}{{if $.Empty}}<p>{{$.Empty}}</p>{{end}}{{end}}</div>
 </fieldset>
 {{end}}
 

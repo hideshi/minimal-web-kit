@@ -377,6 +377,10 @@ func TestCheckout_ReviewIsShownToTheAdmin(t *testing.T) {
 	b.waitFor(t, `document.body.textContent.includes("要確認を外しました。") && !document.querySelector(".alert-warning")`)
 	b.do(t, chromedp.Click(".action-bar a.btn-primary"))
 	b.waitFor(t, `document.querySelector("h1").textContent === "注文の編集"`)
+	// スマホの幅で保存できなかったとき、開いた位置に、誤りのある最初の欄の文が見える
+	b.do(t, chromedp.EmulateViewport(360, 640), chromedp.Click(`input[name="status"][value="shipped"]`), chromedp.Click("main form button[type=submit]"))
+	b.waitFor(t, `(() => { const e = document.getElementById("order-carrier-error"); if (!e) return false; const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && document.activeElement.id === "order-carrier"; })()`)
+	b.do(t, chromedp.EmulateViewport(1100, 900))
 	b.do(t, chromedp.Click(`input[name="status"][value="shipped"]`), chromedp.Click(`input[name="carrier"][value="ヤマト運輸"]`),
 		chromedp.SendKeys(`textarea[name="tracking"]`, "1111-2222-3333"), chromedp.Click("main form button[type=submit]"))
 	b.waitFor(t, `document.body.textContent.includes("保存しました。") && document.body.textContent.includes("1111-2222-3333")`)

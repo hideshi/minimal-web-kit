@@ -126,10 +126,12 @@ type Choices struct {
 	Hint     string
 	Error    string
 	Required bool
-	Multiple bool   // true ならチェックボックス（複数選択）、false ならラジオ
-	Inline   bool   // true なら選択肢を横に並べて折り返す（タグ等、短い選択肢が多いとき）
-	Empty    string // 選択肢が無いときに出す文（空なら何も出さない）
-	Options  []Option
+	Multiple bool // true ならチェックボックス（複数選択）、false ならラジオ
+	Inline   bool // true なら選択肢を横に並べて折り返す（タグ等、短い選択肢が多いとき）
+	// Autofocus は、画面を開いたときに最初の選択肢へフォーカスを移す（例: 誤りのある最初の欄）。1画面に1つだけ使う
+	Autofocus bool
+	Empty     string // 選択肢が無いときに出す文（空なら何も出さない）
+	Options   []Option
 }
 
 // ActionLink は、操作の並びの1つです。Primary なら主のボタンとして描きます。

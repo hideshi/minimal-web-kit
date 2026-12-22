@@ -59,17 +59,21 @@ const (
 	maxParcels         = 50
 )
 
-// parseTracking は、1行に1つの送り状番号を読みます。空の行は飛ばし、全角の英数字と、日本語の入力で打たれやすい横棒は半角に直します。
+// parseTracking は、1行に1つの送り状番号を読みます。空の行は飛ばし、全角の英数字と、日本語の入力や
+// 写し取りで混ざる横棒は半角に、英字は大文字に直します。途中の空白は、2つの番号を1つにつなぐ恐れがあるので、取り除かずに拒みます。
 // 形の合わない行があるか多すぎれば ok が偽、同じ番号が2回あれば twice が真です。
 // 不変条件: SHOP-INV-66
 func parseTracking(raw string) (numbers []string, twice, ok bool) {
 	for _, line := range strings.Split(strings.ReplaceAll(raw, "\r\n", "\n"), "\n") {
 		n := strings.Map(func(r rune) rune {
+			if r >= '！' && r <= '～' {
+				r = r - '！' + '!'
+			}
 			switch {
-			case r >= '！' && r <= '～':
-				return r - '！' + '!'
-			case r == '−' || r == '‐' || r == 'ー':
+			case strings.ContainsRune("‐‑–—―−ーｰ", r):
 				return '-'
+			case r >= 'a' && r <= 'z':
+				return r - 'a' + 'A'
 			}
 			return r
 		}, strings.TrimSpace(line))
@@ -77,7 +81,7 @@ func parseTracking(raw string) (numbers []string, twice, ok bool) {
 			continue
 		}
 		if len(n) > maxTrackingLetters || strings.Trim(n, "-") == "" || strings.ContainsFunc(n, func(r rune) bool {
-			return r != '-' && (r < '0' || r > '9') && (r < 'A' || r > 'Z') && (r < 'a' || r > 'z')
+			return r != '-' && (r < '0' || r > '9') && (r < 'A' || r > 'Z')
 		}) {
 			return nil, false, false
 		}

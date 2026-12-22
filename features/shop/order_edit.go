@@ -108,6 +108,16 @@ func parseOrder(r *http.Request, o orderDetail) (orderForm, orderChange, bool) {
 	return v, ch, len(v.Errors) == 0
 }
 
+// firstError は、画面の順で最初の、誤りのある欄の名前です（無ければ空）。狭い幅では欄が画面の下にあるので、開いたときにそこへ移します。
+func (v orderForm) firstError() string {
+	for _, name := range []string{"status", "carrier", "carrier_other", "tracking"} {
+		if v.Errors[name] != "" {
+			return name
+		}
+	}
+	return ""
+}
+
 // Fields は、編集の画面の欄です。状態は、今の状態と、そこから移れる状態だけを出します（守りは parseOrder）。
 func (v orderForm) Fields(o orderDetail) map[string]any {
 	status := form.Choices{ID: "order-status", Name: "status", Legend: "状態", Required: true, Error: v.Errors["status"], Hint: "今の状態と、そこから移れる状態だけを出しています。",
@@ -117,19 +127,21 @@ func (v orderForm) Fields(o orderDetail) map[string]any {
 			status.Options = append(status.Options, form.Option{Value: s.Value, Label: s.Label, Selected: v.Status == s.Value})
 		}
 	}
+	first := v.firstError()
+	status.Autofocus = first == "status"
 	out := map[string]any{"Status": status}
 	if !o.NeedsAddress {
 		return out
 	}
-	carrier := form.Choices{ID: "order-carrier", Name: "carrier", Legend: "運送会社", Error: v.Errors["carrier"], Hint: "発送済みにするときは必須です。"}
+	carrier := form.Choices{ID: "order-carrier", Name: "carrier", Legend: "運送会社", Error: v.Errors["carrier"], Autofocus: first == "carrier", Hint: "発送済みにするときは必須です。"}
 	for _, name := range carriers {
 		carrier.Options = append(carrier.Options, form.Option{Value: name, Label: name, Selected: v.Carrier == name})
 	}
 	carrier.Options = append(carrier.Options, form.Option{Value: carrierOther, Label: "その他", Selected: v.Carrier == carrierOther})
 	out["Carrier"] = carrier
-	out["CarrierOther"] = form.Field{ID: "order-carrier-other", Name: "carrier_other", Label: "その他の運送会社の名前", Value: v.CarrierOther, Error: v.Errors["carrier_other"], MaxLength: maxCarrierLetters,
+	out["CarrierOther"] = form.Field{ID: "order-carrier-other", Name: "carrier_other", Label: "その他の運送会社の名前", Value: v.CarrierOther, Error: v.Errors["carrier_other"], Autofocus: first == "carrier_other", MaxLength: maxCarrierLetters,
 		Hint: "「その他」を選んだときだけ入れてください。ほかを選んだときは使いません。"}
-	out["Tracking"] = form.Field{ID: "order-tracking", Name: "tracking", Label: "送り状番号", Value: v.Tracking, Error: v.Errors["tracking"], Rows: 3,
+	out["Tracking"] = form.Field{ID: "order-tracking", Name: "tracking", Label: "送り状番号", Value: v.Tracking, Error: v.Errors["tracking"], Autofocus: first == "tracking", Rows: 3,
 		Hint: "発送済みにするときは必須です。1行に1つ。荷物が複数のときは、行を分けて入れてください。別の注文とまとめて送るときは、同じ運送会社と送り状番号を入れてください。まとめられるのは、お届け先の氏名と住所が同じ注文だけです（送料の差額の返金は Stripe の管理画面で行います）。"}
 	return out
 }
@@ -189,7 +201,7 @@ func (f *Feature) handleSaveOrder(w http.ResponseWriter, r *http.Request, s feat
 		return
 	}
 	if changed {
-		f.logOrder(s, o.Number, ch.Before, ch.Status, len(ch.Parcels))
+		f.logOrder(s, "edit", o.Number, ch.Before, ch.Status, len(ch.Parcels))
 	}
 	notice.Redirect(w, r, orderPath(o.ID), "saved")
 }
@@ -205,14 +217,14 @@ func (f *Feature) handleClearReview(w http.ResponseWriter, r *http.Request, s fe
 		return
 	}
 	if cleared {
-		f.logOrder(s, o.Number, o.Status, o.Status, len(o.Parcels))
+		f.logOrder(s, "review", o.Number, o.Status, o.Status, len(o.Parcels))
 	}
 	notice.Redirect(w, r, orderPath(o.ID), "reviewed")
 }
 
 func orderPath(id int64) string { return ordersRoot + "/" + strconv.FormatInt(id, 10) }
 
-// logOrder は、注文を変えた操作を1行残します（L-7）。運送会社と送り状番号は残しません。
-func (f *Feature) logOrder(s features.AdminSession, number, from, to string, parcels int) {
-	f.logger.Info("shop order updated", slog.String("order", number), slog.Int64("account", s.AccountID()), slog.String("from", from), slog.String("to", to), slog.Int("parcels", parcels))
+// logOrder は、注文を変えた操作を1行残します（L-7）。action は何をしたかの語（edit、review）です。運送会社と送り状番号は残しません。
+func (f *Feature) logOrder(s features.AdminSession, action, number, from, to string, parcels int) {
+	f.logger.Info("shop order updated", slog.String("action", action), slog.String("order", number), slog.Int64("account", s.AccountID()), slog.String("from", from), slog.String("to", to), slog.Int("parcels", parcels))
 }
