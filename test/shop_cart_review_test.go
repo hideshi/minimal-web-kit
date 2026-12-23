@@ -188,7 +188,7 @@ func TestShopCartReview_OriginMustMatchSite(t *testing.T) {
 		t.Errorf("unset AUTH_ORIGIN: err %v, logs %q", err, logs)
 	}
 	local := "http://localhost:8080"
-	if _, err, logs := startShop(t, shopStart{siteURL: &local, env: map[string]string{"AUTH_ORIGIN": ""}}); err != nil || strings.Contains(logs, "config_warning") {
+	if _, err, logs := startShop(t, shopStart{siteURL: &local, env: map[string]string{"AUTH_ORIGIN": ""}}); err != nil || strings.Contains(logs, "setting=AUTH_ORIGIN") {
 		t.Errorf("local site: err %v, logs %q", err, logs)
 	}
 }

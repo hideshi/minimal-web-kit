@@ -72,6 +72,8 @@ func TestShopPrivacy_Notice(t *testing.T) {
 		"注文番号", "単価", "数量", "受け取り方", "都道府県", "送料", "運送会社", "送り状番号", // 注文の記録
 		"Stripe", "お名前", "電話番号", "メールアドレス", "ご住所", "カードの情報", // 決済と届け先
 		"決済サービスで注文を指す番号", "支払いから1日",
+		"発送の目安", "ご注文の処理に要る項目", "お届けやお受け渡しの時期の案内",
+		"同意とその日時", "メールの送信の状態", // メールをやめた後も、前の注文の記録に残る（Q-83）
 	}
 	cases := []struct {
 		name     string
@@ -80,15 +82,15 @@ func TestShopPrivacy_Notice(t *testing.T) {
 		unwanted []string
 	}{
 		{"mail for made-to-order, kept without limit", nil,
-			[]string{"自動では消しません", "Cloudflare Email Service", "ご注文受付のお知らせ", "同意"},
+			[]string{"自動では消しません", "Cloudflare Email Service", "ご注文受付のお知らせ"},
 			[]string{"SendGrid", "発送のお知らせ", "Link", "日を過ぎた後に"}},
-		{"both mails by SendGrid, 400 days, Link", map[string]string{"SHOP_ACCEPTANCE_MAIL": "all", "SHOP_SHIPMENT_MAIL": "on", "MAIL_PROVIDER": "sendgrid", "SHOP_ORDER_RETENTION_DAYS": "400", "SHOP_STRIPE_LINK": "on"},
-			[]string{"最後の更新から400日を過ぎた後に", "SendGrid", "ご注文受付のお知らせ", "発送のお知らせ", "Link"},
+		{"both mails by SendGrid, 7 years, Link", map[string]string{"SHOP_ACCEPTANCE_MAIL": "all", "SHOP_SHIPMENT_MAIL": "on", "MAIL_PROVIDER": "sendgrid", "SHOP_ORDER_RETENTION_DAYS": "2555", "SHOP_STRIPE_LINK": "on"},
+			[]string{"最後の更新から約7年（2555日）を過ぎた後に", "お届け先と送料の確認が済んでいないご注文は、済むまで残します", "SendGrid", "ご注文受付のお知らせ", "発送のお知らせ", "Link"},
 			[]string{"Cloudflare", "自動では消しません"}},
 		{"shipment mail only", map[string]string{"SHOP_ACCEPTANCE_MAIL": "none", "SHOP_SHIPMENT_MAIL": "on"},
 			[]string{"Cloudflare Email Service", "発送のお知らせ"}, []string{"ご注文受付のお知らせ"}},
 		{"no mail", map[string]string{"SHOP_ACCEPTANCE_MAIL": "none", "MAIL_PROVIDER": ""},
-			nil, []string{"Cloudflare", "SendGrid", "お知らせ", "同意"}},
+			nil, []string{"Cloudflare", "SendGrid", "お知らせ"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -96,6 +98,44 @@ func TestShopPrivacy_Notice(t *testing.T) {
 			wantAll(t, "notice", section, append(always, c.want...)...)
 			wantNone(t, "notice", section, c.unwanted...)
 		})
+	}
+}
+
+// TC-183: 1年以上の保持の日数には、年を添える。
+// 不変条件: SHOP-INV-50
+func TestShopPrivacy_RetentionInYears(t *testing.T) {
+	for days, want := range map[string]string{"30": "から30日を", "364": "から364日を", "365": "から約1年（365日）を", "550": "から約1.5年（550日）を", "3650": "から約10年（3650日）を"} {
+		page := privacyPage(t, shopStart{env: map[string]string{"SHOP_ORDER_RETENTION_DAYS": days}}, true)
+		wantAll(t, days, shopNotice(t, page), want)
+	}
+}
+
+// TC-183: 機能の説明の表の見出しは、保存しない情報の行にも合う。
+func TestShopPrivacy_TableHeadings(t *testing.T) {
+	section := shopNotice(t, privacyPage(t, shopStart{}, true))
+	for _, h := range []string{"データ種別", "扱う情報", "利用の目的", "保存する期間"} {
+		wantAll(t, "headings", section, `>`+h+`</th>`, `data-label="`+h+`"`)
+	}
+	wantNone(t, "headings", section, "保存項目", "保持期間</th>")
+}
+
+// TC-269: テスト用の Stripe の鍵で起動すると、記録に警告を1行出し、鍵の値は出さない。本番の鍵では出さない。
+func TestShop_WarnsAboutATestKey(t *testing.T) {
+	for key, warns := range map[string]bool{"sk_test_canary123": true, "rk_test_canary123": true, "sk_live_canary123": false, "rk_live_canary123": false} {
+		_, err, logs := startShop(t, shopStart{secretKeyFile: writeShopKey(t, t.TempDir(), "k", key, 0o600)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := 0
+		for _, line := range strings.Split(logs, "\n") {
+			if strings.Contains(line, "level=WARN") && strings.Contains(line, "shop config_warning") && strings.Contains(line, "setting=SHOP_STRIPE_SECRET_KEY_FILE") {
+				n++
+			}
+		}
+		if (n == 1) != warns || n > 1 {
+			t.Errorf("%s: %d warnings", key[:7], n)
+		}
+		wantNone(t, key[:7], logs, "canary123")
 	}
 }
 
@@ -122,6 +162,13 @@ func TestShopPrivacy_SiteTextMatchesTheCart(t *testing.T) {
 	without := privacyPage(t, shopStart{withSite: true, contact: true}, false)
 	wantAll(t, "without the shop", without, noCookieAtAll, shopOtherNotice) // Cookie を使わない機能の説明があっても、文は変わらない
 	wantNone(t, "without the shop", without, "見るだけでは、セッションCookieを発行せず", discard)
+}
+
+// TC-185: 手順書に、メールの鍵のファイルの作り方と、運用で見る記録の出来事がある。
+func TestShopDocs_Operations(t *testing.T) {
+	wantAll(t, "deploy.md", section(t, "../docs/deploy.md", "## 物販を使う場合"),
+		"/dev/null /etc/minimal-web-kit/mail-api-key", "sudoedit /etc/minimal-web-kit/mail-api-key",
+		"| `shop mail run failed`", "| `shop stripe read failed`", "| `shop config invalid`", "| `shop config_warning`")
 }
 
 // section は、文書の見出し（heading で始まる行）から、同じ深さの次の見出しまでです。

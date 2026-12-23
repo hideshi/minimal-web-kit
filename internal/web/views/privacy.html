@@ -58,13 +58,13 @@
     <thead role="rowgroup">
       <tr role="row">
         <th scope="col" role="columnheader">データ種別</th>
-        <th scope="col" role="columnheader">保存項目</th>
-        <th scope="col" role="columnheader">保存の目的</th>
-        <th scope="col" role="columnheader">保持期間</th>
+        <th scope="col" role="columnheader">扱う情報</th>
+        <th scope="col" role="columnheader">利用の目的</th>
+        <th scope="col" role="columnheader">保存する期間</th>
       </tr>
     </thead>
     <tbody role="rowgroup">
-      {{range .Rows}}<tr role="row"><td role="cell" data-label="データ種別">{{.Kind}}</td><td role="cell" data-label="保存項目">{{.Items}}</td><td role="cell" data-label="保存の目的">{{.Purpose}}</td><td role="cell" data-label="保持期間">{{.Retention}}</td></tr>
+      {{range .Rows}}<tr role="row"><td role="cell" data-label="データ種別">{{.Kind}}</td><td role="cell" data-label="扱う情報">{{.Items}}</td><td role="cell" data-label="利用の目的">{{.Purpose}}</td><td role="cell" data-label="保存する期間">{{.Retention}}</td></tr>
       {{end}}
     </tbody>
   </table>

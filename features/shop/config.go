@@ -329,6 +329,11 @@ func secretSetting(getenv func(string) string, name string) (string, error) {
 	return value, nil
 }
 
+// testKey は、Stripe のテスト環境の鍵（全部の権限のものと、権限を絞ったもの）かです。
+func testKey(secret string) bool {
+	return strings.HasPrefix(secret, "sk_test_") || strings.HasPrefix(secret, "rk_test_")
+}
+
 // httpsBase は、接続先の URL が https で、パスの無いオリジンであることを確かめます。
 // 試験も TLS の偽のサーバーを立てるので、製品のコードに http の例外を置きません。
 func httpsBase(getenv func(string) string, name, def string) (string, error) {

@@ -417,7 +417,14 @@ MAIL_PROVIDER=sendgrid
 MAIL_API_KEY_FILE=/etc/minimal-web-kit/mail-api-key
 ```
 
-- **メールの送信サービス**: 送信に使うドメインを、サービスの側で登録・認証しておきます。鍵は、メールを送る権限だけにします。Cloudflare Email Service は、お客さんに送るには有料の Workers のプランが要り、2026-12-19 に見た時点で公開ベータです。`MAIL_CLOUDFLARE_ACCOUNT_ID` も要ります。
+- **メールの送信サービス**: 送信に使うドメインを、サービスの側で登録・認証しておきます。鍵は、メールを送る権限だけにします。鍵のファイルは、起動する前に、Stripe の鍵と同じ形で作ります（所有者だけが読める形でないと起動しません）。
+
+  ```sh
+  sudo install -m 0600 -o mwk -g mwk /dev/null /etc/minimal-web-kit/mail-api-key
+  sudoedit /etc/minimal-web-kit/mail-api-key
+  ```
+
+  Cloudflare Email Service は、お客さんに送るには有料の Workers のプランが要り、2026-12-19 に見た時点で公開ベータです。`MAIL_CLOUDFLARE_ACCOUNT_ID` も要ります。
 - **特定商取引法に基づく表記**のページを作り、`SHOP_LEGAL_PAGE_PATH` のパスで開けることを確かめます。中身は運営者が決めます。
 - **プライバシーポリシー**: `/privacy` に、カートの Cookie、注文の記録、Stripe、メールの送信サービスの説明が、設定のとおりに自動で載ります。これは雛形です。利用目的、外国の事業者の扱い、窓口などは `minimal-web-kit-privacy` のスキルで運営者が決めます。
 - **お問い合わせ**: 配送やキャンセルの相談を受ける窓口が要ります。`make add-contact` か外部のフォームを有効にします。
@@ -435,6 +442,12 @@ MAIL_API_KEY_FILE=/etc/minimal-web-kit/mail-api-key
 5. 決済の画面に、カードのほかの支払い方法が出ない。
 
 確かめたら、鍵と署名の秘密を本番のものに替えます。テストの注文が残らないよう、公開用のデータベースは分けておくと確実です。
+
+替えて再起動したら、本番の側でも次を確かめます。
+
+1. 起動のログに、`setting=SHOP_STRIPE_SECRET_KEY_FILE` の `shop config_warning` が出ない。出たら、秘密鍵がテスト用のままで、本物のカードでは支払えません。
+2. 価格の低い商品を1つ、ご自分のカードで買う。注文が「支払い済み」になり、注文の詳細の「Stripe でこの支払いを開く」が、テストでない画面を開く。「支払い済み」にならず決済待ちのままなら、通知の宛先か署名の秘密が本番のものになっていません。
+3. Stripe の管理画面で返金し、注文を「キャンセル」にする。
 
 ### 前段の回数の制限（推奨）
 
@@ -462,6 +475,10 @@ Link は、カードと届け先を Stripe に保存し、次の買い物で自�
 | `shop webhook failed` | Stripe から読み直せないか、保存に失敗した。Stripe が最大3日、送り直す。直した後は、Stripe の画面から送り直すこともできる |
 | `shop checkout failed` | お客さんが決済へ進めなかった。`kind=auth` なら、鍵か権限 |
 | `shop mail failed` の `final=true` | もう送り直さない。注文の詳細に「失敗」と出るので、ご自分で知らせて「自分で知らせた」と記録する |
+| `shop mail run failed` | お知らせのメールの送信の回が、データベースを読み書きできずに途中で終わった。続くと、お知らせが1通も出ない。サーバーの空き容量と、データベースのファイルの権限を確かめる |
+| `shop stripe read failed` | 届け先かメールアドレスを、Stripe から読めなかった。`stage` が場面（注文の詳細、同じ送り状番号の照らし合わせ、メールの送信、送り直し）、`kind` が理由（上の `shop sweep` と同じ） |
+| `shop config invalid` | 設定の誤りで起動しない。`reason` に、設定の名前と、満たすべき形が出る（値は出ない） |
+| `shop config_warning` | 起動はしたが、公開には向かない設定がある。`setting` が `AUTH_ORIGIN` ならカートの操作が断られ、`SHOP_STRIPE_SECRET_KEY_FILE` なら鍵がテスト用 |
 | `shop retention` | 起動した時の、保持の日数と、消す対象の件数（下の「保持とバックアップ」） |
 
 ### 鍵を替える
