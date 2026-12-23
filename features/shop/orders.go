@@ -201,7 +201,9 @@ func (f *Feature) handleOrder(w http.ResponseWriter, r *http.Request, s features
 	data["Mails"] = views
 	if m := mails[mailAcceptance]; m.Status == "failed" && o.Status != statusCancelled {
 		subject, text := acceptanceTemplate(o, f.mailSender())
-		data["Template"] = map[string]any{"Subject": subject, "Undelivered": m.Failure == mailUndelivered, "Delivered": templateDelivered(o), "Text": form.Field{ID: "acceptance-template", Name: "template", Label: "お知らせの文", Rows: templateRows(text), Value: text, Readonly: true}}
+		data["Template"] = map[string]any{"Subject": subject, "Undelivered": m.Failure == mailUndelivered, "Delivered": templateDelivered(o),
+			"NoSeller": f.cfg.SellerName == "" || f.cfg.SellerAddress == "" || f.cfg.SellerPhone == "",
+			"Text":     form.Field{ID: "acceptance-template", Name: "template", Label: "お知らせの文", Rows: templateRows(text), Value: text, Readonly: true}}
 	}
 	if o.NeedsReview {
 		data["Review"] = reviewText(o.Pref, prefectureCode(to.State), zones)

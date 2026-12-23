@@ -1,6 +1,7 @@
 package shop
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 	"time"
@@ -87,7 +88,8 @@ func acceptanceMessage(o orderDetail, s mailSender) (subject, text string) {
 // 全部埋め、お客さんの名前だけは運営者が入れます（名前は保存していない）。
 // 不変条件: SHOP-INV-39、SHOP-INV-58、SHOP-INV-60
 func acceptanceTemplate(o orderDetail, s mailSender) (subject, text string) {
-	number, seller := oneLine(o.Number), oneLine(s.SellerName)
+	// メールを送らない設定では、販売業者の設定が無くても起動する。空のまま送らないように、直す所の印を入れる（Q-77）
+	number, seller := oneLine(o.Number), cmp.Or(oneLine(s.SellerName), "（販売業者の名称）")
 	var b strings.Builder
 	line := func(format string, args ...any) { fmt.Fprintf(&b, format+"\n", args...) }
 	line("（お名前）様")
@@ -107,8 +109,8 @@ func acceptanceTemplate(o orderDetail, s mailSender) (subject, text string) {
 	b.WriteString(deliveryLines(o, s.StockLead))
 	line("")
 	line("販売業者: %s", seller)
-	line("住所: %s", oneLine(s.SellerAddress))
-	line("電話番号: %s", oneLine(s.SellerPhone))
+	line("住所: %s", cmp.Or(oneLine(s.SellerAddress), "（販売業者の住所）"))
+	line("電話番号: %s", cmp.Or(oneLine(s.SellerPhone), "（販売業者の電話番号）"))
 	return "【" + oneLine(s.SiteName) + "】ご注文をお受けしました（ご注文番号 " + number + "）", b.String()
 }
 

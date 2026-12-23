@@ -504,6 +504,37 @@ func TestShopMail_TriedAgainAtStart(t *testing.T) {
 	e.wantStatus(limited, "acceptance", "waiting", 2)
 }
 
+// TestShopAcceptance_TemplateWithoutSeller は、販売業者の設定が無いとき、ひな形の空いた所に直す所の印を入れ、直してから送るように案内することを
+// 確かめます（Q-77）。
+// 不変条件: SHOP-INV-39、SHOP-INV-60
+func TestShopAcceptance_TemplateWithoutSeller(t *testing.T) {
+	const guide = "販売業者の名称・住所・電話番号が設定されていません。文中の（　）を直してから送ってください。"
+	for _, c := range []struct {
+		name string
+		env  map[string]string
+		want []string
+	}{
+		{name: "全部無い", env: map[string]string{"SHOP_SELLER_NAME": "", "SHOP_SELLER_ADDRESS": "", "SHOP_SELLER_PHONE": ""},
+			want: []string{guide, "（販売業者の名称）です。このたびは", "販売業者: （販売業者の名称）\n住所: （販売業者の住所）\n電話番号: （販売業者の電話番号）\n"}},
+		{name: "電話番号だけ無い", env: map[string]string{"SHOP_SELLER_PHONE": ""},
+			want: []string{guide, "販売業者: 見本の工房\n住所: 東京都見本区見本1-2-3\n電話番号: （販売業者の電話番号）\n"}},
+		{name: "全部ある", want: []string{"電話番号: 03-0000-0000\n"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			env := map[string]string{"SHOP_ACCEPTANCE_MAIL": "none"}
+			for k, v := range c.env {
+				env[k] = v
+			}
+			e := newMailShop(t, env, nil)
+			body := e.page(e.session("admin"), orderDetailPath(e.seedOrder(orderSeed{number: "T-SELLER", mail: "failed"})))
+			mustContain(t, body, c.want...)
+			if c.env == nil {
+				mustNotContain(t, body, guide, "（販売業者の")
+			}
+		})
+	}
+}
+
 // start は、サーバーを起動し直したときと同じく裏の送信を起動し、最初の回を終えてから止めます。最初の回に入ったことは、
 // キャンセルの注文の待ちの行（取り消しになる）で見て、終えたことは、今送れる行と送っている最中の行が無いことで見ます。
 func (e *mailShop) start() {
