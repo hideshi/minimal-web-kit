@@ -420,6 +420,142 @@ func TestCheckout_BuyAndGetTheNotice(t *testing.T) {
 	b.waitFor(t, `document.querySelector("tbody tr") && document.querySelector("tbody tr").textContent.includes("`+number+`")`)
 }
 
+// shipInBrowser は、注文の詳細から編集を開き、ヤマト運輸の番号 numbers で「発送済み」にして保存します。
+func shipInBrowser(t *testing.T, b *browser, numbers string) {
+	t.Helper()
+	b.do(t, chromedp.Click(".action-bar a.btn-primary"))
+	b.waitFor(t, `document.querySelector("h1").textContent === "注文の編集"`)
+	b.do(t, chromedp.Click(`input[name="status"][value="shipped"]`), chromedp.Click(`input[name="carrier"][value="ヤマト運輸"]`))
+	_ = evaluate[any](t, b, fmt.Sprintf(`document.querySelector('textarea[name="tracking"]').value = %q`, numbers))
+	b.do(t, chromedp.Click("main form button[type=submit]"))
+	b.waitFor(t, `document.querySelector("h1").textContent.startsWith("注文: ORD-")`)
+}
+
+// openFirstOrder は、システム管理者で注文の一覧を開き、先頭の注文の詳細へ進みます。
+func openFirstOrder(t *testing.T, b *browser, f cartFixture) {
+	t.Helper()
+	admin, _ := authtest.NewAccountSession(t, f.db, "admin")
+	b.do(t, siteCookie(f.origin, admin), chromedp.Navigate(f.origin+"/admin/shop/orders"))
+	b.waitFor(t, `document.querySelector("tbody tr a") !== null`)
+	b.do(t, chromedp.Click("tbody tr a"))
+	b.waitFor(t, `document.querySelector("h1").textContent.startsWith("注文: ORD-")`)
+}
+
+const shipmentCell = `[...document.querySelectorAll("th")].find(e => e.textContent === "出荷の知らせ").nextElementSibling.textContent`
+
+// TestCheckout_ShipAndNotify は、支払い済みの注文を、送り状番号2つで発送済みにすると、出荷の知らせが1通届き、番号を直した後の送り直しで、
+// 確認の画面を経てもう1通届くことを確かめます（E2E-2。AC-38・AC-39・AC-56・AC-58・AC-74）。
+func TestCheckout_ShipAndNotify(t *testing.T) {
+	s := newCheckoutStripe(t)
+	s.deliver = "東京都"
+	mail := newMailServer(t)
+	f := newCartFixture(t, "SHOP_STRIPE_API_BASE", s.srv.URL, "SHOP_MAIL_API_BASE", mail.srv.URL, "SHOP_ACCEPTANCE_MAIL", "none", "SHOP_SHIPMENT_MAIL", "on")
+	b := newCheckoutBrowser(t, s)
+	_ = buyMadeToOrder(t, b, f)
+	f.notifyPaid(t, "cs_test_1")
+	run := func(want int) {
+		t.Helper()
+		if err := f.shop.RunMailOnce(context.Background()); err != nil || len(mail.sent()) != want {
+			t.Fatalf("%v, %d mails, want %d", err, len(mail.sent()), want)
+		}
+	}
+	run(0)
+	openFirstOrder(t, b, f)
+	b.waitFor(t, shipmentCell+` === "発送済みにしたときに送ります"`)
+	shipInBrowser(t, b, "1111-2222-3333\n1111-2222-3344")
+	b.waitFor(t, `document.body.textContent.includes("保存しました。出荷の知らせの送信を受け付けました。") && `+shipmentCell+` === "送信中"`)
+	run(1)
+	number := evaluate[string](t, b, `document.querySelector("h1").textContent.replace("注文: ", "")`)
+	first := mail.sent()[0]
+	for _, want := range []string{"hanako@example.test", number, "・試験の棒 × 2", "運送会社: ヤマト運輸", "送り状番号（2個口）:", "・1111-2222-3333", "・1111-2222-3344"} {
+		if !strings.Contains(first, want) {
+			t.Errorf("the mail lacks %q:\n%s", want, first)
+		}
+	}
+	if strings.Contains(first, "http") {
+		t.Errorf("the mail has a link:\n%s", first)
+	}
+	b.do(t, chromedp.Reload())
+	b.waitFor(t, shipmentCell+` === "送信済み"`)
+	text := evaluate[string](t, b, `document.querySelector("main").textContent`)
+	for _, want := range []string{"送り状番号（2個口）", "1111-2222-33331111-2222-3344", "¥18,000", "¥800", "¥18,800", "宅配便（東京都）", "発送済み", "見本 花子"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the detail lacks %q", want)
+		}
+	}
+
+	// 番号を直して保存しても届かず、送り直すと、確認の画面に出た宛先へ、直した番号で届く
+	shipInBrowser(t, b, "5555-6666-7777")
+	b.waitFor(t, `document.body.textContent.includes("5555-6666-7777")`)
+	run(1)
+	b.do(t, chromedp.EmulateViewport(320, 640), chromedp.Click(`a[href$="/resend"]`))
+	b.waitFor(t, `document.querySelector("h1").textContent === "出荷の知らせの送り直しの確認" && document.querySelector("main").textContent.includes("hanako@example.test") && document.querySelector(".card").textContent.includes("5555-6666-7777") && document.documentElement.scrollWidth <= innerWidth`)
+	b.do(t, chromedp.Click("main form button[type=submit]"))
+	b.waitFor(t, `document.body.textContent.includes("出荷の知らせの送信を受け付けました。") && !document.querySelector('a[href$="/resend"]')`)
+	run(2)
+	run(2)
+	if second := mail.sent()[1]; !strings.Contains(second, "送り状番号: 5555-6666-7777") || strings.Contains(second, "1111-2222-3333") {
+		t.Errorf("the second mail:\n%s", second)
+	}
+}
+
+// TestCheckout_ShipmentTakenBack は、発送済みにした直後、送られる前に製作中へ戻すと、出荷の知らせが届かず、取り消しと出ることを確かめます
+// （E2E-10。AC-72）。
+func TestCheckout_ShipmentTakenBack(t *testing.T) {
+	s := newCheckoutStripe(t)
+	s.deliver = "東京都"
+	mail := newMailServer(t)
+	f := newCartFixture(t, "SHOP_STRIPE_API_BASE", s.srv.URL, "SHOP_MAIL_API_BASE", mail.srv.URL, "SHOP_ACCEPTANCE_MAIL", "none", "SHOP_SHIPMENT_MAIL", "on")
+	b := newCheckoutBrowser(t, s)
+	_ = buyMadeToOrder(t, b, f)
+	f.notifyPaid(t, "cs_test_1")
+	openFirstOrder(t, b, f)
+	shipInBrowser(t, b, "1111-2222-3333")
+	b.do(t, chromedp.Click(".action-bar a.btn-primary"))
+	b.waitFor(t, `document.querySelector("main").textContent.includes("まだ送っていない出荷の知らせは取り消します（送りません）。")`)
+	b.do(t, chromedp.Click(`input[name="status"][value="making"]`), chromedp.Click("main form button[type=submit]"))
+	b.waitFor(t, `document.body.textContent.includes("まだ送っていなかった出荷の知らせは取り消しました。") && `+shipmentCell+` === "取り消し（発送済みから戻したため）"`)
+	if err := f.shop.RunMailOnce(context.Background()); err != nil || len(mail.sent()) != 0 {
+		t.Errorf("%v, %d mails, want 0", err, len(mail.sent()))
+	}
+}
+
+// TestCheckout_HandOverWithoutMail は、在庫品を手渡しで買うと、都道府県も同意も聞かれず、完了の案内に受け取り方の説明が出て、
+// 受け渡し済みにしてもメールが届かないことを確かめます（E2E-3。AC-14・AC-54・AC-57・AC-64）。
+func TestCheckout_HandOverWithoutMail(t *testing.T) {
+	s := newCheckoutStripe(t)
+	mail := newMailServer(t)
+	f := newCartFixture(t, "SHOP_STRIPE_API_BASE", s.srv.URL, "SHOP_MAIL_API_BASE", mail.srv.URL, "SHOP_ACCEPTANCE_MAIL", "made_to_order", "SHOP_SHIPMENT_MAIL", "on")
+	var hand int
+	if err := f.db.QueryRow(`SELECT id FROM shop_methods WHERE needs_address = 0`).Scan(&hand); err != nil {
+		t.Fatal(err)
+	}
+	const how = "大会の会場で、当日にお渡しします"
+	if _, err := f.db.Exec(`UPDATE shop_methods SET description = ? WHERE id = ?`, how, hand); err != nil {
+		t.Fatal(err)
+	}
+	b := newCheckoutBrowser(t, s)
+	b.do(t, siteCookie(f.origin, f.cookie), chromedp.Navigate(f.origin+"/cart"))
+	b.waitFor(t, `window.htmx && document.getElementById("cart-fields") !== null`)
+	b.do(t, chromedp.Click(fmt.Sprintf(`input[name="method"][value="%d"]`, hand)))
+	b.waitFor(t, idle+` && document.querySelector("main").textContent.includes("`+how+`") && !document.getElementById("cart-consent")`)
+	_ = evaluate[any](t, b, pressCheckout)
+	b.waitFor(t, `location.href === "https://checkout.stripe.com/c/pay/cs_test_1"`)
+	b.do(t, chromedp.Click("#pay"))
+	b.waitFor(t, `document.getElementById("done") !== null`)
+	f.notifyPaid(t, "cs_test_1")
+	b.do(t, chromedp.Click("#done"))
+	b.waitFor(t, `document.querySelector("h1").textContent === "ご注文ありがとうございます" && document.querySelector("main").textContent.includes("`+how+`")`)
+	openFirstOrder(t, b, f)
+	b.do(t, chromedp.Click(".action-bar a.btn-primary"))
+	b.waitFor(t, `document.querySelector("h1").textContent === "注文の編集" && !document.querySelector('textarea[name="tracking"]')`)
+	b.do(t, chromedp.Click(`input[name="status"][value="handed_over"]`), chromedp.Click("main form button[type=submit]"))
+	b.waitFor(t, `document.body.textContent.includes("保存しました。") && `+shipmentCell+` === "送らない（理由: 手渡し）" && !document.querySelector('a[href$="/resend"]')`)
+	if err := f.shop.RunMailOnce(context.Background()); err != nil || len(mail.sent()) != 0 || f.orders("handed_over") != 1 {
+		t.Errorf("%v, %d mails, want 0", err, len(mail.sent()))
+	}
+}
+
 // TestCheckout_NoticeFailsAndIsSentByHand は、送信サービスが 503 を返し続けて送れなかった注文で、運営者が詳細のひな形を開き、
 // 自分で知らせたことを記録すると、印とひな形が消え、注文は支払い済みのままで、それ以上送られないことを確かめます（E2E-9。AC-50・AC-69・AC-70）。
 func TestCheckout_NoticeFailsAndIsSentByHand(t *testing.T) {
@@ -447,9 +583,9 @@ func TestCheckout_NoticeFailsAndIsSentByHand(t *testing.T) {
 	b.waitFor(t, `document.querySelector("tbody tr") && document.querySelector("tbody tr").textContent.includes("送信に失敗")`)
 	b.do(t, chromedp.Click("tbody tr a"))
 	b.waitFor(t, `document.querySelector(".alert-warning") && document.querySelector(".alert-warning").textContent.includes("ご注文受付のお知らせ（承諾等の通知）を送れませんでした。")`)
-	// キーボードで注意書きのリンクからひな形へ移れ、狭い幅でも画面からはみ出さない
+	// キーボードで注意書きのリンクからひな形へ移れ、狭い幅でも画面からはみ出さない（移った位置は1px未満の丸めのずれを許す）
 	b.do(t, chromedp.EmulateViewport(360, 640), chromedp.Click(`.alert-warning a[href="#acceptance-template"]`))
-	b.waitFor(t, `(() => { const r = document.getElementById("acceptance-template").getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight && r.left >= 0 && r.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth; })()`)
+	b.waitFor(t, `(() => { const r = document.getElementById("acceptance-template").getBoundingClientRect(); return r.top > -1 && r.top < innerHeight && r.left >= 0 && r.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth; })()`)
 	// 狭い幅でも、文の最後まで欄の中に見える（Q-76）
 	for _, width := range []int64{360, 320} {
 		b.do(t, chromedp.EmulateViewport(width, 640))

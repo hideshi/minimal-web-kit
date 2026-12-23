@@ -91,8 +91,13 @@ func setupAdminUI(t *testing.T, full bool) *adminUI {
 	// 物販の管理画面を集めるため、決済の鍵の置き場を見本の値で埋める（Stripe へは送らない）
 	t.Setenv("SHOP_STRIPE_SECRET_KEY_FILE", writeShopKey(t, filepath.Dir(secret), "shop-secret.key", shopTestSecretKey, 0o600))
 	t.Setenv("SHOP_STRIPE_WEBHOOK_SECRET_FILE", writeShopKey(t, filepath.Dir(secret), "shop-webhook.key", shopTestWebhookSecret, 0o600))
-	t.Setenv("SHOP_STRIPE_API_BASE", "https://127.0.0.1:1") // 注文の詳細が届け先を読みに行くので、つながらない接続先にする（外へ出さない）
-	setShopTestEnv(t, nil)
+	// 注文の詳細と出荷の知らせの送り直しが届け先を読みに行くので、偽の Stripe にする（外へ出さない）。見本1・2の届け先は読めない
+	stripe := newFakeStripe(t)
+	stripe.set(func(f *fakeStripe) {
+		f.shipping, f.customer = shippingTo("東京都"), map[string]any{"name": "見本 花子", "email": mailTo}
+		f.readFail = map[string]int{"cs_test_sample1": http.StatusBadGateway, "cs_test_sample2": http.StatusBadGateway}
+	})
+	setShopTestEnv(t, map[string]string{"SHOP_STRIPE_API_BASE": stripe.srv.URL, "SHOP_SHIPMENT_MAIL": "on"})
 	core, err := store.NewSQLiteStore(filepath.Join(t.TempDir(), "app.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -313,11 +318,12 @@ func setupAdminUI(t *testing.T, full bool) *adminUI {
 		t.Fatal(err)
 	}
 
-	// 注文: 支払い済みで要確認の宅配便（受注生産と在庫品）、受け渡し済みの手渡し。届け先は、Stripe の接続先が無いので読めない状態で出る
+	// 注文: 支払い済みで要確認の宅配便（受注生産と在庫品）、受け渡し済みの手渡し（届け先は読めない状態で出る）、発送済みの宅配便
 	paid := time.Now().Unix()
 	for key, q := range map[string]string{
 		"order":      `INSERT INTO shop_orders (number, status, needs_review, method_name, needs_address, pref_code, items_total_yen, shipping_yen, total_yen, stripe_session_id, stripe_expires_at, consent, consent_at, created_at, paid_at, updated_at) VALUES ('ORD-SAMPLE01', 'paid', 1, '宅配便', 1, 13, 15000, 800, 15800, 'cs_test_sample1', 0, 1, ?, ?, ?, ?)`,
 		"order_hand": `INSERT INTO shop_orders (number, status, needs_review, method_name, needs_address, pref_code, items_total_yen, shipping_yen, total_yen, stripe_session_id, stripe_expires_at, consent, consent_at, created_at, paid_at, updated_at) VALUES ('ORD-SAMPLE02', 'handed_over', 0, '手渡し', 0, NULL, 15000, 800, 15800, 'cs_test_sample2', 0, 0, ?, ?, ?, ?)`,
+		"order_ship": `INSERT INTO shop_orders (number, status, needs_review, method_name, needs_address, pref_code, items_total_yen, shipping_yen, total_yen, stripe_session_id, stripe_expires_at, consent, consent_at, created_at, paid_at, updated_at) VALUES ('ORD-SAMPLE03', 'shipped', 0, '宅配便', 1, 13, 15000, 800, 15800, 'cs_test_sample3', 0, 1, ?, ?, ?, ?)`,
 	} {
 		res, err := db.Exec(q, paid, paid, paid, paid)
 		if err != nil {
@@ -329,8 +335,12 @@ func setupAdminUI(t *testing.T, full bool) *adminUI {
 			t.Fatal(err)
 		}
 	}
-	// 承諾等の通知も出荷の知らせも送れなかった注文（注意書きと「自分で知らせた」のボタンが2つ並ぶ）
-	if _, err := db.Exec(`INSERT INTO shop_mails (order_id, kind, status, next_at, created_at, updated_at) VALUES (?, 'acceptance', 'failed', 0, 0, 0), (?, 'shipment', 'failed', 0, 0, 0)`, ui.ids["order"], ui.ids["order"]); err != nil {
+	stripe.setState("cs_test_sample3", "complete")
+	if _, err := db.Exec(`UPDATE shop_orders SET carrier = 'ヤマト運輸', shipped_at = paid_at WHERE id = ?1; INSERT INTO shop_parcels (order_id, tracking_no) VALUES (?1, '1111-2222-3333'), (?1, '1111-2222-3344')`, ui.ids["order_ship"]); err != nil {
+		t.Fatal(err)
+	}
+	// 承諾等の通知も出荷の知らせも送れなかった発送済みの注文（注意書きと「自分で知らせた」のボタンが2つ並ぶ）と、承諾等の通知だけ送れなかった注文
+	if _, err := db.Exec(`INSERT INTO shop_mails (order_id, kind, status, next_at, created_at, updated_at) VALUES (?, 'acceptance', 'failed', 0, 0, 0), (?, 'acceptance', 'failed', 0, 0, 0), (?, 'shipment', 'failed', 0, 0, 0)`, ui.ids["order"], ui.ids["order_ship"], ui.ids["order_ship"]); err != nil {
 		t.Fatal(err)
 	}
 
@@ -475,7 +485,10 @@ var adminSamples = []adminSample{
 	{"GET /admin/shop/orders", "/admin/shop/orders", "admin", "admin_orders.html", kindList},
 	{"GET /admin/shop/orders/{id}", "/admin/shop/orders/{order}", "admin", "admin_order.html", kindDetail},
 	{"GET /admin/shop/orders/{id}", "/admin/shop/orders/{order_hand}", "admin", "admin_order.html", kindDetail},
+	{"GET /admin/shop/orders/{id}", "/admin/shop/orders/{order_ship}", "admin", "admin_order.html", kindDetail},
 	{"GET /admin/shop/orders/{id}/edit", "/admin/shop/orders/{order}/edit", "admin", "admin_order_edit.html", kindForm},
+	{"GET /admin/shop/orders/{id}/edit", "/admin/shop/orders/{order_ship}/edit", "admin", "admin_order_edit.html", kindForm},
+	{"GET /admin/shop/orders/{id}/resend", "/admin/shop/orders/{order_ship}/resend", "admin", "admin_order_resend.html", kindAct},
 	{"GET /admin/shop/orders/{id}/edit", "/admin/shop/orders/{order_hand}/edit", "admin", "admin_order_edit.html", kindForm},
 	{"GET /admin/shop/methods", "/admin/shop/methods", "admin", "admin_shipping.html", kindList},
 	{"GET /admin/shop/methods/new", "/admin/shop/methods/new", "site_admin", "admin_method.html", kindForm},

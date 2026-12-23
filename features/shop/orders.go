@@ -1,7 +1,7 @@
 package shop
 
 // 注文の管理画面のうち、一覧（SCR-7）と詳細（SCR-8）。
-// 編集と要確認を外すのは order_edit.go、メールの送信と「自分で知らせた」は mail_run.go。
+// 編集と要確認を外すのは order_edit.go、メールの送信と「自分で知らせた」は mail_run.go、送信の状態の表示は mail_view.go。
 
 import (
 	"log/slog"
@@ -192,13 +192,10 @@ func (f *Feature) handleOrder(w http.ResponseWriter, r *http.Request, s features
 	data["ItemsTotal"], data["Shipping"], data["Total"] = yen(o.ItemsTotal), yen(o.Shipping), yen(o.Total)
 	data["PaymentURL"] = paymentURL(o.SessionID, o.PaymentID)
 	data["Unreadable"], data["To"] = readErr != nil, &to
-	views := mailViews(mails)
-	if o.Status == statusCancelled { // キャンセルした注文では、自分で知らせるように案内しない（Q-75）
-		for i := range views {
-			views[i].Failed = ""
-		}
-	}
-	data["Mails"] = views
+	data["Mails"] = f.mailViews(o, mails)
+	shipment := mails[mailShipment]
+	data["Resend"] = f.canResend(o, shipment)
+	data["ShipmentSending"] = shipment.Status == "waiting" && (shipment.Attempts == 0 || shipment.Sending)
 	if m := mails[mailAcceptance]; m.Status == "failed" && o.Status != statusCancelled {
 		subject, text := acceptanceTemplate(o, f.mailSender())
 		data["Template"] = map[string]any{"Subject": subject, "Undelivered": m.Failure == mailUndelivered, "Delivered": templateDelivered(o),

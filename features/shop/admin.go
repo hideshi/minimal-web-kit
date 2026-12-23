@@ -56,6 +56,8 @@ func (f *Feature) registerAdmin(mux *web.IsolatedMux) {
 	mux.HandleFunc("POST /admin/shop/orders/{id}/edit", f.orderAction(f.handleSaveOrder))
 	mux.HandleFunc("POST /admin/shop/orders/{id}/review", f.orderAction(f.handleClearReview))
 	mux.HandleFunc("POST /admin/shop/orders/{id}/manual", f.orderAction(f.handleMarkManual))
+	mux.HandleFunc("GET /admin/shop/orders/{id}/resend", f.orderPage(f.handleResendPage))
+	mux.HandleFunc("POST /admin/shop/orders/{id}/resend", f.orderAction(f.handleResend))
 	mux.HandleFunc("GET /admin/shop/methods", f.admin.Page(f.handleMethods))
 	mux.HandleFunc("GET /admin/shop/methods/new", f.admin.Page(f.handleNewMethod))
 	mux.HandleFunc("POST /admin/shop/methods", f.admin.Form(f.handleSaveMethod))

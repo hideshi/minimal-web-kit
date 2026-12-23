@@ -46,6 +46,57 @@ func requeueAcceptance(ctx context.Context, c *sql.Conn, order, now int64) (bool
 	return n > 0, err
 }
 
+// addShipment は、出荷の知らせの待ちの行を作り、作ったかを返します。初めて発送済みにしたときの1通です。前に取り消した行は、新しい1通として
+// 待ちに戻します（TR-21）。送った行・失敗した行・手で知らせた行は変えません（送り直しは運営者の操作）。発送済みにする保存と同じトランザクションで呼びます。
+// 不変条件: SHOP-INV-40、SHOP-INV-64
+func addShipment(ctx context.Context, c *sql.Conn, order, now int64) (bool, error) {
+	res, err := c.ExecContext(ctx, `INSERT INTO shop_mails (order_id, kind, status, next_at, created_at, updated_at) VALUES (?1, 'shipment', 'waiting', ?2, ?2, ?2)
+		ON CONFLICT (order_id, kind) DO UPDATE SET status = 'waiting', attempts = 0, next_at = ?2, lease_until = NULL, last_failure = NULL, updated_at = ?2
+		WHERE shop_mails.status = 'cancelled'`, order, now)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
+// errMailSending は、出荷の知らせを送っている最中で、発送済みから戻せないことです。
+var errMailSending = errors.New("shop: the shipment mail is being sent")
+
+// cancelShipment は、発送済みから戻す注文の、待ちの出荷の知らせを取り消し、取り消したかを返します（TR-20）。送っている最中
+// （実行の権利が残っている）なら errMailSending です。戻す保存と同じトランザクションで呼びます。
+// 不変条件: SHOP-INV-64
+func cancelShipment(ctx context.Context, c *sql.Conn, order, now int64) (bool, error) {
+	var sending bool
+	err := c.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM shop_mails WHERE order_id = ? AND kind = 'shipment' AND status = 'waiting' AND lease_until >= ?)`, order, now).Scan(&sending)
+	if err != nil {
+		return false, err
+	}
+	if sending {
+		return false, errMailSending
+	}
+	res, err := c.ExecContext(ctx, `UPDATE shop_mails SET status = 'cancelled', lease_until = NULL, updated_at = ? WHERE order_id = ? AND kind = 'shipment' AND status = 'waiting'`, now, order)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
+// ResendShipment は、送り終わった（送信済み・失敗・手で知らせた）出荷の知らせを、新しい1通として待ちに戻し、戻したかを返します（TR-16）。
+// 注文の条件（発送済み、同意、住所）も同じ更新で確かめます。設定が「送る」かは呼ぶ側が確かめます。待ちの間は変えないので、2回押しても1通です。
+// 不変条件: SHOP-INV-57
+func (s *Store) ResendShipment(ctx context.Context, order, now int64) (bool, error) {
+	res, err := s.db.ExecContext(ctx, `UPDATE shop_mails SET status = 'waiting', attempts = 0, next_at = ?1, lease_until = NULL, last_failure = NULL, updated_at = ?1
+		WHERE order_id = ?2 AND kind = 'shipment' AND status IN ('sent', 'failed', 'manual')
+			AND EXISTS (SELECT 1 FROM shop_orders o WHERE o.id = ?2 AND o.status = 'shipped' AND o.consent = 1 AND o.needs_address = 1)`, now, order)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
 // mailHurrySeconds は、起動の時に早めても、最後に試してからあける時間です。落ちて起動し直すことが続いても、同じメールを続けて送らないためです。
 const mailHurrySeconds = 60
 
@@ -110,9 +161,9 @@ func (s *Store) closeMails(ctx context.Context, query string, args ...any) ([]ma
 	return out, rows.Err()
 }
 
-// DueMails は、今送ってよい行の識別子を、時刻の早い順に返します。出荷の知らせは、文面を作る作業（TASK-16）まで選びません。
+// DueMails は、今送ってよい行の識別子を、時刻の早い順に返します。
 func (s *Store) DueMails(ctx context.Context, now int64) ([]int64, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id FROM shop_mails WHERE status = 'waiting' AND kind = 'acceptance' AND attempts < ? AND next_at <= ?
+	rows, err := s.db.QueryContext(ctx, `SELECT id FROM shop_mails WHERE status = 'waiting' AND attempts < ? AND next_at <= ?
 		AND (lease_until IS NULL OR lease_until < ?) ORDER BY next_at, id LIMIT ?`, mailMaxAttempts, now, now, mailBatch)
 	if err != nil {
 		return nil, err

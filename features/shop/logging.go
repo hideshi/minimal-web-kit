@@ -23,6 +23,7 @@ const (
 	stageDetail  = "detail"  // 注文の詳細
 	stageCompare = "compare" // 同じ送り状番号の照らし合わせ
 	stageMail    = "mail"    // メールの送信の前の宛先
+	stageResend  = "resend"  // 出荷の知らせの送り直しの確認の宛先
 )
 
 // メールの送信の失敗の種類（L-10 の kind。shop_mails の last_failure にも残す）。

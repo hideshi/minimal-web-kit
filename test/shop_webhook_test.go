@@ -14,6 +14,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -679,7 +680,7 @@ func TestShopPurge_StripeEvents(t *testing.T) {
 func TestShopCanary_PersonalInformation(t *testing.T) {
 	canaries := []string{"カナリア太郎", "canary-line1", "カナリア市", "999-9999", "canary-mail@example.invalid", "+819099999999"}
 	mail := newFakeMail(t)
-	e, _ := newPendingShop(t, checkoutOpts{env: map[string]string{"SHOP_MAIL_API_BASE": mail.srv.URL}})
+	e, _ := newPendingShop(t, checkoutOpts{env: map[string]string{"SHOP_MAIL_API_BASE": mail.srv.URL, "SHOP_SHIPMENT_MAIL": "on"}})
 	e.stripe.set(func(f *fakeStripe) {
 		address := map[string]any{"country": "JP", "postal_code": canaries[3], "state": "東京都", "city": canaries[2], "line1": canaries[1]}
 		f.shipping = map[string]any{"name": canaries[0], "address": address}
@@ -775,6 +776,36 @@ func TestShopCanary_PersonalInformation(t *testing.T) {
 	}
 	if mail.count() != 3 || !strings.Contains(mail.calls[0].raw, canaries[4]) {
 		t.Fatalf("sent %d mails, want 3 to the canary address", mail.count())
+	}
+
+	// 出荷の知らせ（TASK-16）。発送済みにして送る、失敗する、送り直しの確認で宛先を読めない・読める、送り直す
+	e.stripe.set(func(f *fakeStripe) { f.readStatus = 0 })
+	for i, status := range []int{0, http.StatusBadRequest} {
+		mail.set(func(f *fakeMail) { f.always = status })
+		id := e.seedOrder(orderSeed{number: "T-SHIPMAIL-" + itoa(int64(i))})
+		if _, err := e.run.db.Exec(`UPDATE shop_orders SET consent = 1, consent_at = 1 WHERE id = ?`, id); err != nil {
+			t.Fatal(err)
+		}
+		e.savedEdit(admin, id, editForm("paid", "shipped", "佐川急便", "", "CANARYNO-"+itoa(int64(i))))
+		run := func(want int) {
+			t.Helper()
+			if err := e.run.shop.RunMailOnce(context.Background()); err != nil || mail.count() != want {
+				t.Fatalf("shipment %d: %v, %d mails, want %d", i, err, mail.count(), want)
+			}
+		}
+		run(4 + 2*i)
+		if raw := mail.calls[mail.count()-1].raw; !strings.Contains(raw, canaries[4]) || !strings.Contains(raw, "CANARYNO-") {
+			t.Fatal("the shipment mail does not have the canary address")
+		}
+		e.stripe.set(func(f *fakeStripe) { f.readStatus = http.StatusBadGateway })
+		fmt.Fprint(&answers, e.page(admin, orderDetailPath(id)+"/resend"))
+		e.stripe.set(func(f *fakeStripe) { f.readStatus = 0 })
+		mustContain(t, e.page(admin, orderDetailPath(id)+"/resend"), canaries[4])
+		deliver(http.StatusSeeOther, func() *httptest.ResponseRecorder { return e.postAs(admin, orderDetailPath(id)+"/resend", url.Values{}) })
+		run(5 + 2*i)
+	}
+	if strings.Contains(e.run.logs.String(), "CANARYNO") {
+		t.Error("the log has a tracking number")
 	}
 
 	path := filepath.Join(t.TempDir(), "backup.db")

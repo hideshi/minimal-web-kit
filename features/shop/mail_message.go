@@ -84,6 +84,37 @@ func acceptanceMessage(o orderDetail, s mailSender) (subject, text string) {
 	return "【" + site + "】ご注文を承りました（ご注文番号 " + number + "）", b.String()
 }
 
+// shipmentMessage は、出荷の知らせ（MSG-2）の件名と本文です。初めての1通も送り直しも同じ文です。追跡のページのリンクは書きません。
+// 不変条件: SHOP-INV-42
+func shipmentMessage(o orderDetail, s mailSender) (subject, text string) {
+	number, seller := oneLine(o.Number), oneLine(s.SellerName)
+	var b strings.Builder
+	line := func(format string, args ...any) { fmt.Fprintf(&b, format+"\n", args...) }
+	line("ご注文の商品を発送しました。")
+	line("")
+	line("ご注文番号: %s", number)
+	line("ご注文の商品:")
+	for _, l := range o.Lines {
+		line("・%s × %d", oneLine(l.Name), l.Quantity)
+	}
+	line("運送会社: %s", oneLine(o.Carrier))
+	if len(o.Parcels) == 1 {
+		line("%s: %s", parcelsLabel(1), o.Parcels[0])
+	} else {
+		line("%s:", parcelsLabel(len(o.Parcels)))
+		for _, n := range o.Parcels {
+			line("・%s", n)
+		}
+	}
+	line("（前にも発送のお知らせが届いている場合は、このメールの送り状番号をお使いください）")
+	line("")
+	line("荷物の届き具合は、運送会社の荷物のお問い合わせで、送り状番号を入れると調べられます。")
+	line("荷物が届かないときは、%s（電話 %s）までお問い合わせください。", seller, oneLine(s.SellerPhone))
+	line("")
+	line("%s", seller)
+	return "【" + oneLine(s.SiteName) + "】ご注文の商品を発送しました（ご注文番号 " + number + "）", b.String()
+}
+
 // acceptanceTemplate は、承諾等の通知を送れなかったときに、運営者が自分のメールで送るひな形（MSG-5）の件名と本文です。通知の事項は MSG-1 と同じく
 // 全部埋め、お客さんの名前だけは運営者が入れます（名前は保存していない）。
 // 不変条件: SHOP-INV-39、SHOP-INV-58、SHOP-INV-60

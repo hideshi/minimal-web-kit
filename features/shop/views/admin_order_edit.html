@@ -11,7 +11,8 @@
     </tbody>
   </table>
 </div>
-<form method="post" action="/admin/shop/orders/{{.Order.ID}}/edit" class="card">
+{{range .Notes}}<p>{{.}}</p>
+{{end}}<form method="post" action="/admin/shop/orders/{{.Order.ID}}/edit" class="card">
   <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
   <input type="hidden" name="before" value="{{.Order.Status}}">
   {{template "choices" .Fields.Status}}

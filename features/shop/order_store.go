@@ -414,18 +414,29 @@ func sharedOrders(ctx context.Context, q queryer, id int64, ch orderChange, now 
 	return out, rows.Err()
 }
 
-// SaveOrder は、注文の状態・運送会社・送り状番号を1つのトランザクションで保存し、何か変えたかを返します。遷移の可否は呼ぶ側が
+// orderSaved は、注文の保存で起きたことです。Queued は待ちにしたメールの種類、Cancelled は出荷の知らせを取り消したかです。
+type orderSaved struct {
+	Changed   bool
+	Queued    string
+	Cancelled bool
+}
+
+// SaveOrder は、注文の状態・運送会社・送り状番号を1つのトランザクションで保存し、何が起きたかを返します。遷移の可否は呼ぶ側が
 // ch.Before について確かめておきます。今の状態が ch.Before でなければ errOrderMoved で、何も書きません。
 // compared は、同じ送り状番号で、届け先が同じと確かめたほかの注文です。保存のトランザクションの中で読み直し、確かめていない注文が
 // あれば errOrderShared で、何も書きません。
 // 発送の時刻は、発送済みになったときに入れ、発送済みから戻したら消します。
-// キャンセルから戻したら、取り消した承諾等の通知を、同じトランザクションで新しい1通として待ちに戻し、戻したかを queued で返します。
-// 不変条件: SHOP-INV-32、SHOP-INV-65、SHOP-INV-66、SHOP-INV-69
-func (s *Store) SaveOrder(ctx context.Context, id int64, ch orderChange, compared []sharedOrder, now int64) (changed, queued bool, err error) {
-	err = store.Atomic(ctx, s.db, func(c *sql.Conn) error {
-		changed, queued = false, false
+// メールの行も同じトランザクションで変えます。キャンセルから戻したら、取り消した承諾等の通知を待ちに戻します。発送済みにしたら、
+// 出荷の知らせを送る設定（shipmentMail）で、同意があり住所の要る注文に、出荷の知らせを作ります。発送済みから戻したら、待ちの出荷の知らせを
+// 取り消します。送っている最中なら errMailSending で、何も書きません。
+// 不変条件: SHOP-INV-32、SHOP-INV-40、SHOP-INV-41、SHOP-INV-64、SHOP-INV-65、SHOP-INV-66、SHOP-INV-69
+func (s *Store) SaveOrder(ctx context.Context, id int64, ch orderChange, compared []sharedOrder, shipmentMail bool, now int64) (orderSaved, error) {
+	var out orderSaved
+	err := store.Atomic(ctx, s.db, func(c *sql.Conn) error {
+		out = orderSaved{}
 		var status, carrier string
-		err := c.QueryRowContext(ctx, `SELECT status, carrier FROM shop_orders WHERE id = ? AND status <> 'pending'`, id).Scan(&status, &carrier)
+		var consent, needsAddress bool
+		err := c.QueryRowContext(ctx, `SELECT status, carrier, consent, needs_address FROM shop_orders WHERE id = ? AND status <> 'pending'`, id).Scan(&status, &carrier, &consent, &needsAddress)
 		if errors.Is(err, sql.ErrNoRows) {
 			return errNotFound
 		}
@@ -467,14 +478,35 @@ func (s *Store) SaveOrder(ctx context.Context, id int64, ch orderChange, compare
 			}
 		}
 		if status == statusCancelled && ch.Status != statusCancelled {
-			if queued, err = requeueAcceptance(ctx, c, id, now); err != nil {
+			queued, err := requeueAcceptance(ctx, c, id, now)
+			if err != nil {
 				return err
 			}
+			if queued {
+				out.Queued = mailAcceptance
+			}
 		}
-		changed = true
+		switch {
+		case status == statusShipped && ch.Status != statusShipped:
+			if out.Cancelled, err = cancelShipment(ctx, c, id, now); err != nil {
+				return err
+			}
+		case status != statusShipped && ch.Status == statusShipped && shipmentMail && consent && needsAddress:
+			queued, err := addShipment(ctx, c, id, now)
+			if err != nil {
+				return err
+			}
+			if queued {
+				out.Queued = mailShipment
+			}
+		}
+		out.Changed = true
 		return nil
 	})
-	return changed && err == nil, queued && err == nil, err
+	if err != nil {
+		return orderSaved{}, err
+	}
+	return out, nil
 }
 
 // ClearReview は、注文の要確認の印を外し、外したかを返します。

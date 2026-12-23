@@ -1,0 +1,22 @@
+{{define "content"}}
+<h1>{{.Title}}</h1>
+
+{{template "error" .Error}}
+
+{{if .Confirm}}<p>次のメールを、お客さまにもう一度送ります。送ると取り消せません。</p>
+<h2>送るメール</h2>
+<div class="table-container">
+  <table>
+    <caption class="visually-hidden">送るメール</caption>
+    <tbody>
+      <tr><th scope="row" class="nowrap">宛先</th><td>{{.To}}</td></tr>
+      <tr><th scope="row" class="nowrap">件名</th><td>{{.Subject}}</td></tr>
+    </tbody>
+  </table>
+</div>
+<p class="card">{{range $i, $line := .Lines}}{{if $i}}<br>{{end}}{{$line}}{{end}}</p>
+
+{{template "confirm-actions" .Confirm}}
+{{else}}<p>注文 {{.Number}} の出荷の知らせを送り直すには、宛先を確かめる必要があります。</p>
+<div class="action-bar"><a href="{{.Back}}" class="btn btn-secondary">送らずに戻る</a></div>
+{{end}}{{end}}

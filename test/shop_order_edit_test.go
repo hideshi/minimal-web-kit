@@ -52,7 +52,7 @@ func editPath(id string) string { return ordersPath + "/" + id + "/edit" }
 func (e *checkoutShop) savedEdit(who shopAdmin, id string, values url.Values) string {
 	e.t.Helper()
 	w := e.postAs(who, editPath(id), values)
-	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != ordersPath+"/"+id+"?notice=saved" {
+	if w.Code != http.StatusSeeOther || !strings.HasPrefix(w.Header().Get("Location"), ordersPath+"/"+id+"?notice=saved") {
 		e.t.Fatalf("save %v = %d %q", values, w.Code, w.Header().Get("Location"))
 	}
 	return e.page(who, w.Header().Get("Location"))

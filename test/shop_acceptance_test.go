@@ -287,13 +287,13 @@ func TestShopAcceptance_FailedThenCancelled(t *testing.T) {
 	admin := e.session("admin")
 	id := e.seedOrder(orderSeed{number: "T-FAILED", mail: "failed"})
 	e.exec(`INSERT INTO shop_mails (order_id, kind, status, next_at, created_at, updated_at) VALUES (?, 'shipment', 'failed', 0, 0, 0)`, id)
-	guide := []string{acceptanceFailed, shipmentFailed, markManualButton, templateHead, templateLink}
+	guide := []string{acceptanceFailed, markManualButton, templateHead, templateLink}
 	mustContain(t, e.page(admin, orderDetailPath(id)), guide...)
 	mustContain(t, e.page(admin, ordersPath), listFailedMark, "T-FAILED")
 
 	e.savedEdit(admin, id, editForm("paid", "cancelled", "", "", ""))
 	body := e.page(admin, orderDetailPath(id))
-	mustNotContain(t, body, guide...)
+	mustNotContain(t, body, append(guide, shipmentFailed)...)
 	mustContain(t, body, listStatus("失敗"))
 	mustNotContain(t, e.page(admin, ordersPath), "T-FAILED") // 印でも拾わない
 	cancelled := e.page(admin, ordersPath+"?f=1&status=cancelled")

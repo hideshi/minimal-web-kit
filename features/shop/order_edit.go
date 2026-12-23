@@ -1,7 +1,7 @@
 package shop
 
 // 注文の管理画面のうち、編集（SCR-9）と、詳細の「要確認を外す」（SCR-8）。
-// 出荷の知らせは TASK-16 で足す。
+// 出荷の知らせの送り直し（SCR-10）は resend.go。
 
 import (
 	"context"
@@ -20,7 +20,12 @@ import (
 )
 
 // orderMessages は、注文の管理の完了の案内です（screens.md の画面の流れ）。
-var orderMessages = notice.Messages{"saved": "保存しました。", "reviewed": "要確認を外しました。", "manual": "自分で知らせたことを記録しました。"}
+var orderMessages = notice.Messages{"saved": "保存しました。", "reviewed": "要確認を外しました。", "manual": "自分で知らせたことを記録しました。",
+	"saved-mail": "保存しました。出荷の知らせの送信を受け付けました。", "saved-unsent": "保存しました。まだ送っていなかった出荷の知らせは取り消しました。",
+	"resend": "出荷の知らせの送信を受け付けました。", "sending": "出荷の知らせは送信中です。"}
+
+// mailSendingMessage は、出荷の知らせを送っている最中に、発送済みから戻す保存をしたときの、状態の欄の誤りです（DD-5 の mail_sending）。
+const mailSendingMessage = "出荷の知らせを送っている最中のため、状態を戻せませんでした。数秒〜数分おいて、もう一度保存してください。そのときに知らせが送り終わっていれば、知らせはお客さんに届いています（取り消せません）。その場合は、状態を戻して直した後、もう一度「発送済み」にし、出荷の知らせを送り直してください。"
 
 // 注文の編集の欄の誤りの文（screens.md の SCR-9）。
 const (
@@ -151,7 +156,26 @@ func (v orderForm) Fields(o orderDetail) map[string]any {
 	return out
 }
 
-func (f *Feature) editPage(w http.ResponseWriter, s features.AdminSession, o orderDetail, v orderForm, status int) {
+// shipmentNotes は、保存すると出荷の知らせがどうなるかの注意です（SCR-9）。出荷の知らせを送らない注文では空です。
+// 不変条件: SHOP-INV-41、SHOP-INV-64
+func (f *Feature) shipmentNotes(o orderDetail, mail mailState) []string {
+	switch {
+	case !f.sendsShipment(o) || o.Status == statusCancelled:
+		return nil
+	case o.Status == statusShipped:
+		return []string{"送り状番号を直しても、出荷の知らせは自動では送り直しません。直した後、注文の詳細から送り直してください。",
+			"発送済みから戻すと、まだ送っていない出荷の知らせは取り消します（送りません）。"}
+	case mail.Status == "" || mail.Status == "cancelled":
+		return []string{"発送済みにして保存すると、お客さまに出荷の知らせ（運送会社と送り状番号）をメールで送ります。"}
+	}
+	return []string{"この注文は前にも発送済みにしたので、もう一度発送済みにしても、出荷の知らせは自動では送りません。送るときは、保存した後、注文の詳細から送り直してください。"}
+}
+
+func (f *Feature) editPage(w http.ResponseWriter, r *http.Request, s features.AdminSession, o orderDetail, v orderForm, status int) {
+	mails, err := f.store.OrderMails(r.Context(), o.ID)
+	if !f.result(w, r, err) {
+		return
+	}
 	items := make([]string, 0, len(o.Lines))
 	for _, l := range o.Lines {
 		items = append(items, l.Name+" × "+strconv.Itoa(l.Quantity))
@@ -159,7 +183,7 @@ func (f *Feature) editPage(w http.ResponseWriter, s features.AdminSession, o ord
 	data := s.PageData("注文の編集", ordersRoot)
 	data["Order"], data["Items"] = o, strings.Join(items, "、")
 	data["StatusLabel"], data["Method"] = orderStatusLabel(o.Status), orderMethodLabel(o.MethodName, o.NeedsAddress, o.Pref)
-	data["Fields"] = v.Fields(o)
+	data["Fields"], data["Notes"] = v.Fields(o), f.shipmentNotes(o, mails[mailShipment])
 	f.renderAdmin(w, status, "admin_order_edit.html", data)
 }
 
@@ -176,12 +200,12 @@ func (f *Feature) orderFrom(w http.ResponseWriter, r *http.Request) (orderDetail
 // handleEditOrder は、注文の編集の画面です（SCR-9）。
 func (f *Feature) handleEditOrder(w http.ResponseWriter, r *http.Request, s features.AdminSession) {
 	if o, ok := f.orderFrom(w, r); ok {
-		f.editPage(w, s, o, orderFormFrom(o), http.StatusOK)
+		f.editPage(w, r, s, o, orderFormFrom(o), http.StatusOK)
 	}
 }
 
-// handleSaveOrder は、注文の状態・運送会社・送り状番号を保存します。
-// 不変条件: SHOP-INV-32、SHOP-INV-66
+// handleSaveOrder は、注文の状態・運送会社・送り状番号を保存します。出荷の知らせの行も、同じトランザクションで作るか取り消します。
+// 不変条件: SHOP-INV-32、SHOP-INV-41、SHOP-INV-64、SHOP-INV-66
 func (f *Feature) handleSaveOrder(w http.ResponseWriter, r *http.Request, s features.AdminSession) {
 	o, ok := f.orderFrom(w, r)
 	if !ok {
@@ -189,7 +213,7 @@ func (f *Feature) handleSaveOrder(w http.ResponseWriter, r *http.Request, s feat
 	}
 	v, ch, ok := parseOrder(r, o)
 	if !ok {
-		f.editPage(w, s, o, v, http.StatusBadRequest)
+		f.editPage(w, r, s, o, v, http.StatusBadRequest)
 		return
 	}
 	shared, err := f.store.SharedOrders(r.Context(), o, ch, f.now())
@@ -200,7 +224,7 @@ func (f *Feature) handleSaveOrder(w http.ResponseWriter, r *http.Request, s feat
 	refuse := func(reason, message, with string) {
 		f.logger.Warn("shop order update rejected", web.RequestIDAttr(w), slog.String("order", o.Number), slog.Int64("account", s.AccountID()), slog.String("reason", reason), slog.String("with", with))
 		v.Errors["tracking"] = message
-		f.editPage(w, s, o, v, http.StatusBadRequest)
+		f.editPage(w, r, s, o, v, http.StatusBadRequest)
 	}
 	if reason, message, with := f.compareShared(w, r, o, shared); reason != "" {
 		refuse(reason, message, with)
@@ -209,7 +233,7 @@ func (f *Feature) handleSaveOrder(w http.ResponseWriter, r *http.Request, s feat
 	if f.beforeOrderSave != nil {
 		f.beforeOrderSave()
 	}
-	changed, queued, err := f.store.SaveOrder(r.Context(), o.ID, ch, shared, f.now())
+	saved, err := f.store.SaveOrder(r.Context(), o.ID, ch, shared, f.cfg.ShipmentMail, f.now())
 	var moved errOrderShared
 	if errors.As(err, &moved) {
 		refuse(sharedChanged, "送り状番号 "+moved.With.Tracking+" は、ほかの方が注文 "+moved.With.Number+" に先に保存しました。保存していません。お届け先が同じかを確かめ直すため、もう一度保存してください。", moved.With.Number)
@@ -219,20 +243,33 @@ func (f *Feature) handleSaveOrder(w http.ResponseWriter, r *http.Request, s feat
 		// 読んだ後、保存の前に、ほかの人が状態を変えた
 		if o, ok = f.orderFrom(w, r); ok {
 			v.staleStatus(o.Status)
-			f.editPage(w, s, o, v, http.StatusBadRequest)
+			f.editPage(w, r, s, o, v, http.StatusBadRequest)
 		}
+		return
+	}
+	if errors.Is(err, errMailSending) {
+		v.Errors["status"] = mailSendingMessage
+		f.editPage(w, r, s, o, v, http.StatusBadRequest)
 		return
 	}
 	if !f.result(w, r, err) {
 		return
 	}
-	if changed {
+	done := "saved"
+	if saved.Changed {
 		f.logOrder(s, "edit", o.Number, ch.Before, ch.Status, len(ch.Parcels))
 	}
-	if queued {
-		f.logger.Info("shop mail queued", slog.String("order", o.Number), slog.String("mail", mailAcceptance), slog.Int64("account", s.AccountID()))
+	if saved.Queued != "" {
+		f.logMail(s, "shop mail queued", o.Number, saved.Queued)
 	}
-	notice.Redirect(w, r, orderPath(o.ID), "saved")
+	if saved.Queued == mailShipment {
+		done = "saved-mail"
+	}
+	if saved.Cancelled {
+		f.logMail(s, "shop mail cancelled", o.Number, mailShipment)
+		done = "saved-unsent"
+	}
+	notice.Redirect(w, r, orderPath(o.ID), done)
 }
 
 // compareDeadline は、照らし合わせで Stripe から読む全体の期限です（サーバーの応答の期限より短くする）。
@@ -300,6 +337,11 @@ func (f *Feature) handleClearReview(w http.ResponseWriter, r *http.Request, s fe
 		f.logOrder(s, "review", o.Number, o.Status, o.Status, len(o.Parcels))
 	}
 	notice.Redirect(w, r, orderPath(o.ID), "reviewed")
+}
+
+// logMail は、運営者の操作でメールの行が変わったことを1行残します（L-11）。
+func (f *Feature) logMail(s features.AdminSession, event, number, kind string) {
+	f.logger.Info(event, slog.String("order", number), slog.String("mail", kind), slog.Int64("account", s.AccountID()))
 }
 
 func orderPath(id int64) string { return ordersRoot + "/" + strconv.FormatInt(id, 10) }

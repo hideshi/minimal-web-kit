@@ -55,7 +55,7 @@ func TestAdminScreenshots(t *testing.T) {
 	stripe.deliver = "福岡県"
 	t.Setenv("SHOP_STRIPE_API_BASE", stripe.srv.URL)
 	for env, value := range map[string]string{"SHOP_STOCK_LEAD_TIME": "ご入金の確認後、5日以内に発送します。", "SHOP_LEGAL_PAGE_PATH": "/legal",
-		"SHOP_ACCEPTANCE_MAIL": "", "SHOP_SHIPMENT_MAIL": "", "SHOP_STRIPE_CHECKOUT_HOSTS": "", "SHOP_MAIL_FROM": "shop@example.test", "SHOP_SELLER_NAME": "見本の工房",
+		"SHOP_ACCEPTANCE_MAIL": "", "SHOP_SHIPMENT_MAIL": "on", "SHOP_STRIPE_CHECKOUT_HOSTS": "", "SHOP_MAIL_FROM": "shop@example.test", "SHOP_SELLER_NAME": "見本の工房",
 		"SHOP_SELLER_ADDRESS": "東京都見本区見本1-2-3", "SHOP_SELLER_PHONE": "03-0000-0000", "MAIL_PROVIDER": "sendgrid", "SHOP_MAIL_API_BASE": "https://mail.invalid"} {
 		t.Setenv(env, value)
 	}
@@ -360,6 +360,18 @@ func TestAdminScreenshots(t *testing.T) {
 	}
 	shoot("99t-shop-order-review", fmt.Sprintf("/admin/shop/orders/%d", orderIDs["SHOT0001"]))
 	shoot("99u-shop-order-shipped", fmt.Sprintf("/admin/shop/orders/%d", orderIDs["SHOT0002"]))
+	// 出荷の知らせ（SCR-8 の送信済み・失敗、SCR-9 の注意、SCR-10）
+	shipID := orderIDs["SHOT0002"]
+	if _, err := db.Exec(`INSERT INTO shop_mails (order_id, kind, status, last_failure, next_at, created_at, updated_at) VALUES (?, 'shipment', 'failed', 'undelivered', 0, 0, 0)`, shipID); err != nil {
+		t.Fatal(err)
+	}
+	shoot("99za-shop-order-shipment-failed", fmt.Sprintf("/admin/shop/orders/%d", shipID))
+	shoot("99zb-shop-order-edit-shipped", fmt.Sprintf("/admin/shop/orders/%d/edit", shipID))
+	shoot("99zc-shop-order-resend", fmt.Sprintf("/admin/shop/orders/%d/resend", shipID))
+	if _, err := db.Exec(`UPDATE shop_mails SET status = 'sent' WHERE order_id = ?; `, shipID); err != nil {
+		t.Fatal(err)
+	}
+	shoot("99zd-shop-order-shipment-sent", fmt.Sprintf("/admin/shop/orders/%d", shipID))
 	shoot("99v-shop-order-handover", fmt.Sprintf("/admin/shop/orders/%d", orderIDs["SHOT0003"]))
 	shoot("99x-shop-order-edit", fmt.Sprintf("/admin/shop/orders/%d/edit", orderIDs["SHOT0001"]))
 	shoot("99y-shop-order-edit-handover", fmt.Sprintf("/admin/shop/orders/%d/edit", orderIDs["SHOT0003"]))

@@ -518,11 +518,12 @@ func TestShopMail_StopsAtASharedFailure(t *testing.T) {
 // TestShopMail_MarkedManual は、送信に失敗した注文で自分で知らせたことを記録すると、印が消え、注文の状態が変わらないことを確かめます（TC-159）。
 // 不変条件: SHOP-INV-62
 func TestShopMail_MarkedManual(t *testing.T) {
-	e := newMailShop(t, nil, nil)
+	e := newMailShop(t, map[string]string{"SHOP_SHIPMENT_MAIL": "on"}, nil)
 	admin := e.session("admin")
 	accepted := e.seedOrder(orderSeed{number: "T-ACC", mail: "failed"})
 	shipped := e.seedOrder(orderSeed{number: "T-SHIP", status: "shipped", mail: "failed", carrier: "ヤマト運輸", parcels: []string{"1"}})
 	e.exec(`INSERT INTO shop_mails (order_id, kind, status, next_at, created_at, updated_at) VALUES (?, 'shipment', 'failed', 0, 0, 0)`, shipped)
+	e.exec(`UPDATE shop_orders SET consent = 1, consent_at = 1 WHERE id = ?`, shipped)
 	mustContain(t, e.page(admin, ordersPath), listFailedMark)
 
 	record := func(id, kind string) string {
