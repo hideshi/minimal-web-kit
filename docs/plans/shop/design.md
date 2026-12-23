@@ -400,7 +400,7 @@
 | `tracking_shared_changed` | 照らし合わせの後、保存の前に、同じ番号の注文の組が変わった（DD-6 の同時の保存） | 業務 | もう一度保存する（もう一度照らし合わせる） | SCR-9 の「…先に保存しました。…」（Q-35） | する（L-8 の `shared_changed`） | AC-77 |
 | `recipient_unreadable` | 注文の詳細で Stripe の届け先を読めない | 技術（次の行動が変わる） | 届け先の欄だけ「今は読めない。時間をおいて開き直す」。ほかの欄は出す | SCR-8 の届け先の欄 | する（段 `detail`） | AC-40 |
 | `mail_sending` | 出荷の知らせを送っている最中（権利が取られている間）に、発送済みから戻す保存をした | 業務 | 数秒〜数分おいてもう一度保存する（送信の担当が落ちた後は、権利の5分が過ぎるまで）。もう一度保存したときに知らせが送られていれば、知らせはもう届いている（取り消せない）ので、直してから発送済みにし直し、出荷の知らせを送り直す | SCR-9 の状態の欄のエラー（screens.md。Q-35 で足し、レビューの D-28 で直した） | しない | AC-72 |
-| `resend_recipient_unreadable` | 送り直しの確認の画面で、宛先を Stripe から読めない | 技術（次の行動が変わる） | 時間をおいて確認の画面を開き直す。文面と「送り直す」は出さない | SCR-10 の「お客さまのメールアドレスを Stripe から読めませんでした。…」 | する（段 `stripe_read`） | AC-58 |
+| `resend_recipient_unreadable` | 送り直しの確認の画面で、宛先を Stripe から読めない | 技術（次の行動が変わる） | 時間をおいて確認の画面を開き直す。文面と「送り直す」は出さない | SCR-10 の「お客さまのメールアドレスを Stripe から読めませんでした。…」 | する（L-12 の段 `resend`） | AC-58 |
 | `resend_not_allowed` | 送信が「待ち」の間の送り直し、条件に合わない注文の送り直し | 業務 | 何もしない（詳細へ戻す。操作は出ていない） | SCR-8（送り直しの操作を出さない） | しない | AC-68 |
 | `description_required` | 住所の要らない受け取り方を、説明を空のまま保存する | 業務 | 説明に受け渡しの決め方と期限を書く | SCR-12 の説明の欄のエラー（screens.md） | しない | AC-86 |
 | `prefecture_taken` | 都道府県が既にほかの地域にある | 業務 | どちらかの地域から外す | SCR-17 | しない | AC-20 |
@@ -715,8 +715,8 @@ CL-7 のとおり。接続できない・時間切れ・409・429・5xx と、�
 | L-8 | `shop order update rejected` | 同じ送り状番号の照らし合わせで保存しなかった | `order`、`account`、`reason`（`shared_mismatch`・`shared_unreadable`・`shared_changed`）、`with`（相手の注文番号。複数なら「,」で並べる） |
 | L-9 | `shop mail sent` | 送信サービスが受け付けた | `order`、`mail`（`acceptance`・`shipment`）、`attempt` |
 | L-10 | `shop mail failed` | 送信の失敗（一時的・恒久的） | `order`、`mail`、`attempt`、`kind`（`temporary`・`rate_limited`（429 で相手が待ち時間を示した。Q-74）・`permanent`・`undelivered`（受け付けた応答の中で、宛先に届かなかったと示された。Q-72）・`recipient_unreadable`・`abandoned`（上限の回で送り始めた担当が落ち、それ以上送らずに失敗にした。届いたかは分からない。送信サービスが受け付けた後、結果の保存の前に落ちたなら届いている（形式モデルの I-3）。Q-39。送らない設定で起動したときの、送っている最中に止まった行も同じ。Q-76）・`mail_off`（メールを送らない設定なので、送らずに失敗にした。Q-76））、`status`、`final`（`failed` にしたなら true） |
-| L-11 | `shop mail queued`（注文をキャンセルから戻し、取り消した承諾等の通知を待ちに戻した。Q-74）・`shop mail resend requested`・`shop mail cancelled`・`shop mail marked manual` | 運営者の送り直し、発送済みから戻した取り消し、自分で知らせた | `order`、`mail`、`account`（運営者の操作なら） |
-| L-12 | `shop stripe read failed` | 詳細・照らし合わせ・送信の前の届け先の読み取りの失敗 | `order`、`stage`（`detail`・`compare`・`mail`）、`kind`、`status`、`code` |
+| L-11 | `shop mail queued`（注文をキャンセルから戻し、取り消した承諾等の通知を待ちに戻した。Q-74。発送済みにして出荷の知らせを待ちにした。TASK-16）・`shop mail resend requested`・`shop mail cancelled`・`shop mail marked manual` | 運営者の送り直し、発送済みから戻した取り消し、自分で知らせた | `order`、`mail`、`account`（運営者の操作なら） |
+| L-12 | `shop stripe read failed` | 詳細・照らし合わせ・送信の前の届け先の読み取りの失敗 | `order`、`stage`（`detail`・`compare`・`mail`・`resend`（送り直しの確認の宛先。TASK-16））、`kind`、`status`、`code` |
 | L-13 | `shop sweep` | J-2〜J-5 の1回の終わり。消した・変えたものも失敗も無い回は出さない（TASK-10。Core の放置セッションの片づけと同じ） | `expired`、`paid`、`unbound`、`purged`（J-4。TASK-17 で足す）、`events`、`failed`（件数）。失敗があれば、最初の失敗の `kind`・`status`・`code`（L-2 と同じ） |
 | L-14 | `shop settings changed` | 送料の設定の保存・削除・見本での置き換え | `account`、`target`（`method`・`class`・`zone`・`rate`・`preset`）、`action` |
 | L-15 | `shop request rejected` | 公開の POST の出どころの違い | `route`（経路の型の文字列） |
@@ -945,12 +945,13 @@ AI エージェントは、販売条件を読めるが変えられない（SHOP-
 
 ### MSG-2 の雛形
 
+初めの1通も送り直しも同じ文にする（担当の案。Q-78）。はじめの案の「送り直しのときだけ」の1文は、送る時に送り直しかを知る欄が `shop_mails` に無く、届かなかった知らせの送り直しでは事実と違うので、いつも正しい1文に替えた。
+
 件名: `【{サイト名}】ご注文の商品を発送しました（ご注文番号 {注文番号}）`
 
 本文:
 
 ```
-{送り直しのときだけ: 送り状番号を直しましたので、改めてお知らせします。前のメールの番号ではなく、このメールの番号をお使いください。}
 ご注文の商品を発送しました。
 
 ご注文番号: {注文番号}
@@ -961,6 +962,7 @@ AI エージェントは、販売条件を読めるが変えられない（SHOP-
 {荷物が2つ以上: 送り状番号（{個口の数}個口）:
 ・{番号1}
 ・{番号2}}
+（前にも発送のお知らせが届いている場合は、このメールの送り状番号をお使いください）
 
 荷物の届き具合は、運送会社の荷物のお問い合わせで、送り状番号を入れると調べられます。
 荷物が届かないときは、{販売業者の名称}（電話 {販売業者の電話番号}）までお問い合わせください。
