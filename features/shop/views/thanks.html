@@ -6,7 +6,7 @@
 <ul class="richtext-list">
 {{range .Lines}}<li>{{.Name}} × {{.Quantity}}</li>
 {{end}}</ul>
-<p>合計: {{.Total}}（税込。送料 {{.Shipping}} を含みます）</p>
+<p>合計: {{.Total}}{{if .ShippingYen}}（税込。送料 {{.Shipping}} を含みます）{{else}}（税込・送料無料）{{end}}</p>
 {{end}}{{if eq .Status "pending"}}<p>お支払いがお済みの場合、確認には少し時間がかかることがあります。少し待ってから、この画面を開き直してください。</p>
 {{else if eq .Status "cancelled"}}<p>このご注文はキャンセルになりました。</p>
 {{else if eq .Status "shipped"}}<p>受け取り方: {{.MethodName}}</p>

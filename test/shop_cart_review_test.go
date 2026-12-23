@@ -80,7 +80,7 @@ func TestShopCartReview_RowNotesAreTiedToQuantity(t *testing.T) {
 	}
 	body := b.get("/cart?method=1&pref=47").Body.String()
 	for item, text := range map[string]string{
-		it.D: "今はお求めいただけません。数量を0にして外してください。",
+		it.D: "今はお求めいただけません。「カートから外す」を押してください。",
 		it.B: "この受け取り方では沖縄県へお送りできません。",
 		it.A: "この商品は1回のご注文で2つまでになりました。",
 	} {

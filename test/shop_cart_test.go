@@ -398,7 +398,7 @@ func TestShopCart_UnavailableLineIsMarked(t *testing.T) {
 		t.Fatalf("delete: %d", w.Code)
 	}
 	body := b.get("/cart").Body.String()
-	if n := strings.Count(body, "今はお求めいただけません。数量を0にして外してください。"); n != 3 {
+	if n := strings.Count(body, "今はお求めいただけません。「カートから外す」を押してください。"); n != 3 {
 		t.Errorf("unavailable notes = %d, want 3", n)
 	}
 	mustContain(t, body, "取り扱いを終えた商品", "商品の合計 ¥3,000（税込）・1点", `<option value="0">0（カートから外す）</option>`)

@@ -46,8 +46,14 @@ func TestShopCart_RemoveButton(t *testing.T) {
 		}
 	}
 	w := b.send(http.MethodPost, "/cart", url.Values{"csrf_token": {form[1]}, "qty-" + e.it.A: {"0"}, "method": {"1"}, "pref": {"13"}}, nil)
-	if to := w.Header().Get("Location"); w.Code != http.StatusSeeOther || !strings.Contains(to, "method=1") || !strings.Contains(to, "pref=13") {
+	if to := w.Header().Get("Location"); w.Code != http.StatusSeeOther || !strings.Contains(to, "method=1") || !strings.Contains(to, "pref=13") || !strings.HasSuffix(to, "#cart-lines") {
 		t.Errorf("remove = %d %q", w.Code, to)
+	}
+	mustContain(t, b.get("/cart").Body.String(), `<h2 id="cart-lines" tabindex="-1">カートの中身（価格は税込）</h2>`)
+	// 「計算し直す」で0にしたときは、前と同じく合計へ
+	b.add(e.it.A, "1")
+	if to := b.update(url.Values{"qty-" + e.it.A: {"0"}, "qty-" + e.it.B: {"1"}}).Header().Get("Location"); !strings.HasSuffix(to, "#cart-total") {
+		t.Errorf("recalculate goes to %q", to)
 	}
 	if lines := b.lines(); len(lines) != 1 || lines[e.it.B] != 1 {
 		t.Errorf("cart = %v, want only the other item", lines)
@@ -141,6 +147,22 @@ func TestShopThanks_ShowsWhatWasBought(t *testing.T) {
 		"合計: "+comma(total)+"（税込。送料 "+comma(shipping)+" を含みます）", "準備ができしだい発送します。")
 	e.sql(`UPDATE shop_orders SET status = 'cancelled'`)
 	mustNotContain(t, b.thanks("cs_test_1"), "ご注文の内容")
+}
+
+// TestShopThanks_FreeShipping は、送料が0円の注文では「送料 ¥0」と書かず、送料無料と書くことを確かめます（Q-88）。
+func TestShopThanks_FreeShipping(t *testing.T) {
+	e := newCheckoutShop(t, checkoutOpts{})
+	b := e.browser()
+	e.sql(`UPDATE shop_methods SET flat_yen = 0 WHERE id = 4`)
+	b.add(e.it.A, "2")
+	_, form := b.ready("4", "")
+	if w := b.checkout(form); w.Code != http.StatusSeeOther {
+		t.Fatalf("checkout = %d", w.Code)
+	}
+	e.completed("evt_1", "cs_test_1", http.StatusOK)
+	body := b.thanks("cs_test_1")
+	mustContain(t, body, "合計: ¥6,000（税込・送料無料）")
+	mustNotContain(t, body, "送料 ¥0")
 }
 
 func comma(yen int) string {

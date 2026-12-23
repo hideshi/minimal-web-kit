@@ -658,7 +658,7 @@ func TestShopCheckout_UnavailableLineBlocks(t *testing.T) {
 				e.post("/admin/catalog/"+e.it.B+"/delete", url.Values{})
 			}
 			_, form := b.ready("1", "13")
-			e.failedCheckout(b.checkout(form), "は、今はお求めいただけません。数量を0にして外してください。", `href="#qty-`+e.it.B+`"`)
+			e.failedCheckout(b.checkout(form), "は、今はお求めいただけません。「カートから外す」を押してください。", `href="#qty-`+e.it.B+`"`)
 			form.Set("qty-"+e.it.B, "0")
 			b.checkout(form) // 外す（行が減ったので計算し直しになる）
 			_, form = b.ready("1", "13")

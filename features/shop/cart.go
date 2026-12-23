@@ -25,7 +25,7 @@ const (
 	crossOriginMessage   = "お使いのブラウザでは購入できません。新しいブラウザでお試しください。"
 	staleCartMessage     = "カートの画面が古くなっています。カートを開き直してから、もう一度お試しください。"
 	unavailableMessage   = "この商品は、今はお求めいただけません。"
-	lineUnavailableNote  = "今はお求めいただけません。数量を0にして外してください。"
+	lineUnavailableNote  = "今はお求めいただけません。「カートから外す」を押してください。"
 	goneItemTitle        = "取り扱いを終えた商品"
 	addQuantityMessage   = "数量は選択肢から選んでください。"
 	contactAskMixed      = "上限より多くご希望のときは、お問い合わせください。"
@@ -532,7 +532,12 @@ func (f *Feature) handleUpdate(w http.ResponseWriter, r *http.Request) {
 	if q := choice.query(); q != "" {
 		target += "&" + q
 	}
-	http.Redirect(w, r, target+"#cart-total", http.StatusSeeOther)
+	at := "#cart-total"
+	if len(changes) == 1 && changes[0].Quantity == 0 {
+		// 「カートから外す」。続けて外せるように、残りの商品の並びへ移す（Q-88）
+		at = "#cart-lines"
+	}
+	http.Redirect(w, r, target+at, http.StatusSeeOther)
 }
 
 // sameLineSet は、送られた行の項目の集まりが、カートの行の項目の集まりと同じかです。

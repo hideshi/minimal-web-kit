@@ -92,7 +92,7 @@ func TestShopCartRemove_ButtonAndEnter(t *testing.T) {
 	b.do(t, chromedp.Navigate(f.origin+"/cart"))
 	readyToPay(t, b)
 	b.do(t, chromedp.Click(fmt.Sprintf(`button[form="cart-remove"][name="qty-%d"]`, f.glove)))
-	b.waitFor(t, `document.querySelectorAll(".cart-line").length === 1 && document.querySelector('input[name="method"][value="1"]').checked && document.getElementById("cart-pref").value === "13"`)
+	b.waitFor(t, `document.querySelectorAll(".cart-line").length === 1 && document.querySelector('input[name="method"][value="1"]').checked && document.getElementById("cart-pref").value === "13" && document.activeElement.id === "cart-lines"`)
 	if f.qty(f.glove) != 0 || f.qty(f.stick) != 1 {
 		t.Errorf("after the removal: glove %d, stick %d", f.qty(f.glove), f.qty(f.stick))
 	}

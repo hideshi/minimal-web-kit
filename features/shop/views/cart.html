@@ -30,7 +30,7 @@
      送信は1本ずつ（queue last）。form ではなく中の div に付けるのは、htmx が form に付けると送る前にブラウザの入力の検査（同意の印など required）で止めるため。
      JavaScript なしではボタンで送る */}}
 <div id="cart-fields" hx-post="/cart" hx-trigger="change" hx-swap="none" hx-sync="this:queue last">
-<h2>カートの中身（価格は税込）</h2>
+<h2 id="cart-lines" tabindex="-1">カートの中身（価格は税込）</h2>
 <ul class="cart-lines" role="list">
 {{range .Rows}}<li class="card cart-line">
 <div class="cart-line-info" id="line-{{.ItemID}}-info"{{if $.Live}} hx-swap-oob="true"{{end}}>
@@ -42,7 +42,7 @@
 <input type="hidden" name="price-{{.ItemID}}" value="{{.PriceInput}}">{{end}}
 <div id="{{.NoteID}}">{{if .Buyable}}{{with .OldPrice}}<p>価格が変わりました（前: {{.}}）</p>{{end}}
 {{if .ShipNote}}<p class="field-error">{{.ShipNote}}</p>{{end}}
-{{if .OverNote}}<p>{{.OverNote}}</p>{{end}}{{else}}<p>今はお求めいただけません。数量を0にして外してください。</p>{{end}}</div>
+{{if .OverNote}}<p>{{.OverNote}}</p>{{end}}{{else}}<p>今はお求めいただけません。「カートから外す」を押してください。</p>{{end}}</div>
 </div>
 <div class="cart-line-qty qty-select" id="line-{{.ItemID}}-qty"{{if $.WriteBackQty}} hx-swap-oob="true"{{end}}><p class="cart-line-label" aria-hidden="true">数量</p>{{template "field" .Quantity}}
 <button type="submit" form="cart-remove" name="qty-{{.ItemID}}" value="0" class="btn btn-secondary">カートから外す<span class="visually-hidden">（{{.Title}}）</span></button></div>
