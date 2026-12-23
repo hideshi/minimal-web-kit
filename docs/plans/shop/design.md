@@ -193,7 +193,7 @@
 | S-5 | `SHOP_ORDER_PREFIX` | `ORD-` | 1〜8文字の英大文字・数字・`-` 以外は起動しない | SHOP-INV-53 |
 | S-6 | `SHOP_STOCK_LEAD_TIME` | 無し（必須） | 空は起動しない | SHOP-INV-54 |
 | S-7 | `SHOP_ORDER_ROLES` | `admin` | `admin`・`admin,site_admin` 以外は起動しない | SHOP-INV-31 |
-| S-8 | `SHOP_ORDER_RETENTION_DAYS` | 無し（自動で消さない） | 1 未満か数字以外は起動しない | SHOP-INV-48・49 |
+| S-8 | `SHOP_ORDER_RETENTION_DAYS` | 無し（自動で消さない） | 1〜36500（100年）の整数以外は起動しない（上限は、桁の多い値で時刻の計算があふれ、新しい注文まで消えるのを防ぐ。Q-80） | SHOP-INV-48・49 |
 | S-9 | `SHOP_ACCEPTANCE_MAIL` | `made_to_order` | `none`・`made_to_order`・`all` 以外は起動しない | SHOP-INV-37 |
 | S-10 | `SHOP_SHIPMENT_MAIL` | `off` | `on`・`off` 以外は起動しない | SHOP-INV-41 |
 | S-11 | `MAIL_PROVIDER`、`MAIL_API_KEY_FILE`、`SHOP_MAIL_FROM`、`MAIL_CLOUDFLARE_ACCOUNT_ID`（`cloudflare` のときだけ。送信の API の URL に要る。PS-30。Q-70） | 無し | S-9 が `none` 以外か S-10 が `on` のとき、どれかが無い・不備なら起動しない | SHOP-INV-46 |
@@ -489,7 +489,7 @@ SQLite。`PRAGMA foreign_keys = ON` を前提にする（Core の前提と同じ
 | 取り消しの後にもう一度発送済みにする | 出荷の知らせの行が「取り消し」なら「待ち」に戻し、`attempts` を 0 にして、新しい1通として送る（TR-21、SHOP-INV-64、Q-36 の P-4）。行が「送信済み」なら作り直さない（送り直しは運営者の操作）。`shipped_at` を今にする |
 | 承諾等の通知が「待ち」の間に注文をキャンセルにする | キャンセルの保存は送信の行に触れない。送信の処理は権利を取る更新の条件に「注文がキャンセルでない」を入れ、キャンセルなら行を「取り消し」にして送らない（TR-22、SHOP-INV-69、Q-36 の P-5）。送っている最中にキャンセルにした場合は届きうる |
 | 発送済みにした直後に製作中へ戻す、と送信の処理 | 送信の処理は送る直前に、注文が発送済みで送信が `waiting` であることを、実行の権利を取る更新の条件で確かめる（DD-7）。戻す保存は、権利が取られていない `waiting` を `cancelled` にする。権利が取られている間（送っている最中）は戻す保存を受けず `mail_sending` にする（送信はもう出ているので、取り消せない。形式モデルの I-2） |
-| 注文の編集と保持の日数の削除 | 削除は終わった状態だけ。編集で状態を戻すと削除の対象から外れる。削除と保存が同時なら、SQLite の書き込みの順で、後の保存は0行で `transition_not_allowed` |
+| 注文の編集と保持の日数の削除 | 削除は終わった状態だけ。編集で状態を戻すと削除の対象から外れる。削除と保存が同時なら、SQLite の書き込みの順で、後の保存は何も書かない。注文が無くなっているので、応答は無い注文と同じ 404（Q-80） |
 
 「同じトランザクションで」と書いた所は、試験で中断を差し込んで確かめる（DD-6 の確かめる観点）。
 
@@ -546,7 +546,7 @@ SQLite。`PRAGMA foreign_keys = ON` を前提にする（Core の前提と同じ
 | J-1 | メールの送信と送り直し | 送信サービスが遅い・止まることがある。運営者の保存と通知の受け口をそれで止めない | 物販の繰り返し（1分ごと）から `RunMailOnce` |
 | J-2 | 期限切れの決済待ちの注文を消す | 期限切れの通知が届かないこともある（PS-25） | 既存の `PurgeFeature`（起動の時と1時間ごと） |
 | J-3 | 注文と匿名の所有者の結びつきを外す | 支払いから1日後 | 同上 |
-| J-4 | 保持の日数を過ぎた終わった注文を消す | S-8 を設定したときだけ | 同上 |
+| J-4 | 保持の日数を過ぎた終わった注文を消す。要確認の印のある注文は、終わった状態でも消さない（AC-52） | S-8 を設定したときだけ | 同上 |
 | J-5 | 受けた出来事の記録を消す | 30日を過ぎたもの（Stripe の再送は最大3日。PS-25） | 同上 |
 
 運営者への通知（MSG-3・MSG-4）は既存の `internal/notify` の繰り返しが拾う（物販では作らない）。
@@ -719,7 +719,7 @@ CL-7 のとおり。接続できない・時間切れ・409・429・5xx と、�
 | L-10 | `shop mail failed` | 送信の失敗（一時的・恒久的） | `order`、`mail`、`attempt`、`kind`（`temporary`・`rate_limited`（429 で相手が待ち時間を示した。Q-74）・`permanent`・`undelivered`（受け付けた応答の中で、宛先に届かなかったと示された。Q-72）・`recipient_unreadable`・`abandoned`（上限の回で送り始めた担当が落ち、それ以上送らずに失敗にした。届いたかは分からない。送信サービスが受け付けた後、結果の保存の前に落ちたなら届いている（形式モデルの I-3）。Q-39。送らない設定で起動したときの、送っている最中に止まった行も同じ。Q-76）・`mail_off`（メールを送らない設定なので、送らずに失敗にした。Q-76））、`status`、`final`（`failed` にしたなら true） |
 | L-11 | `shop mail queued`（注文をキャンセルから戻し、取り消した承諾等の通知を待ちに戻した。Q-74。発送済みにして出荷の知らせを待ちにした。TASK-16）・`shop mail resend requested`・`shop mail cancelled`・`shop mail marked manual` | 運営者の送り直し、発送済みから戻した取り消し、自分で知らせた | `order`、`mail`、`account`（運営者の操作なら） |
 | L-12 | `shop stripe read failed` | 詳細・照らし合わせ・送信の前の届け先の読み取りの失敗 | `order`、`stage`（`detail`・`compare`・`mail`・`resend`（送り直しの確認の宛先。TASK-16））、`kind`、`status`、`code` |
-| L-13 | `shop sweep` | J-2〜J-5 の1回の終わり。消した・変えたものも失敗も無い回は出さない（TASK-10。Core の放置セッションの片づけと同じ） | `expired`、`paid`、`unbound`、`purged`（J-4。TASK-17 で足す）、`events`、`failed`（件数）。失敗があれば、最初の失敗の `kind`・`status`・`code`（L-2 と同じ） |
+| L-13 | `shop sweep` | J-2〜J-5 の1回の終わり。消した・変えたものも失敗も無い回は出さない（TASK-10。Core の放置セッションの片づけと同じ） | `expired`、`paid`、`unbound`、`purged`（J-4）、`events`、`failed`（件数）。失敗があれば、最初の失敗の `kind`・`status`・`code`（L-2 と同じ） |
 | L-14 | `shop settings changed` | 送料の設定の保存・削除・見本での置き換え | `account`、`target`（`method`・`class`・`zone`・`rate`・`preset`）、`action` |
 | L-15 | `shop request rejected` | 公開の POST の出どころの違い | `route`（経路の型の文字列） |
 | L-16 | `shop webhook failed` | 通知の受け口が、読み直しか保存の失敗で 500 を返した（TASK-9 で足した。これが無いと、再送が続く原因を調べられない） | `stage`（`stripe_read`・`store`）、`kind`、`status`、`code`（L-2 と同じ） |

@@ -34,7 +34,7 @@
 | TASK-14 | メールの送信の基盤と承諾等の通知の文面 | AC-50、AC-51、AC-70 | なし | TC-140、TC-153、TC-154、TC-155、TC-159、TC-160、TC-166、TC-167、TC-168、TC-169、TC-170、TC-171、TC-181、TC-182、TC-211、TC-248、TC-249、TC-250、TC-251 | TASK-11 | 進行中 | なし |
 | TASK-15 | 承諾等の通知の規則（作る・取り消す・戻す・ひな形） | AC-5、AC-14、AC-47、AC-48、AC-49、AC-69、AC-84、AC-86、AC-88 | なし | E2E-1、E2E-9、TC-60、TC-95、TC-96、TC-101、TC-138、TC-139、TC-141、TC-142、TC-157、TC-158、TC-164、TC-166、TC-165、TC-199、TC-209、TC-210、TC-211、TC-212、TC-189、TC-252、TC-253、TC-254、TC-255、TC-256、TC-257、TC-258、TC-259 | TASK-7、TASK-10、TASK-12、TASK-14 | 進行中 | なし |
 | TASK-16 | 出荷の知らせ | AC-14、AC-42、AC-51、AC-54、AC-56、AC-57、AC-58、AC-59、AC-64、AC-68、AC-72、AC-83 | なし | E2E-2、E2E-3、E2E-10、TC-119、TC-125、TC-143、TC-144、TC-145、TC-146、TC-147、TC-148、TC-149、TC-150、TC-151、TC-152、TC-156、TC-161、TC-162、TC-163、TC-170、TC-182、TC-198、TC-207、TC-260、TC-261、TC-262、TC-263 | TASK-10、TASK-12、TASK-14 | 進行中 | なし |
-| TASK-17 | 保持と削除（カートの行・注文の保持の日数） | AC-10、AC-52、AC-53 | なし | E2E-8、TC-21、TC-22、TC-175、TC-177、TC-178、TC-179、TC-180、TC-182 | TASK-6、TASK-12 | 未着手 | なし |
+| TASK-17 | 保持と削除（カートの行・注文の保持の日数） | AC-10、AC-52、AC-53 | なし | E2E-8、TC-21、TC-22、TC-175、TC-177、TC-178、TC-179、TC-180、TC-182、TC-264、TC-265 | TASK-6、TASK-12 | 進行中 | なし |
 | TASK-18 | プライバシーポリシーと残りの文書 | AC-45、AC-80、AC-82 | なし | TC-183、TC-184、TC-185 | TASK-15、TASK-16、TASK-17 | 未着手 | なし |
 | TASK-19 | 横断の確かめ（全部の流れを通すカナリア・ログ・画面の型・キーボード） | AC-42 | なし | TC-181、TC-182、TC-186、TC-187、TC-208 | TASK-10、TASK-13、TASK-15、TASK-16、TASK-17、TASK-20 | 未着手 | なし |
 
@@ -88,7 +88,7 @@
 | REQ-2 | AC-7 | SHOP-INV-10、SHOP-INV-52 | TC-16、TC-45 | TASK-3、TASK-6、TASK-7 |
 | REQ-2 | AC-8 | SHOP-INV-8 | TC-17、TC-18 | TASK-6、TASK-10 |
 | REQ-2 | AC-9 | SHOP-INV-7 | TC-19、TC-20 | TASK-6 |
-| REQ-2 | AC-10 | SHOP-INV-9 | TC-21、TC-22 | TASK-17 |
+| REQ-2 | AC-10 | SHOP-INV-9 | TC-21、TC-22、TC-264 | TASK-17 |
 | REQ-2 | AC-11 | SHOP-INV-10、SHOP-INV-11 | TC-23、TC-24、TC-25、TC-26 | TASK-6、TASK-8 |
 | REQ-2 | AC-12 | SHOP-INV-12 | TC-27、TC-28 | TASK-6 |
 | REQ-2 | AC-13 | SHOP-INV-21 | TC-29、TC-30、TC-194 | TASK-6、TASK-8 |
@@ -157,7 +157,7 @@
 | REQ-11 | AC-70 | SHOP-INV-62 | E2E-9、TC-159、TC-160 | TASK-14、TASK-15 |
 | REQ-11 | AC-84 | SHOP-INV-69 | TC-164、TC-199、TC-212 | TASK-15 |
 | REQ-11 | AC-88 | SHOP-INV-69 | TC-209、TC-210、TC-253 | TASK-15 |
-| REQ-12 | AC-52 | SHOP-INV-48、SHOP-INV-49 | E2E-8、TC-177、TC-178 | TASK-17 |
+| REQ-12 | AC-52 | SHOP-INV-48、SHOP-INV-49 | E2E-8、TC-177、TC-178、TC-265 | TASK-17 |
 | REQ-12 | AC-53 | SHOP-INV-48、SHOP-INV-49 | E2E-8、TC-175、TC-179 | TASK-17 |
 | REQ-13 | AC-54 | SHOP-INV-43 | E2E-3、TC-76、TC-77 | TASK-7、TASK-8、TASK-16 |
 | REQ-13 | AC-55 | SHOP-INV-33 | TC-122 | TASK-12 |
@@ -303,3 +303,4 @@ Fable のレビュー（[review-brief-5.md](review-brief-5.md) の結果。判�
 | TASK-16 | `af58963` | `features/shop/` の `resend.go`・`mail_view.go`・`views/admin_order_resend.html`（新規）、`mail_store.go`（`addShipment`・`cancelShipment`・`ResendShipment`）・`mail_message.go`（`shipmentMessage`）・`mail_run.go`・`order_store.go`（`SaveOrder`）・`order_edit.go`・`order_read.go`・`orders.go`・`admin.go`・`shop.go`・`logging.go`・`views/admin_order.html`・`views/admin_order_edit.html`、`test/shop_shipment_test.go`（新規）・`test/shop_webhook_test.go`・`test/shop_acceptance_test.go`・`test/shop_mail_test.go`・`test/shop_order_edit_test.go`・`test/admin_ui_test.go`・`test/browser/`、`docs/domain/shop.md`・`README.md`、上流の文書（DD-5・DD-9・DD-13、SCR-8・SCR-9、TC-260〜TC-262、Q-78） | [verification.md](verification.md) の「TASK-16 出荷の知らせ」 |
 | TASK-16 の直し（review-brief-26、Q-79） | `0bbbe39` | R21-1・R21-3〜R21-5 の直し（R21-2 は DD-7 に記載、R21-6 は受け入れ）。`features/shop/` の `resend.go`・`mail_store.go`（`ResendShipment`）・`mail_view.go`（`resendLead`）・`order_edit.go`・`orders.go`・`views/admin_order.html`・`views/admin_order_resend.html`、`test/shop_shipment_test.go`・`test/shop_webhook_test.go`・`test/browser/checkout_test.go`、`docs/domain/shop.md`、上流の文書（DD-5〜DD-7、SCR-8〜SCR-10、TC-263） | [verification.md](verification.md) の「Q-79 の反映」 |
 | TASK-16 の試験の追加（監査） | `0196a88` | `test/shop_shipment_test.go`（TC-260 の、設定が「送らない」の部分） | [verification.md](verification.md) の「完了前の監査（TASK-16。2026-12-23）」 |
+| TASK-17 | `730b2fe` | `features/shop/` の `config.go`（S-8）・`order_store.go`（`PurgeOrders`）・`sweep.go`・`shop.go`（設定の不備のログ）、`internal/web/` の `session.go`・`views/privacy.html`、`internal/web/session_test.go`（新規。`TestSessionCookie_ExtendedOnUse`・`_NotIssuedByLooking`・`_DeletedOnce`）、`test/shop_retention_test.go`（新規。`TestShopRetention_*`・`TestShopCart_GoneAfterThirtyDays`・`_UseExtendsTheCookie`）、`test/` の `shop_test.go`・`shop_cart_test.go`・`shop_thanks_test.go`・`shop_order_shared_test.go`、`docs/domain/shop.md`・`docs/data-inventory.md`・`README.md`、上流の文書（DD-6・DD-7・DD-9、TC-175・TC-178・TC-180・TC-264・TC-265） | [verification.md](verification.md) の「TASK-17 保持と削除」 |
