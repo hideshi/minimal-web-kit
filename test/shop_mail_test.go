@@ -307,11 +307,12 @@ func TestShopMail_TemporaryFailuresAreRetried(t *testing.T) {
 		name   string
 		set    func(*fakeMail)
 		first  time.Duration // 1回目の失敗の後の間隔（空なら表のとおり）
+		kind   string        // 失敗の種類の語（空なら temporary）
 		refuse bool
 	}{
 		{name: "接続拒否", refuse: true},
 		{name: "409", set: func(f *fakeMail) { f.always = http.StatusConflict }},
-		{name: "429", set: func(f *fakeMail) { f.always, f.retryAfter = http.StatusTooManyRequests, "120" }, first: 2 * time.Minute},
+		{name: "429", set: func(f *fakeMail) { f.always, f.retryAfter = http.StatusTooManyRequests, "120" }, first: 2 * time.Minute, kind: "rate_limited"},
 		{name: "503", set: func(f *fakeMail) { f.always = http.StatusServiceUnavailable }},
 		{name: "401", set: func(f *fakeMail) { f.always = http.StatusUnauthorized }},
 		{name: "403", set: func(f *fakeMail) { f.always = http.StatusForbidden }},
@@ -330,6 +331,9 @@ func TestShopMail_TemporaryFailuresAreRetried(t *testing.T) {
 			if c.set != nil {
 				e.mail.set(c.set)
 			}
+			if c.kind == "" {
+				c.kind = "temporary"
+			}
 			id := e.waiting("T-RETRY")
 			for i, wait := range waits {
 				if i == 0 && c.first > 0 {
@@ -337,7 +341,7 @@ func TestShopMail_TemporaryFailuresAreRetried(t *testing.T) {
 				}
 				e.runOnce()
 				r := e.row(id, "acceptance")
-				if want := e.now.Add(wait).Unix(); r.status != "waiting" || r.attempts != i+1 || r.nextAt != want || r.lease != nil || r.failure != "temporary" {
+				if want := e.now.Add(wait).Unix(); r.status != "waiting" || r.attempts != i+1 || r.nextAt != want || r.lease != nil || r.failure != c.kind {
 					t.Fatalf("after failure %d: %+v, want waiting with next at +%s", i+1, r, wait)
 				}
 				// 次の時刻の1秒前には送らない
@@ -364,8 +368,8 @@ func TestShopMail_TemporaryFailuresAreRetried(t *testing.T) {
 			if len(lines) != 6 {
 				t.Fatalf("L-10 has %d lines, want 6", len(lines))
 			}
-			mustContain(t, lines[0], "order=T-RETRY", "mail=acceptance", "attempt=1", "kind=temporary", "final=false")
-			mustContain(t, lines[5], "attempt=6", "kind=temporary", "final=true")
+			mustContain(t, lines[0], "order=T-RETRY", "mail=acceptance", "attempt=1", "kind="+c.kind, "final=false")
+			mustContain(t, lines[5], "attempt=6", "kind="+c.kind, "final=true")
 		})
 	}
 }

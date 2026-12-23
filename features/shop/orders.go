@@ -151,7 +151,7 @@ type orderLineView struct {
 }
 
 // handleOrder は、注文の詳細です（SCR-8）。届け先は開くたびに Stripe から読み、この応答にだけ出します。
-// 不変条件: SHOP-INV-29、SHOP-INV-35
+// 不変条件: SHOP-INV-29、SHOP-INV-35、SHOP-INV-60
 func (f *Feature) handleOrder(w http.ResponseWriter, r *http.Request, s features.AdminSession) {
 	o, ok := f.orderFrom(w, r)
 	if !ok {
@@ -193,6 +193,10 @@ func (f *Feature) handleOrder(w http.ResponseWriter, r *http.Request, s features
 	data["PaymentURL"] = paymentURL(o.SessionID, o.PaymentID)
 	data["Unreadable"], data["To"] = readErr != nil, &to
 	data["Mails"] = mailViews(mails)
+	if mails[mailAcceptance].Status == "failed" {
+		subject, text := acceptanceTemplate(o, f.mailSender())
+		data["Template"] = map[string]any{"Subject": subject, "Text": form.Field{ID: "acceptance-template", Name: "template", Label: "お知らせの文", Rows: 18, Value: text, Readonly: true}}
+	}
 	if o.NeedsReview {
 		data["Review"] = reviewText(o.Pref, prefectureCode(to.State), zones)
 	}

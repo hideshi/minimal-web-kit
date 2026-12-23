@@ -37,6 +37,7 @@ type cartFixture struct {
 	qty          func(item int64) int
 	orders       func(status string) int // その状態の注文の数
 	db           *sql.DB
+	shop         *shop.Feature
 	// slow と fail は、カートの POST を遅らせる・500 で返す切り替えです（送信中の操作と失敗を作る。再レビューの RR-4）
 	slow, fail *atomic.Bool
 	// failed は、fail で 500 を返した数です（失敗の応答が返ったことを待つ。再々レビューの R3-3）
@@ -124,7 +125,7 @@ func newCartFixtureWith(t *testing.T, hooks *shop.TestHooks, override ...string)
 	db := core.DB()
 	items := catalog.NewStore(db)
 	ctx := context.Background()
-	f := cartFixture{origin: origin, slow: slow, fail: fail, failed: failed, db: db}
+	f := cartFixture{origin: origin, slow: slow, fail: fail, failed: failed, db: db, shop: sf}
 	f.glove, _ = items.Save(ctx, 0, catalog.Input{Title: "試験の手袋"})
 	f.stick, _ = items.Save(ctx, 0, catalog.Input{Title: "試験の棒"})
 	token := "0123456789abcdef0123456789abcdef"

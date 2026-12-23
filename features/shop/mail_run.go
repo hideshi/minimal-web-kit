@@ -22,10 +22,14 @@ const mailInterval = time.Minute
 var mailRetryWaits = [mailMaxAttempts - 1]time.Duration{time.Minute, 5 * time.Minute, 30 * time.Minute, 2 * time.Hour, 6 * time.Hour}
 
 // Run は、待ちのメールを1分ごとに送ります（features.BackgroundFeature）。起動の直後にも1回送り、ctx が取り消されたら戻ります。
+// 起動の時は、設定を直して起動し直したことがあるので、送り直しを待っている行も次の時刻を待たずに試します（Q-73）。
 // メールを送らない設定なら何もしません。
 func (f *Feature) Run(ctx context.Context) {
 	if f.mailer == nil {
 		return
+	}
+	if err := f.store.HurryMails(ctx, f.now()); err != nil && ctx.Err() == nil {
+		f.logger.Error("shop mail run failed", failureAttrs(err)...)
 	}
 	ticker := time.NewTicker(mailInterval)
 	defer ticker.Stop()
@@ -115,7 +119,7 @@ func (f *Feature) sendMail(ctx context.Context, m mailJob) (stop bool, err error
 		return false, nil
 	}
 	status, next := "failed", now
-	if (failure.Kind == mailTemporary || failure.Kind == mailUnreadable) && m.Attempt < mailMaxAttempts {
+	if (failure.Kind == mailTemporary || failure.Kind == mailRateLimited || failure.Kind == mailUnreadable) && m.Attempt < mailMaxAttempts {
 		status, next = "waiting", now+int64(max(mailRetryWaits[m.Attempt-1], failure.Wait)/time.Second)
 	}
 	if err := f.store.FinishMail(saving, m, status, failure.Kind, next, now); err != nil {
@@ -143,6 +147,8 @@ func (f *Feature) deliverMail(ctx context.Context, o orderDetail) *mailFailure {
 	if e := f.mailer.send(context.WithoutCancel(ctx), mailMessage{To: to, From: f.cfg.MailFrom, Subject: subject, Text: text}); e != nil {
 		kind := mailPermanent
 		switch {
+		case e.Wait > 0:
+			kind = mailRateLimited
 		case e.temporary():
 			kind = mailTemporary
 		case e.Kind == mailUndelivered:

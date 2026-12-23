@@ -73,3 +73,38 @@ func acceptanceMessage(o orderDetail, s mailSender) (subject, text string) {
 	line("%s", s.TermsURL)
 	return "【" + site + "】ご注文を承りました（ご注文番号 " + number + "）", b.String()
 }
+
+// acceptanceTemplate は、承諾等の通知を送れなかったときに、運営者が自分のメールで送るひな形（MSG-5）の件名と本文です。通知の事項は MSG-1 と同じく
+// 全部埋め、お客さんの名前だけは運営者が入れます（名前は保存していない）。
+// 不変条件: SHOP-INV-39、SHOP-INV-58、SHOP-INV-60
+func acceptanceTemplate(o orderDetail, s mailSender) (subject, text string) {
+	number, seller := oneLine(o.Number), oneLine(s.SellerName)
+	var b strings.Builder
+	line := func(format string, args ...any) { fmt.Fprintf(&b, format+"\n", args...) }
+	line("（お名前）様")
+	line("")
+	line("%sです。このたびはご注文いただき、ありがとうございます。", seller)
+	line("次のとおり、ご注文をお受けしました。")
+	line("")
+	line("ご注文番号: %s", number)
+	items := make([]string, 0, len(o.Lines))
+	for _, l := range o.Lines {
+		items = append(items, fmt.Sprintf("%s × %d", oneLine(l.Name), l.Quantity))
+	}
+	line("商品と数量: %s", strings.Join(items, "、"))
+	line("お受けした金額: %s（代金の総額 %s。うち送料 %s）", yenText(o.Total), yenText(o.Total), yenText(o.Shipping))
+	line("お受けした日: %s", o.PaidAt.In(time.Local).Format("2006年1月2日"))
+	if o.NeedsAddress {
+		line("お届けの時期:")
+		for _, l := range o.Lines {
+			line("・%s: %s", oneLine(l.Name), oneLine(l.LeadTime))
+		}
+	} else {
+		line("お受け渡しの時期: %s", oneLine(o.MethodDescription))
+	}
+	line("")
+	line("販売業者: %s", seller)
+	line("住所: %s", oneLine(s.SellerAddress))
+	line("電話番号: %s", oneLine(s.SellerPhone))
+	return "【" + oneLine(s.SiteName) + "】ご注文をお受けしました（ご注文番号 " + number + "）", b.String()
+}

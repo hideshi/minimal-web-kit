@@ -118,14 +118,14 @@ func (f *Feature) applyEvent(ctx context.Context, requestID slog.Attr, ev stripe
 // applyPaid は、支払われたと読めた決済の画面の注文を支払い済みにし、結果を記録に出します。
 // eventID は通知の出来事の識別子で、定期の片づけの照会では空です。
 func (f *Feature) applyPaid(ctx context.Context, base []any, eventID string, s sessionPayment, now int64) error {
-	res, err := f.store.MarkPaid(ctx, paidEvent{EventID: eventID, SessionID: s.ID, PaymentIntentID: s.PaymentIntent, DeliveredPref: prefectureCode(s.state())}, now)
+	res, err := f.store.MarkPaid(ctx, paidEvent{EventID: eventID, SessionID: s.ID, PaymentIntentID: s.PaymentIntent, DeliveredPref: prefectureCode(s.state())}, f.cfg.sendsAcceptance, now)
 	if err != nil {
 		return err
 	}
 	switch res.Outcome {
 	case paidNow:
-		// mail は、承諾等の通知を作ったかです（送信の行は TASK-15 で足す）
-		f.logger.Info("shop order paid", append(base, slog.String("order", res.Number), slog.Bool("review", res.Review), slog.Bool("mail", false))...)
+		// mail は、承諾等の通知を作ったかです
+		f.logger.Info("shop order paid", append(base, slog.String("order", res.Number), slog.Bool("review", res.Review), slog.Bool("mail", res.Mail))...)
 	case paidNoOrder:
 		attrs := base
 		if loggableEventID.MatchString(eventID) {

@@ -79,17 +79,19 @@ const (
 	paidNoOrder        // 決済の画面の注文が無い
 )
 
-// paidResult は、支払いの反映の結果です。Number と Review は paidNow のときだけ入ります。
+// paidResult は、支払いの反映の結果です。Number・Review・Mail（承諾等の通知を作ったか）は paidNow のときだけ入ります。
 type paidResult struct {
 	Outcome int
 	Number  string
 	Review  bool
+	Mail    bool
 }
 
-// MarkPaid は、出来事の記録・注文を支払い済みにすること・所有者のカートから注文した分を減らすことを、1つのトランザクションで行います。
+// MarkPaid は、出来事の記録・注文を支払い済みにすること・所有者のカートから注文した分を減らすこと・承諾等の通知の待ちの行を作ることを、
+// 1つのトランザクションで行います。通知は、同意があり、sendsAcceptance（受注生産の行があるかを受け取る）が真の注文だけに作ります。
 // 記録したことのある出来事では何もせず、注文は決済待ちのときだけ変えます。
-// 不変条件: SHOP-INV-25、SHOP-INV-27、SHOP-INV-28
-func (s *Store) MarkPaid(ctx context.Context, e paidEvent, now int64) (paidResult, error) {
+// 不変条件: SHOP-INV-25、SHOP-INV-27、SHOP-INV-28、SHOP-INV-37、SHOP-INV-40
+func (s *Store) MarkPaid(ctx context.Context, e paidEvent, sendsAcceptance func(madeToOrder bool) bool, now int64) (paidResult, error) {
 	var out paidResult
 	err := store.Atomic(ctx, s.db, func(c *sql.Conn) error {
 		out = paidResult{Outcome: paidAlready}
@@ -98,11 +100,13 @@ func (s *Store) MarkPaid(ctx context.Context, e paidEvent, now int64) (paidResul
 		}
 		var id int64
 		var number, status string
-		var needsAddress bool
+		var needsAddress, consent, madeToOrder bool
 		var owner sql.NullString
 		var pref sql.NullInt64
-		err := c.QueryRowContext(ctx, `SELECT id, number, status, needs_address, owner_id, pref_code FROM shop_orders WHERE stripe_session_id = ?`, e.SessionID).
-			Scan(&id, &number, &status, &needsAddress, &owner, &pref)
+		err := c.QueryRowContext(ctx, `SELECT id, number, status, needs_address, owner_id, pref_code, consent,
+				EXISTS (SELECT 1 FROM shop_order_lines l WHERE l.order_id = shop_orders.id AND l.made_to_order = 1)
+			FROM shop_orders WHERE stripe_session_id = ?`, e.SessionID).
+			Scan(&id, &number, &status, &needsAddress, &owner, &pref, &consent, &madeToOrder)
 		if errors.Is(err, sql.ErrNoRows) {
 			out.Outcome = paidNoOrder
 			return nil
@@ -120,7 +124,13 @@ func (s *Store) MarkPaid(ctx context.Context, e paidEvent, now int64) (paidResul
 				return err
 			}
 		}
-		out = paidResult{Outcome: paidNow, Number: number, Review: review}
+		mail := consent && sendsAcceptance(madeToOrder)
+		if mail {
+			if err := addAcceptance(ctx, c, id, now); err != nil {
+				return err
+			}
+		}
+		out = paidResult{Outcome: paidNow, Number: number, Review: review, Mail: mail}
 		return nil
 	})
 	return out, err
@@ -212,6 +222,7 @@ type ownOrder struct {
 	MethodDescription string
 	NeedsAddress      bool
 	Consent           bool
+	AcceptanceMail    bool        // 承諾等の通知が、これから送られるか、送り終えた
 	Lines             []orderLine // 名前と受注生産の印と目安だけ
 }
 
@@ -220,9 +231,11 @@ type ownOrder struct {
 // 不変条件: SHOP-INV-59
 func (s *Store) OwnOrder(ctx context.Context, owner, sessionID string, paidAfter int64) (o ownOrder, found bool, err error) {
 	var id int64
-	err = s.db.QueryRowContext(ctx, `SELECT id, number, status, method_name, method_description, needs_address, consent FROM shop_orders
+	err = s.db.QueryRowContext(ctx, `SELECT id, number, status, method_name, method_description, needs_address, consent,
+			EXISTS (SELECT 1 FROM shop_mails m WHERE m.order_id = shop_orders.id AND m.kind = 'acceptance' AND m.status IN ('waiting', 'sent'))
+		FROM shop_orders
 		WHERE stripe_session_id = ? AND owner_id = ? AND (paid_at IS NULL OR paid_at > ?)`, sessionID, owner, paidAfter).
-		Scan(&id, &o.Number, &o.Status, &o.MethodName, &o.MethodDescription, &o.NeedsAddress, &o.Consent)
+		Scan(&id, &o.Number, &o.Status, &o.MethodName, &o.MethodDescription, &o.NeedsAddress, &o.Consent, &o.AcceptanceMail)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ownOrder{}, false, nil
 	}
@@ -406,10 +419,11 @@ func sharedOrders(ctx context.Context, q queryer, id int64, ch orderChange, now 
 // compared は、同じ送り状番号で、届け先が同じと確かめたほかの注文です。保存のトランザクションの中で読み直し、確かめていない注文が
 // あれば errOrderShared で、何も書きません。
 // 発送の時刻は、発送済みになったときに入れ、発送済みから戻したら消します。
-// 不変条件: SHOP-INV-32、SHOP-INV-65、SHOP-INV-66
-func (s *Store) SaveOrder(ctx context.Context, id int64, ch orderChange, compared []sharedOrder, now int64) (changed bool, err error) {
+// キャンセルから戻したら、取り消した承諾等の通知を、同じトランザクションで新しい1通として待ちに戻し、戻したかを queued で返します。
+// 不変条件: SHOP-INV-32、SHOP-INV-65、SHOP-INV-66、SHOP-INV-69
+func (s *Store) SaveOrder(ctx context.Context, id int64, ch orderChange, compared []sharedOrder, now int64) (changed, queued bool, err error) {
 	err = store.Atomic(ctx, s.db, func(c *sql.Conn) error {
-		changed = false
+		changed, queued = false, false
 		var status, carrier string
 		err := c.QueryRowContext(ctx, `SELECT status, carrier FROM shop_orders WHERE id = ? AND status <> 'pending'`, id).Scan(&status, &carrier)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -452,10 +466,15 @@ func (s *Store) SaveOrder(ctx context.Context, id int64, ch orderChange, compare
 				return err
 			}
 		}
+		if status == statusCancelled && ch.Status != statusCancelled {
+			if queued, err = requeueAcceptance(ctx, c, id, now); err != nil {
+				return err
+			}
+		}
 		changed = true
 		return nil
 	})
-	return changed && err == nil, err
+	return changed && err == nil, queued && err == nil, err
 }
 
 // ClearReview は、注文の要確認の印を外し、外したかを返します。

@@ -209,7 +209,7 @@ func (f *Feature) handleSaveOrder(w http.ResponseWriter, r *http.Request, s feat
 	if f.beforeOrderSave != nil {
 		f.beforeOrderSave()
 	}
-	changed, err := f.store.SaveOrder(r.Context(), o.ID, ch, shared, f.now())
+	changed, queued, err := f.store.SaveOrder(r.Context(), o.ID, ch, shared, f.now())
 	var moved errOrderShared
 	if errors.As(err, &moved) {
 		refuse(sharedChanged, "送り状番号 "+moved.With.Tracking+" は、ほかの方が注文 "+moved.With.Number+" に先に保存しました。保存していません。お届け先が同じかを確かめ直すため、もう一度保存してください。", moved.With.Number)
@@ -228,6 +228,9 @@ func (f *Feature) handleSaveOrder(w http.ResponseWriter, r *http.Request, s feat
 	}
 	if changed {
 		f.logOrder(s, "edit", o.Number, ch.Before, ch.Status, len(ch.Parcels))
+	}
+	if queued {
+		f.logger.Info("shop mail queued", slog.String("order", o.Number), slog.String("mail", mailAcceptance), slog.Int64("account", s.AccountID()))
 	}
 	notice.Redirect(w, r, orderPath(o.ID), "saved")
 }

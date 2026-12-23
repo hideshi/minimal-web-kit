@@ -7,6 +7,7 @@
 </div>{{end}}
 {{range .Mails}}{{if .Failed}}<div class="alert alert-warning">
   <p><strong>{{.Failed}}</strong>{{.Advice}}</p>
+  {{if and $.Template (eq .Kind "acceptance")}}<p><a href="#acceptance-template">お知らせの文のひな形へ</a></p>{{end}}
   {{template "post-button" (postButton (printf "/admin/shop/orders/%d/manual" $.Order.ID) $.CSRFToken "自分で知らせたことを記録する" (hiddenField "mail" .Kind) (rowName .Label))}}
 </div>{{end}}{{end}}
 <div class="action-bar"><a href="/admin/shop/orders/{{.Order.ID}}/edit" class="btn btn-primary">{{if .Order.NeedsAddress}}状態と送り状番号を編集する{{else}}状態を編集する{{end}}</a></div>
@@ -94,5 +95,9 @@
   </table>
 </div>
 {{end}}{{end}}
-<p><a href="/admin/shop/orders">注文の一覧へ戻る</a></p>
+{{with .Template}}<h2>ご注文受付のお知らせの文のひな形</h2>
+<p>宛先は「{{if $.Order.NeedsAddress}}お届け先{{else}}ご連絡先{{end}}」のメールアドレスです。（お名前）を直して、ご自分のメールで送ってください。</p>
+<p>件名: {{.Subject}}</p>
+{{template "field" .Text}}
+{{end}}<p><a href="/admin/shop/orders">注文の一覧へ戻る</a></p>
 {{end}}

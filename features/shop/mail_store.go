@@ -27,6 +27,34 @@ type mailJob struct {
 	Attempt      int
 }
 
+// addAcceptance は、承諾等の通知の待ちの行を作ります。支払い済みにする保存と同じトランザクションで呼びます。
+// 不変条件: SHOP-INV-40
+func addAcceptance(ctx context.Context, c *sql.Conn, order, now int64) error {
+	_, err := c.ExecContext(ctx, `INSERT INTO shop_mails (order_id, kind, status, next_at, created_at, updated_at) VALUES (?, 'acceptance', 'waiting', ?, ?, ?)`, order, now, now, now)
+	return err
+}
+
+// requeueAcceptance は、取り消した承諾等の通知を、新しい1通として待ちに戻し、戻したかを返します（TR-23）。前の失敗の回数と時刻は持ち越しません。
+// 不変条件: SHOP-INV-69
+func requeueAcceptance(ctx context.Context, c *sql.Conn, order, now int64) (bool, error) {
+	res, err := c.ExecContext(ctx, `UPDATE shop_mails SET status = 'waiting', attempts = 0, next_at = ?, lease_until = NULL, last_failure = NULL, updated_at = ?
+		WHERE order_id = ? AND kind = 'acceptance' AND status = 'cancelled'`, now, now, order)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
+// HurryMails は、送り直しを待っている行を、今試してよいことにします（起動の時。Q-73）。試した回数は戻しません。
+// 送信サービスが待ち時間を示した行は早めません。
+// 不変条件: SHOP-INV-44
+func (s *Store) HurryMails(ctx context.Context, now int64) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE shop_mails SET next_at = ?, updated_at = ? WHERE status = 'waiting' AND next_at > ? AND COALESCE(last_failure, '') <> ?`,
+		now, now, now, mailRateLimited)
+	return err
+}
+
 // CancelMails は、送ってはいけなくなった待ちの行（承諾等の通知で注文がキャンセル、出荷の知らせで注文が発送済みでない）を取り消しにします。
 // 送っている最中（実行の権利が残っている）の行には触りません。
 // 不変条件: SHOP-INV-64、SHOP-INV-69

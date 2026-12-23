@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -328,6 +329,196 @@ func TestCheckout_ReturnShowsThanks(t *testing.T) {
 	b.waitFor(t, `document.querySelector("h1").textContent === "ご注文の完了の案内" && !document.querySelector("main").textContent.includes("`+number+`")`)
 }
 
+// notifyPaid は、決済の画面が支払われた通知を、署名を付けてサイトへ送ります。
+func (f cartFixture) notifyPaid(t *testing.T, session string) {
+	t.Helper()
+	event := `{"id":"evt_` + session + `","type":"checkout.session.completed","data":{"object":{"id":"` + session + `"}}}`
+	at := time.Now().Unix()
+	mac := hmac.New(sha256.New, []byte("whsec_cart"))
+	fmt.Fprintf(mac, "%d.%s", at, event)
+	req, _ := http.NewRequest(http.MethodPost, f.origin+"/shop/stripe/webhook", strings.NewReader(event))
+	req.Header.Set("Stripe-Signature", fmt.Sprintf("t=%d,v1=%s", at, hex.EncodeToString(mac.Sum(nil))))
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || f.orders("paid") != 1 {
+		t.Fatalf("webhook = %d, paid %d", resp.StatusCode, f.orders("paid"))
+	}
+}
+
+// buyMadeToOrder は、受注生産の商品を詳細から2つカートに入れ、宅配便・東京都・同意で決済へ進んで支払い、サイトに戻ります（E2E-1 の途中まで）。
+func buyMadeToOrder(t *testing.T, b *browser, f cartFixture) (thanks string) {
+	t.Helper()
+	for _, q := range []string{`DELETE FROM shop_cart_lines`, `UPDATE shop_item_terms SET made_to_order = 1, lead_time = '入金から3週間以内に発送' WHERE price_yen = 9000`} {
+		if _, err := f.db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b.do(t, siteCookie(f.origin, f.cookie), chromedp.Navigate(fmt.Sprintf("%s/catalog/%d", f.origin, f.stick)))
+	b.waitFor(t, `document.querySelector('select[name="quantity"]') !== null`)
+	_ = evaluate[any](t, b, `document.querySelector('select[name="quantity"]').value = "2"`)
+	b.do(t, chromedp.Click(`form[action^="/cart"] button[type=submit]`))
+	b.waitFor(t, `location.pathname === "/cart" && window.htmx && document.getElementById("cart-fields") && document.querySelector("main").textContent.includes("¥18,000")`)
+	b.do(t, chromedp.Click(`input[name="method"][value="1"]`))
+	b.waitFor(t, idle+` && document.getElementById("cart-status").textContent.length > 0`)
+	_ = evaluate[any](t, b, change("cart-pref", "13"))
+	b.waitFor(t, idle+` && (`+totalCell+`) === "¥800（東京都）" && document.getElementById("cart-total").textContent.includes("¥18,800")`)
+	b.do(t, chromedp.Click("#cart-consent"))
+	b.waitFor(t, idle)
+	_ = evaluate[any](t, b, pressCheckout)
+	b.waitFor(t, `location.href === "https://checkout.stripe.com/c/pay/cs_test_1"`)
+	b.do(t, chromedp.Click("#pay"))
+	b.waitFor(t, `document.getElementById("done") !== null`)
+	b.do(t, chromedp.Click("#done"))
+	thanks = f.origin + "/shop/thanks?session_id=cs_test_1"
+	b.waitFor(t, `location.href === "`+thanks+`" && document.querySelector("h1").textContent === "お支払いを確認しています"`)
+	return thanks
+}
+
+// TestCheckout_BuyAndGetTheNotice は、詳細から入れた受注生産の商品を買うと、通知の後の完了の案内に注文番号と流れが出て、カートが空になり、
+// 承諾等の通知が1通だけ、決済の画面で入れた宛先へ届き、運営者の一覧に出ることを確かめます（E2E-1。運営者への新着の通知は test/ の側で確かめる）。
+func TestCheckout_BuyAndGetTheNotice(t *testing.T) {
+	s := newCheckoutStripe(t)
+	s.deliver = "東京都"
+	mail := newMailServer(t)
+	f := newCartFixture(t, "SHOP_STRIPE_API_BASE", s.srv.URL, "SHOP_MAIL_API_BASE", mail.srv.URL, "SHOP_ACCEPTANCE_MAIL", "made_to_order")
+	b := newCheckoutBrowser(t, s)
+	thanks := buyMadeToOrder(t, b, f)
+	if err := f.shop.RunMailOnce(context.Background()); err != nil || len(mail.sent()) != 0 {
+		t.Fatalf("before the payment is known: %v, %d mails", err, len(mail.sent()))
+	}
+	f.notifyPaid(t, "cs_test_1")
+	b.do(t, chromedp.Navigate(thanks))
+	b.waitFor(t, `document.querySelector("h1").textContent === "ご注文ありがとうございます"`)
+	text := evaluate[string](t, b, `document.querySelector("main").textContent`)
+	number := evaluate[string](t, b, `document.querySelector("main .card strong").textContent`)
+	for _, want := range []string{"受け取り方: 宅配便", "試験の棒は入金から3週間以内に発送", "ご注文受付のお知らせを、決済の画面で入力したメールアドレスへお送りします。"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the thanks page lacks %q", want)
+		}
+	}
+	for range 2 {
+		if err := f.shop.RunMailOnce(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sent := mail.sent()
+	if len(sent) != 1 {
+		t.Fatalf("sent %d mails, want 1", len(sent))
+	}
+	for _, want := range []string{"hanako@example.test", number, "・試験の棒 × 2  18,000円", "18,800円（税込）", "お届けの時期: 入金から3週間以内に発送", "見本の工房", "東京都見本区見本1-2-3", "03-0000-0000"} {
+		if !strings.Contains(sent[0], want) {
+			t.Errorf("the mail lacks %q:\n%s", want, sent[0])
+		}
+	}
+	b.do(t, chromedp.Navigate(f.origin+"/cart"))
+	b.waitFor(t, `document.querySelector("main") && !document.getElementById("cart-fields")`)
+	admin, _ := authtest.NewAccountSession(t, f.db, "admin")
+	b.do(t, siteCookie(f.origin, admin), chromedp.Navigate(f.origin+"/admin/shop/orders"))
+	b.waitFor(t, `document.querySelector("tbody tr") && document.querySelector("tbody tr").textContent.includes("`+number+`")`)
+}
+
+// TestCheckout_NoticeFailsAndIsSentByHand は、送信サービスが 503 を返し続けて送れなかった注文で、運営者が詳細のひな形を開き、
+// 自分で知らせたことを記録すると、印とひな形が消え、注文は支払い済みのままで、それ以上送られないことを確かめます（E2E-9。AC-50・AC-69・AC-70）。
+func TestCheckout_NoticeFailsAndIsSentByHand(t *testing.T) {
+	s := newCheckoutStripe(t)
+	s.deliver = "東京都"
+	mail := newMailServer(t)
+	mail.status.Store(http.StatusServiceUnavailable)
+	var ahead atomic.Int64
+	now := func() time.Time { return time.Now().Add(time.Duration(ahead.Load())) }
+	f := newCartFixtureWith(t, &shop.TestHooks{Now: now}, "SHOP_STRIPE_API_BASE", s.srv.URL, "SHOP_MAIL_API_BASE", mail.srv.URL)
+	b := newCheckoutBrowser(t, s)
+	_ = buyMadeToOrder(t, b, f)
+	f.notifyPaid(t, "cs_test_1")
+	for range 8 {
+		if err := f.shop.RunMailOnce(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		ahead.Add(int64(6*time.Hour + time.Minute))
+	}
+	if n := len(mail.sent()); n != 6 {
+		t.Fatalf("tried %d times, want 6", n)
+	}
+	admin, _ := authtest.NewAccountSession(t, f.db, "admin")
+	b.do(t, siteCookie(f.origin, admin), chromedp.Navigate(f.origin+"/admin/shop/orders"))
+	b.waitFor(t, `document.querySelector("tbody tr") && document.querySelector("tbody tr").textContent.includes("送信に失敗")`)
+	b.do(t, chromedp.Click("tbody tr a"))
+	b.waitFor(t, `document.querySelector(".alert-warning") && document.querySelector(".alert-warning").textContent.includes("ご注文受付のお知らせ（承諾等の通知）を送れませんでした。")`)
+	// キーボードで注意書きのリンクからひな形へ移れ、狭い幅でも画面からはみ出さない
+	b.do(t, chromedp.EmulateViewport(360, 640), chromedp.Click(`.alert-warning a[href="#acceptance-template"]`))
+	b.waitFor(t, `(() => { const r = document.getElementById("acceptance-template").getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight && r.left >= 0 && r.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth; })()`)
+	text := evaluate[string](t, b, `document.getElementById("acceptance-template").value`)
+	for _, want := range []string{"（お名前）様\n", "商品と数量: 試験の棒 × 2\n", "お受けした金額: 18,800円（代金の総額 18,800円。うち送料 800円）", "・試験の棒: 入金から3週間以内に発送", "住所: 東京都見本区見本1-2-3", "電話番号: 03-0000-0000"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the template lacks %q:\n%s", want, text)
+		}
+	}
+	if !evaluate[bool](t, b, `document.getElementById("acceptance-template").readOnly && document.getElementById("acceptance-template").labels.length === 1`) {
+		t.Error("the template is not a labelled read-only field")
+	}
+	b.do(t, chromedp.EmulateViewport(1100, 900), chromedp.Click(".alert-warning button"))
+	b.waitFor(t, `document.body.textContent.includes("自分で知らせたことを記録しました。") && document.body.textContent.includes("手で知らせた") && !document.querySelector(".alert-warning") && !document.getElementById("acceptance-template")`)
+	b.do(t, chromedp.Navigate(f.origin+"/admin/shop/orders"))
+	b.waitFor(t, `document.querySelector("tbody tr") && !document.querySelector("tbody tr").textContent.includes("送信に失敗")`)
+	mail.status.Store(0)
+	if err := f.shop.RunMailOnce(context.Background()); err != nil || len(mail.sent()) != 6 || f.orders("paid") != 1 {
+		t.Errorf("after the record: %v, %d mails, paid %d", err, len(mail.sent()), f.orders("paid"))
+	}
+}
+
+// mailServer は、送信の要求の本文を覚える偽の送信サービス（SendGrid の形）です。
+type mailServer struct {
+	srv    *httptest.Server
+	status atomic.Int64 // 0 でなければ、この状態コードを返す
+	mu     sync.Mutex
+	bodies []string
+}
+
+func newMailServer(t *testing.T) *mailServer {
+	t.Helper()
+	m := &mailServer{}
+	m.srv = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body strings.Builder
+		var decoded map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&decoded)
+		var walk func(any)
+		walk = func(v any) {
+			switch v := v.(type) {
+			case string:
+				body.WriteString(v + "\n")
+			case []any:
+				for _, x := range v {
+					walk(x)
+				}
+			case map[string]any:
+				for _, x := range v {
+					walk(x)
+				}
+			}
+		}
+		walk(decoded)
+		m.mu.Lock()
+		m.bodies = append(m.bodies, body.String())
+		m.mu.Unlock()
+		status := int(m.status.Load())
+		if status == 0 {
+			status = http.StatusAccepted
+		}
+		w.WriteHeader(status)
+	}))
+	t.Cleanup(m.srv.Close)
+	return m
+}
+
+func (m *mailServer) sent() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]string(nil), m.bodies...)
+}
+
 // TestCheckout_ReviewIsShownToTheAdmin は、選んだ都道府県と違う都道府県へ届ける支払いの通知を受けた後、運営者が一覧を開くと要確認の印が、
 // 注文番号から詳細を開くと両方の都道府県と地域と、送料が変わる可能性が出て、注意書きに額が無いことを確かめます（E2E-11。AC-36・AC-73）。
 func TestCheckout_ReviewIsShownToTheAdmin(t *testing.T) {
@@ -347,20 +538,7 @@ func TestCheckout_ReviewIsShownToTheAdmin(t *testing.T) {
 	b.do(t, chromedp.Click("#pay"))
 	b.waitFor(t, `document.getElementById("done") !== null`)
 
-	event := `{"id":"evt_1","type":"checkout.session.completed","data":{"object":{"id":"cs_test_1"}}}`
-	at := time.Now().Unix()
-	mac := hmac.New(sha256.New, []byte("whsec_cart"))
-	fmt.Fprintf(mac, "%d.%s", at, event)
-	req, _ := http.NewRequest(http.MethodPost, f.origin+"/shop/stripe/webhook", strings.NewReader(event))
-	req.Header.Set("Stripe-Signature", fmt.Sprintf("t=%d,v1=%s", at, hex.EncodeToString(mac.Sum(nil))))
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK || f.orders("paid") != 1 {
-		t.Fatalf("webhook = %d, paid %d", resp.StatusCode, f.orders("paid"))
-	}
+	f.notifyPaid(t, "cs_test_1")
 
 	admin, _ := authtest.NewAccountSession(t, f.db, "admin")
 	b.do(t, siteCookie(f.origin, admin), chromedp.Navigate(f.origin+"/admin/shop/orders"))
