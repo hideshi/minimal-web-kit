@@ -2299,8 +2299,9 @@ Fable の再レビュー（[review-brief-29.md](review-brief-29.md)、読んだ�
 
 ## TASK-18 プライバシーポリシーと公開の手順
 
-テストを先に書いて実装した（`dev-test-first`、main `409574b`）。版 `3a0f198`。
+テストを先に書いて実装した（`dev-test-first`、main `409574b`）。版 `6f6c4bc`。
 
+- コミットの分け方: 担当の誤りで、`3a0f198`（件名は feat）には形式モデルの移動だけが入り、コード・試験・文書は次の `6f6c4bc`（件名は docs）に入った。push の後に気づいたので、履歴は書き換えない。
 - テストする境界: 起動した構成の `GET /privacy` の HTML と、文書の節の文字。
 - RED: 物販の節が無い（設定4通り）、サイトの決まった文が食い違う、手順書に物販の節が無い、で落ちた。TC-184 は今の動きを固める試験なので初めから通った。
 - GREEN: `go vet ./...` は通り、全体の試験は `TestFetch_RealDialerBlocks` だけ落ちた（前から）。ブラウザの `TestCheckout｜TestLayout｜TestCartHTMX` は通った。
@@ -2312,7 +2313,7 @@ Fable の再レビュー（[review-brief-29.md](review-brief-29.md)、読んだ�
 
 ### 差分の点検（TASK-18）
 
-実装した側が読んで点検した記録。実行した検証ではない（`dev-diff-check`、main `409574b`、版 `3a0f198`、2026-12-23）。照らした期待: AC-45・AC-80・AC-82、SHOP-INV-50・67、DD-1（T-9 の移す）、DD-9、review-brief-14・16・17 から送った項目、AGENTS.md の1節・2節。
+実装した側が読んで点検した記録。実行した検証ではない（`dev-diff-check`、main `409574b`、版 `6f6c4bc`、2026-12-23）。照らした期待: AC-45・AC-80・AC-82、SHOP-INV-50・67、DD-1（T-9 の移す）、DD-9、review-brief-14・16・17 から送った項目、AGENTS.md の1節・2節。
 
 | 番号 | 重大度 | 期待と実際 | 扱い |
 |---|---|---|---|
