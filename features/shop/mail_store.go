@@ -4,6 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
+
+	"minimal-web-kit/internal/store"
 )
 
 // 送信の行（shop_mails）の読み書き。宛先・件名・本文は持ちません（SHOP-INV-45）。
@@ -83,18 +86,38 @@ func cancelShipment(ctx context.Context, c *sql.Conn, order, now int64) (bool, e
 	return n > 0, err
 }
 
+// errShipmentChanged は、送り直しの確認の画面を開いた後に、運送会社か送り状番号が変わったことです。
+var errShipmentChanged = errors.New("shop: the shipment changed since the confirmation")
+
 // ResendShipment は、送り終わった（送信済み・失敗・手で知らせた）出荷の知らせを、新しい1通として待ちに戻し、戻したかを返します（TR-16）。
+// 注文の運送会社と送り状番号が、確認の画面に出した carrier・parcels と違えば、何も変えずに errShipmentChanged です（Q-79）。
 // 注文の条件（発送済み、同意、住所）も同じ更新で確かめます。設定が「送る」かは呼ぶ側が確かめます。待ちの間は変えないので、2回押しても1通です。
 // 不変条件: SHOP-INV-57
-func (s *Store) ResendShipment(ctx context.Context, order, now int64) (bool, error) {
-	res, err := s.db.ExecContext(ctx, `UPDATE shop_mails SET status = 'waiting', attempts = 0, next_at = ?1, lease_until = NULL, last_failure = NULL, updated_at = ?1
+func (s *Store) ResendShipment(ctx context.Context, order int64, carrier string, parcels []string, now int64) (bool, error) {
+	var queued bool
+	err := store.Atomic(ctx, s.db, func(c *sql.Conn) error {
+		var nowCarrier string
+		if err := c.QueryRowContext(ctx, `SELECT carrier FROM shop_orders WHERE id = ?`, order).Scan(&nowCarrier); err != nil {
+			return err
+		}
+		nowParcels, err := orderParcels(ctx, c, order)
+		if err != nil {
+			return err
+		}
+		if nowCarrier != carrier || !slices.Equal(nowParcels, parcels) {
+			return errShipmentChanged
+		}
+		res, err := c.ExecContext(ctx, `UPDATE shop_mails SET status = 'waiting', attempts = 0, next_at = ?1, lease_until = NULL, last_failure = NULL, updated_at = ?1
 		WHERE order_id = ?2 AND kind = 'shipment' AND status IN ('sent', 'failed', 'manual')
 			AND EXISTS (SELECT 1 FROM shop_orders o WHERE o.id = ?2 AND o.status = 'shipped' AND o.consent = 1 AND o.needs_address = 1)`, now, order)
-	if err != nil {
-		return false, err
-	}
-	n, err := res.RowsAffected()
-	return n > 0, err
+		if err != nil {
+			return err
+		}
+		n, err := res.RowsAffected()
+		queued = n > 0
+		return err
+	})
+	return queued && err == nil, err
 }
 
 // mailHurrySeconds は、起動の時に早めても、最後に試してからあける時間です。落ちて起動し直すことが続いても、同じメールを続けて送らないためです。

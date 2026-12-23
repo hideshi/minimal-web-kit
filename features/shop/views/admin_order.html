@@ -48,7 +48,7 @@
     </tbody>
   </table>
 </div>
-{{if .Resend}}<p>送り状番号を直したときは、出荷の知らせをもう一度送れます。</p>
+{{if .Resend}}<p>{{.ResendLead}}</p>
 <div class="action-bar"><a href="/admin/shop/orders/{{.Order.ID}}/resend" class="btn btn-secondary">出荷の知らせを送り直す</a></div>
 {{else if .ShipmentSending}}<p>出荷の知らせは送信中です。送り終わると、送り直せるようになります。</p>
 {{end}}<h2>明細</h2>

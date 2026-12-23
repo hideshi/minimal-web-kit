@@ -22,7 +22,11 @@ const (
 	resendWaiting   = "出荷の知らせは送信中です。"
 	shipmentTakenUp = "保存しました。まだ送っていなかった出荷の知らせは取り消しました。"
 	shipmentNote    = "発送済みにして保存すると、お客さまに出荷の知らせ（運送会社と送り状番号）をメールで送ります。"
-	sendingRefused  = "出荷の知らせを送っている最中のため、状態を戻せませんでした。"
+	sendingRefused  = "出荷の知らせを送っている最中のため、状態を戻せませんでした。数秒〜数分おいて、もう一度保存してください。"
+	resendChanged   = "この画面を開いた後に、運送会社か送り状番号が変わりました。今の中身を確かめて、もう一度「送り直す」を押してください。"
+	resendFixed     = "<p>送り状番号を直したときは、出荷の知らせをもう一度送れます。</p>"
+	resendFailed    = "<p>出荷の知らせをもう一度送れます。</p>"
+	resendBounced   = "<p>お客さまがメールを受け取れるようになったときは、出荷の知らせをもう一度送れます。</p>"
 	recipientFailed = "お客さまのメールアドレスを Stripe から読めませんでした。時間をおいて、この画面を開き直してください。"
 )
 
@@ -71,10 +75,17 @@ func (e *mailShop) shipmentRows(id string) int {
 	return e.count(`SELECT count(*) FROM shop_mails WHERE kind = 'shipment' AND order_id = ?`, id)
 }
 
-// resend は、送り直しの確認の画面の「送り直す」を押した応答です。
+// resend は、送り直しの確認の画面を開いてすぐ「送り直す」を押した応答です。
 func (e *mailShop) resend(who shopAdmin, id string) *httptest.ResponseRecorder {
 	e.t.Helper()
-	return e.postAs(who, resendPath(id), url.Values{})
+	return e.postAs(who, resendPath(id), e.shownShipment(id))
+}
+
+// shownShipment は、いま送り直しの確認の画面を開いたら、フォームに添えられる値です。
+func (e *checkoutShop) shownShipment(id string) url.Values {
+	e.t.Helper()
+	o := e.orderState(id)
+	return url.Values{"carrier": {o.carrier}, "number": strings.Split(o.parcels, ",")}
 }
 
 // TestShopShipment_SentOnceWhenShipped は、発送済みにすると出荷の知らせが1通送られ、保存し直しや、戻した後の発送済みでは作り直さず、
@@ -309,7 +320,8 @@ func TestShopShipment_ResendConfirm(t *testing.T) {
 	admin := e.session("admin")
 	for i, status := range []string{"sent", "failed", "manual"} {
 		id := e.shippedWith("T-"+strings.ToUpper(status), status)
-		mustContain(t, e.page(admin, orderDetailPath(id)), `href="`+resendPath(id)+`"`, resendLink)
+		lead := map[string]string{"sent": resendFixed, "failed": resendFailed, "manual": resendFixed}[status]
+		mustContain(t, e.page(admin, orderDetailPath(id)), `href="`+resendPath(id)+`"`, resendLink, lead)
 		w := e.getAs(admin, resendPath(id))
 		body := w.Body.String()
 		if w.Code != http.StatusOK || !strings.Contains(w.Header().Get("Cache-Control"), "no-store") {
@@ -333,6 +345,8 @@ func TestShopShipment_ResendConfirm(t *testing.T) {
 		for _, l := range strings.Split(strings.TrimSpace(e.mail.last(t).text), "\n") {
 			mustContain(t, body, l)
 		}
+		// 空の行の区切りは、段落で分ける
+		mustContain(t, body, "</p><p>ご注文番号: T-"+strings.ToUpper(status))
 	}
 }
 
@@ -421,8 +435,51 @@ func TestShopShipment_FailsAfterSixTries(t *testing.T) {
 		e.exec(`UPDATE shop_mails SET last_failure = ? WHERE order_id = ?`, failure, id)
 		body := e.page(admin, orderDetailPath(id))
 		mustContain(t, body, append(want, "ご自分で知らせたら「自分で知らせたことを記録する」を押してください。")...)
-		mustNotContain(t, body, shipmentFailed)
+		mustContain(t, body, map[string]string{"undelivered": resendBounced, "abandoned": resendFailed}[failure])
+		mustNotContain(t, body, shipmentFailed, resendFixed)
 	}
+}
+
+// TestShopShipment_ResendChangedSinceShown は、確認の画面を開いた後に運送会社か送り状番号が変わっていたら、送らずに今の中身で画面を出し直し、
+// その画面からは送れることを確かめます（TC-263）。
+// 不変条件: SHOP-INV-57
+func TestShopShipment_ResendChangedSinceShown(t *testing.T) {
+	e := newShipmentShop(t, nil, nil)
+	admin := e.session("admin")
+	for name, change := range map[string][2]string{"carrier": {"佐川急便", "1111-2222-3333"}, "number": {"ヤマト運輸", "4444"}, "more": {"ヤマト運輸", "1111-2222-3333\n4444"}} {
+		id := e.shippedWith("T-CHANGED-"+name, "sent")
+		shown := e.shownShipment(id)
+		page := e.page(admin, resendPath(id))
+		mustContain(t, page, `name="carrier" value="ヤマト運輸"`, `name="number" value="1111-2222-3333"`)
+		mustNotContain(t, page, resendChanged)
+		e.savedEdit(admin, id, editForm("shipped", "shipped", change[0], "", change[1]))
+		for _, old := range []url.Values{shown, {"carrier": {change[0]}}, {}} { // 値の無い要求も、見せていない中身として扱う
+			w := e.postAs(admin, resendPath(id), old)
+			body := w.Body.String()
+			if w.Code != http.StatusBadRequest || !strings.Contains(w.Header().Get("Cache-Control"), "no-store") {
+				t.Errorf("%s: resend = %d, Cache-Control %q", name, w.Code, w.Header().Get("Cache-Control"))
+			}
+			mustContain(t, body, `role="alert"`, resendChanged, "運送会社: "+change[0], strings.Split(change[1], "\n")[0], `name="carrier" value="`+change[0]+`"`, resendButton)
+			e.wantStatus(id, "shipment", "sent", 3)
+		}
+		if n := len(e.logLines("shop mail resend requested")); n != 0 {
+			t.Errorf("%s: L-11 resend has %d lines, want 0", name, n)
+		}
+	}
+	e.runOnce()
+	if e.mail.count() != 0 {
+		t.Fatalf("%d mails, want 0", e.mail.count())
+	}
+	// 出し直した画面の値で押せば送る。待ちになった後の古い画面は、送信中と知らせる
+	id := e.shippedWith("T-CHANGED-then", "sent")
+	shown := e.shownShipment(id)
+	e.savedEdit(admin, id, editForm("shipped", "shipped", "佐川急便", "", "5555\n6666"))
+	if w := e.resend(admin, id); w.Code != http.StatusSeeOther {
+		t.Fatalf("resend = %d", w.Code)
+	}
+	mustContain(t, e.page(admin, e.postAs(admin, resendPath(id), shown).Header().Get("Location")), resendRefused)
+	e.runOnce()
+	mustContain(t, e.mail.last(t).text, "運送会社: 佐川急便\n送り状番号（2個口）:\n・5555\n・6666\n")
 }
 
 // TestShopShipment_TakenBack は、送られる前に発送済みから戻すと取り消し、もう一度発送済みにすると新しい1通として送ることを確かめます
@@ -494,6 +551,7 @@ func TestShopShipment_NotTakenBackWhileSending(t *testing.T) {
 	back.Set("tracking", "2")
 	body := e.refusedEdit(admin, id, back, sendingRefused)
 	mustContain(t, body, `id="order-status-error"`)
+	mustNotContain(t, body, "知らせはお客さんに届いています")
 	e.wantStatus(id, "shipment", "waiting", 1)
 	e.now = e.now.Add(time.Second)
 	mustContain(t, e.savedEdit(admin, id, back), shipmentTakenUp)

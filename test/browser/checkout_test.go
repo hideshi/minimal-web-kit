@@ -490,11 +490,18 @@ func TestCheckout_ShipAndNotify(t *testing.T) {
 	run(1)
 	b.do(t, chromedp.EmulateViewport(320, 640), chromedp.Click(`a[href$="/resend"]`))
 	b.waitFor(t, `document.querySelector("h1").textContent === "出荷の知らせの送り直しの確認" && document.querySelector("main").textContent.includes("hanako@example.test") && document.querySelector(".card").textContent.includes("5555-6666-7777") && document.documentElement.scrollWidth <= innerWidth`)
+	// 確認の画面を開いている間に番号が変わると、送らずに今の中身を出し直す（TC-263）
+	if _, err := f.db.Exec(`UPDATE shop_parcels SET tracking_no = '5555-6666-8888'`); err != nil {
+		t.Fatal(err)
+	}
+	b.do(t, chromedp.Click("main form button[type=submit]"))
+	b.waitFor(t, `document.querySelector('[role="alert"]')?.textContent.includes("運送会社か送り状番号が変わりました。") && document.querySelector(".card").textContent.includes("5555-6666-8888") && document.documentElement.scrollWidth <= innerWidth`)
+	run(1)
 	b.do(t, chromedp.Click("main form button[type=submit]"))
 	b.waitFor(t, `document.body.textContent.includes("出荷の知らせの送信を受け付けました。") && !document.querySelector('a[href$="/resend"]')`)
 	run(2)
 	run(2)
-	if second := mail.sent()[1]; !strings.Contains(second, "送り状番号: 5555-6666-7777") || strings.Contains(second, "1111-2222-3333") {
+	if second := mail.sent()[1]; !strings.Contains(second, "送り状番号: 5555-6666-8888") || strings.Contains(second, "1111-2222-3333") {
 		t.Errorf("the second mail:\n%s", second)
 	}
 }

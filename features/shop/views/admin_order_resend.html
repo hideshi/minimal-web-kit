@@ -14,7 +14,7 @@
     </tbody>
   </table>
 </div>
-<p class="card">{{range $i, $line := .Lines}}{{if $i}}<br>{{end}}{{$line}}{{end}}</p>
+<div class="card">{{template "paragraphs" .Paragraphs}}</div>
 
 {{template "confirm-actions" .Confirm}}
 {{else}}<p>注文 {{.Number}} の出荷の知らせを送り直すには、宛先を確かめる必要があります。</p>

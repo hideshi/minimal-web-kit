@@ -55,6 +55,17 @@ func (f *Feature) canResend(o orderDetail, m mailState) bool {
 	return f.sendsShipment(o) && o.Status == statusShipped && (m.Status == "sent" || m.Status == "failed" || m.Status == "manual")
 }
 
+// resendLead は、送り直しの操作の上の文です。届かなかった相手には送り直しても届かないので、いつ送り直すとよいかを状態で分けます（Q-79）。
+func resendLead(m mailState) string {
+	switch {
+	case m.Status != "failed":
+		return "送り状番号を直したときは、出荷の知らせをもう一度送れます。"
+	case m.Failure == mailUndelivered:
+		return "お客さまがメールを受け取れるようになったときは、出荷の知らせをもう一度送れます。"
+	}
+	return "出荷の知らせをもう一度送れます。"
+}
+
 // mailStatusLabel は、行のある送信の状態の表示です。cancelled は、取り消したときの表示です。
 func mailStatusLabel(m mailState, cancelled string) string {
 	switch m.Status {

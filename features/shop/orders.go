@@ -194,7 +194,7 @@ func (f *Feature) handleOrder(w http.ResponseWriter, r *http.Request, s features
 	data["Unreadable"], data["To"] = readErr != nil, &to
 	data["Mails"] = f.mailViews(o, mails)
 	shipment := mails[mailShipment]
-	data["Resend"] = f.canResend(o, shipment)
+	data["Resend"], data["ResendLead"] = f.canResend(o, shipment), resendLead(shipment)
 	data["ShipmentSending"] = shipment.Status == "waiting" && (shipment.Attempts == 0 || shipment.Sending)
 	if m := mails[mailAcceptance]; m.Status == "failed" && o.Status != statusCancelled {
 		subject, text := acceptanceTemplate(o, f.mailSender())
