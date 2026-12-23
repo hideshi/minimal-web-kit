@@ -440,6 +440,24 @@ func TestShopShipment_FailsAfterSixTries(t *testing.T) {
 	}
 }
 
+// TestShopShipment_NoResendAdviceWhenOff は、設定を「送らない」に変えた後の、送れなかった出荷の知らせの注意書きが、できない送り直しを
+// 勧めないことを確かめます（TC-260）。
+func TestShopShipment_NoResendAdviceWhenOff(t *testing.T) {
+	e := newMailShop(t, map[string]string{"SHOP_SHIPMENT_MAIL": "off"}, nil)
+	admin := e.session("admin")
+	for failure, want := range map[string]string{
+		"temporary":   "<strong>" + shipmentFailed + "</strong>ご自分のメールで知らせてください。",
+		"abandoned":   "届いていないかもしれないので、ご自分のメールで知らせてください。",
+		"undelivered": "電話などで、運送会社と送り状番号を知らせてください。",
+	} {
+		id := e.shippedWith("T-OFF-"+failure, "failed")
+		e.exec(`UPDATE shop_mails SET last_failure = ? WHERE order_id = ?`, failure, id)
+		body := e.page(admin, orderDetailPath(id))
+		mustContain(t, body, want, markManualButton)
+		mustNotContain(t, body, "送り直すか、", resendLink, "もう一度送れます。")
+	}
+}
+
 // TestShopShipment_ResendChangedSinceShown は、確認の画面を開いた後に運送会社か送り状番号が変わっていたら、送らずに今の中身で画面を出し直し、
 // その画面からは送れることを確かめます（TC-263）。
 // 不変条件: SHOP-INV-57
