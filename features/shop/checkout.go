@@ -51,6 +51,9 @@ type checkoutFailure struct {
 	Href string
 }
 
+// cartTotalHref は、特定の欄に当たらない原因（額や条件の変化、最低の額）のリンクの先です。
+const cartTotalHref = "#cart-total"
+
 // checkoutFieldErrors は、「失敗」の一覧と一緒に欄にもエラーを出す欄です。
 type checkoutFieldErrors struct {
 	method, pref, consent bool
@@ -208,7 +211,7 @@ func (f *Feature) handleCheckout(w http.ResponseWriter, r *http.Request) {
 		// 見積もった後にカートが変わった（DD-8 の手順4。形式モデルの I-1）。画面を終わらせ、計算し直した画面を出す
 		f.logCheckoutFailed(w, number, stageStore, err)
 		f.compensate(ctx, w, number, session.ID)
-		f.renderCart(w, r, cartPage{status: http.StatusOK, choice: choice, failures: []checkoutFailure{{Text: checkoutChanged, Href: "#cart-total"}}})
+		f.renderCart(w, r, cartPage{status: http.StatusOK, choice: choice, failures: []checkoutFailure{{Text: checkoutChanged, Href: cartTotalHref}}})
 		return
 	case err != nil:
 		f.logCheckoutFailed(w, number, stageStore, err)
@@ -275,7 +278,7 @@ func checkoutFailures(lines []cartLine, t cartTotals, notes map[int64]string, ov
 		fe.consent = true
 	}
 	if t.Computed && t.TotalYen < stripeMinimumYen {
-		out = append(out, checkoutFailure{Text: checkoutBelowMinimum, Href: "#cart-total"})
+		out = append(out, checkoutFailure{Text: checkoutBelowMinimum, Href: cartTotalHref})
 	}
 	if !changed && len(out) == 0 && !t.Computed {
 		// 送料と合計を計算できなかった（上の原因に当たらない設定の不備）。決済を始めない
@@ -286,7 +289,7 @@ func checkoutFailures(lines []cartLine, t cartTotals, notes map[int64]string, ov
 		if consentChanged {
 			text += " " + checkoutConsentChanged
 		}
-		out = append(out, checkoutFailure{Text: text, Href: "#cart-total"})
+		out = append(out, checkoutFailure{Text: text, Href: cartTotalHref})
 	}
 	return out, fe
 }

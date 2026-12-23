@@ -288,7 +288,7 @@ func TestShopCartTotal_ConsentByScope(t *testing.T) {
 					t.Errorf("%s: consent shown = %v, want %v", cart.name, has, cart.shown)
 				}
 				if has {
-					mustContain(t, body, required, "ご注文受付のお知らせ（承諾等の通知）を、電子メールでお送りします。", "送り元: shop@example.test（見本の工房）", "形式: テキストのメール")
+					mustContain(t, body, required, "ご注文受付のお知らせを、電子メールでお送りします。", "送り元: shop@example.test（見本の工房）", "形式: テキストのメール")
 					if !strings.Contains(body, `name="consent" value="1" required`) {
 						t.Errorf("%s: the consent is not required", cart.name)
 					}

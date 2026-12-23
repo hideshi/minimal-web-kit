@@ -733,6 +733,15 @@ a.btn:hover {
   margin-bottom: var(--space-md);
 }
 
+/* 枠の中の箇条書きの点を左の帯に重ねず、文の後のボタンを文から離す */
+.alert ul {
+  padding-left: 1.5em;
+}
+.alert p + form,
+.alert ul + form {
+  margin-top: var(--space-sm);
+}
+
 .alert-info {
   border-left: 6px solid var(--color-primary);
 }
@@ -1182,6 +1191,9 @@ select[aria-invalid="true"] {
 }
 .cart-line .form-group {
   margin-bottom: 0;
+}
+.cart-line-qty .btn {
+  margin-top: var(--space-sm);
 }
 .cart-line-label {
   font-weight: 700;

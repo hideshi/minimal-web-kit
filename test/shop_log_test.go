@@ -54,7 +54,7 @@ var shopLogEvents = map[string]map[string]string{
 	"shop settings changed":      {"account": logCount, "target": `method|class|zone|rate|preset`, "action": `create|update|delete|replace`},
 	"shop request rejected":      {"request_id": logRequest, "route": `POST /cart(?:/items|/checkout)?`},
 	"shop cart failed":           {"request_id": logRequest, "error_kind": `\*?[A-Za-z]+\.[A-Za-z]+`},
-	"shop admin failed":          {"request_id": logRequest},
+	"shop admin failed":          {"request_id": logRequest, "error_kind": `\*?[A-Za-z]+\.[A-Za-z]+`},
 	"shop render failed":         {"request_id": logRequest},
 	"shop config invalid":        {"reason": `.+`}, // 設定の名前と形だけなことは、起動の試験（TC-1・TC-2 ほか）が見る
 	"shop config_warning":        {"setting": `AUTH_ORIGIN|SHOP_STRIPE_SECRET_KEY_FILE`, "reason": `.+`},

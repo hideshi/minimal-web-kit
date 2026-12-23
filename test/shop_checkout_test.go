@@ -634,7 +634,7 @@ func TestShopCheckout_ConsentVersionMustMatch(t *testing.T) {
 	form := courier
 	form.Set("consent_key", handover.Get("consent_key"))
 	form.Set("consent", "1")
-	body := e.failedCheckout(b.checkout(form), checkoutChangedText+" "+checkoutConsentChanged, "ご注文受付のお知らせ（承諾等の通知）と、発送のお知らせ")
+	body := e.failedCheckout(b.checkout(form), checkoutChangedText+" "+checkoutConsentChanged, "ご注文受付のお知らせと、発送のお知らせ")
 	if regexp.MustCompile(`id="cart-consent" name="consent" value="1" checked`).MatchString(body) {
 		t.Error("the consent box is still checked")
 	}

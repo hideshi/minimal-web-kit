@@ -21,6 +21,9 @@
 <p><a href="#cart-checkout">受け取り方と決済へ</a></p>
 </div>
 <p id="cart-status" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true"{{if $.Live}} hx-swap-oob="innerHTML"{{end}}>{{if $.Live}}{{with $.LiveError}}{{.}} {{end}}{{.Totals.SummaryLine}}{{with .Totals.SummaryShip}}。{{.}}{{end}}{{end}}</p>
+{{/* 商品ごとの「カートから外す」のフォーム。ボタンと、選んだ受け取り方・都道府県は form 属性で結ぶ。
+     下のフォームのボタンにすると、欄で Enter を押したときの既定の送信が「外す」になるため分ける（UX-1） */}}
+<form id="cart-remove" method="post" action="/cart"><input type="hidden" name="csrf_token" value="{{.CSRFToken}}"></form>
 <form id="cart-form" method="post" action="/cart">
 <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
 {{/* 欄を変えると htmx がフォームの値を送り、応答の hx-swap-oob の部分（小計・行の文・送料と合計・条件・要約・読み上げ）だけを差し替える（TASK-22、Q-46）。
@@ -41,7 +44,8 @@
 {{if .ShipNote}}<p class="field-error">{{.ShipNote}}</p>{{end}}
 {{if .OverNote}}<p>{{.OverNote}}</p>{{end}}{{else}}<p>今はお求めいただけません。数量を0にして外してください。</p>{{end}}</div>
 </div>
-<div class="cart-line-qty qty-select" id="line-{{.ItemID}}-qty"{{if $.WriteBackQty}} hx-swap-oob="true"{{end}}><p class="cart-line-label" aria-hidden="true">数量</p>{{template "field" .Quantity}}</div>
+<div class="cart-line-qty qty-select" id="line-{{.ItemID}}-qty"{{if $.WriteBackQty}} hx-swap-oob="true"{{end}}><p class="cart-line-label" aria-hidden="true">数量</p>{{template "field" .Quantity}}
+<button type="submit" form="cart-remove" name="qty-{{.ItemID}}" value="0" class="btn btn-secondary">カートから外す<span class="visually-hidden">（{{.Title}}）</span></button></div>
 <p class="cart-line-subtotal" id="line-{{.ItemID}}-subtotal"{{if $.Live}} hx-swap-oob="true"{{end}}>小計 <span class="nowrap">{{.Subtotal}}</span></p>
 </li>
 {{end}}</ul>
@@ -54,6 +58,8 @@
 {{/* 表示した時の受け取り方・都道府県・合計。「決済へ進む」で今の計算と比べる（SHOP-INV-56。差し替える節の中に置く。RR-8） */}}
 <input type="hidden" name="shown_method" value="{{.Totals.ShownMethod}}">
 <input type="hidden" name="shown_pref" value="{{.Totals.ShownPref}}">
+<input type="hidden" form="cart-remove" name="method" value="{{.Totals.ShownMethod}}">
+<input type="hidden" form="cart-remove" name="pref" value="{{.Totals.ShownPref}}">
 <input type="hidden" name="shown_total" value="{{.Totals.ShownTotal}}">
 <div class="table-container" id="cart-total" tabindex="-1">
 <table>

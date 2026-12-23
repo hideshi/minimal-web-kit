@@ -295,6 +295,33 @@ func buildCart(lines []cartLine, errs map[int64]string, stockLead string) cartVi
 	return v
 }
 
+// focus は、「決済へ進む」で進めなかったとき、最初の誤りの欄へフォーカスを移します（注文の編集と同じ動き）。
+// 額や条件が変わったこと（欄の無い原因）があれば移しません。一番上の知らせを先に読んでもらうためです。
+func (v *cartView) focus(failures []checkoutFailure) {
+	for _, x := range failures {
+		if x.Href == cartTotalHref {
+			return
+		}
+	}
+	if len(failures) == 0 {
+		return
+	}
+	switch id := strings.TrimPrefix(failures[0].Href, "#"); id {
+	case v.Totals.Methods.ID:
+		v.Totals.Methods.Autofocus = true
+	case v.Totals.Pref.ID:
+		v.Totals.Pref.Autofocus = true
+	case "cart-consent":
+		if v.Totals.Consent != nil {
+			v.Totals.Consent.Autofocus = true
+		}
+	default:
+		for i := range v.Rows {
+			v.Rows[i].Quantity.Autofocus = v.Rows[i].Quantity.ID == id
+		}
+	}
+}
+
 // handleCart は、カートの画面を出します（GET /cart）。Cookie が無ければ空のカートで、セッションを作りません（SHOP-INV-8）。
 // 不変条件: SHOP-INV-7、SHOP-INV-8
 func (f *Feature) handleCart(w http.ResponseWriter, r *http.Request) {
@@ -367,6 +394,7 @@ func (f *Feature) renderCart(w http.ResponseWriter, r *http.Request, p cartPage)
 			row.ShipNote = notes[row.ItemID]
 		}
 		p.fieldErrs.apply(&v.Totals)
+		v.focus(p.failures)
 	}
 	var ask *contactAskView
 	if askText != "" {

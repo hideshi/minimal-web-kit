@@ -14,24 +14,24 @@ import (
 // 出荷の知らせ（TASK-16）の試験。送信の行は、注文の編集と送り直しの操作から作る。
 
 const (
-	resendLink      = "出荷の知らせを送り直す</a>"
+	resendLink      = "発送のお知らせを送り直す</a>"
 	resendButton    = "送り直す</button>"
-	shipmentQueued  = "保存しました。出荷の知らせの送信を受け付けました。"
-	resendAccepted  = `role="status">出荷の知らせの送信を受け付けました。</p>`
-	resendRefused   = `role="status">出荷の知らせは送信中です。</p>`
-	resendWaiting   = "出荷の知らせは送信中です。"
-	shipmentTakenUp = "保存しました。まだ送っていなかった出荷の知らせは取り消しました。"
-	shipmentNote    = "発送済みにして保存すると、お客さまに出荷の知らせ（運送会社と送り状番号）をメールで送ります。"
-	sendingRefused  = "出荷の知らせを送っている最中のため、状態を戻せませんでした。数秒〜数分おいて、もう一度保存してください。"
+	shipmentQueued  = "保存しました。発送のお知らせの送信を受け付けました。"
+	resendAccepted  = `role="status">発送のお知らせの送信を受け付けました。</p>`
+	resendRefused   = `role="status">発送のお知らせは送信中です。</p>`
+	resendWaiting   = "発送のお知らせは送信中です。"
+	shipmentTakenUp = "保存しました。まだ送っていなかった発送のお知らせは取り消しました。"
+	shipmentNote    = "発送済みにして保存すると、お客さまに発送のお知らせ（運送会社と送り状番号）をメールで送ります。"
+	sendingRefused  = "発送のお知らせを送っている最中のため、状態を戻せませんでした。数秒〜数分おいて、もう一度保存してください。"
 	resendChanged   = "この画面を開いた後に、運送会社か送り状番号が変わりました。今の中身を確かめて、もう一度「送り直す」を押してください。"
-	resendFixed     = "<p>送り状番号を直したときは、出荷の知らせをもう一度送れます。</p>"
-	resendFailed    = "<p>出荷の知らせをもう一度送れます。</p>"
-	resendBounced   = "<p>お客さまがメールを受け取れるようになったときは、出荷の知らせをもう一度送れます。</p>"
+	resendFixed     = "<p>送り状番号を直したときは、発送のお知らせをもう一度送れます。</p>"
+	resendFailed    = "<p>発送のお知らせをもう一度送れます。</p>"
+	resendBounced   = "<p>お客さまがメールを受け取れるようになったときは、発送のお知らせをもう一度送れます。</p>"
 	recipientFailed = "お客さまのメールアドレスを Stripe から読めませんでした。時間をおいて、この画面を開き直してください。"
 )
 
 func shipmentCell(text string) string {
-	return `<th scope="row">出荷の知らせ</th><td>` + text + `</td>`
+	return `<th scope="row">発送のお知らせ</th><td>` + text + `</td>`
 }
 
 func resendPath(id string) string { return orderDetailPath(id) + "/resend" }
@@ -121,7 +121,7 @@ func TestShopShipment_SentOnceWhenShipped(t *testing.T) {
 	mustNotContain(t, body, shipmentTakenUp, resendLink)
 	mustContain(t, body, shipmentCell("送信済み"))
 	edit := e.page(admin, editPath(id))
-	mustContain(t, edit, "もう一度発送済みにしても、出荷の知らせは自動では送りません。送るときは、保存した後、注文の詳細から送り直してください。")
+	mustContain(t, edit, "もう一度発送済みにしても、発送のお知らせは自動では送りません。送るときは、保存した後、注文の詳細から送り直してください。")
 	mustNotContain(t, edit, shipmentNote)
 	e.now = e.now.Add(time.Hour)
 	mustNotContain(t, e.ship(admin, id, "making", "4444-5555-6666"), shipmentQueued)
@@ -181,7 +181,7 @@ func TestShopShipment_NotForTheseOrders(t *testing.T) {
 			if c.consent {
 				e.exec(`UPDATE shop_orders SET consent = 1, consent_at = 1 WHERE id = ?`, id)
 			}
-			mustNotContain(t, e.page(admin, editPath(id)), "出荷の知らせ")
+			mustNotContain(t, e.page(admin, editPath(id)), "発送のお知らせ")
 			var body string
 			if c.method == "手渡し" {
 				body = e.savedEdit(admin, id, editForm("paid", "handed_over", "", "", ""))
@@ -190,7 +190,7 @@ func TestShopShipment_NotForTheseOrders(t *testing.T) {
 			}
 			mustContain(t, body, "保存しました。", shipmentCell(c.reason))
 			mustNotContain(t, body, shipmentQueued, resendLink, resendWaiting)
-			mustNotContain(t, e.page(admin, editPath(id)), "出荷の知らせ")
+			mustNotContain(t, e.page(admin, editPath(id)), "発送のお知らせ")
 			// 前に送った行が残っていても、条件に合わなければ送り直しを受けない
 			for _, status := range []string{"", "sent", "failed", "manual"} {
 				if status != "" {
@@ -327,7 +327,7 @@ func TestShopShipment_ResendConfirm(t *testing.T) {
 		if w.Code != http.StatusOK || !strings.Contains(w.Header().Get("Cache-Control"), "no-store") {
 			t.Errorf("%s: GET = %d, Cache-Control %q", status, w.Code, w.Header().Get("Cache-Control"))
 		}
-		mustContain(t, body, "<h1>出荷の知らせの送り直しの確認</h1>", "次のメールを、お客さまにもう一度送ります。送ると取り消せません。", mailTo,
+		mustContain(t, body, "<h1>発送のお知らせの送り直しの確認</h1>", "次のメールを、お客さまにもう一度送ります。送ると取り消せません。", mailTo,
 			"【見本のサイト】ご注文の商品を発送しました（ご注文番号 T-"+strings.ToUpper(status)+"）", "送り状番号: 1111-2222-3333", resendButton, "送らずに戻る")
 		e.wantStatus(id, "shipment", status, 3) // 開いただけでは変わらない
 		if w := e.resend(admin, id); w.Code != http.StatusSeeOther {
@@ -429,8 +429,8 @@ func TestShopShipment_FailsAfterSixTries(t *testing.T) {
 	mustContain(t, e.page(admin, ordersPath+"?f=1&status=shipped"), listFailedMark)
 
 	for failure, want := range map[string][]string{
-		"undelivered": {"発送のお知らせ（出荷の知らせ）が、お客さまに届きませんでした。", "メールアドレスが違うか、受信できない状態のおそれがあり、送り直しても同じ宛先に送ります。電話などで、運送会社と送り状番号を知らせてください。"},
-		"abandoned":   {"発送のお知らせ（出荷の知らせ）を送れたかどうかを、確かめられませんでした。", "届いていないかもしれないので、送り直すか、ご自分のメールで知らせてください。"},
+		"undelivered": {"発送のお知らせが、お客さまに届きませんでした。", "メールアドレスが違うか、受信できない状態のおそれがあり、送り直しても同じ宛先に送ります。電話などで、運送会社と送り状番号を知らせてください。"},
+		"abandoned":   {"発送のお知らせを送れたかどうかを、確かめられませんでした。", "届いていないかもしれないので、送り直すか、ご自分のメールで知らせてください。"},
 	} {
 		e.exec(`UPDATE shop_mails SET last_failure = ? WHERE order_id = ?`, failure, id)
 		body := e.page(admin, orderDetailPath(id))
@@ -508,8 +508,8 @@ func TestShopShipment_TakenBack(t *testing.T) {
 	admin := e.session("admin")
 	id := e.consented(orderSeed{number: "T-BACK"})
 	e.ship(admin, id, "paid", "1")
-	mustContain(t, e.page(admin, editPath(id)), "送り状番号を直しても、出荷の知らせは自動では送り直しません。直した後、注文の詳細から送り直してください。",
-		"発送済みから戻すと、まだ送っていない出荷の知らせは取り消します（送りません）。")
+	mustContain(t, e.page(admin, editPath(id)), "送り状番号を直しても、発送のお知らせは自動では送り直しません。直した後、注文の詳細から送り直してください。",
+		"発送済みから戻すと、まだ送っていない発送のお知らせは取り消します（送りません）。")
 	e.mail.set(func(f *fakeMail) { f.always = http.StatusServiceUnavailable })
 	e.runOnce() // 1回失敗して、送り直しを待っている
 	e.wantStatus(id, "shipment", "waiting", 1)

@@ -75,3 +75,28 @@ func TestShopNarrow_CartAndAdmin(t *testing.T) {
 		t.Errorf("the quantity is cut off: %s", narrow)
 	}
 }
+
+// TestShopCartRemove_ButtonAndEnter は、「カートから外す」を押した商品だけが外れて選んだ受け取り方が残り、欄で Enter を押しても商品が外れず、
+// 決済へ進めなかったときに最初の誤りの欄へフォーカスが移ることを、ブラウザで確かめます（UX-1、A-1。Q-86）。
+func TestShopCartRemove_ButtonAndEnter(t *testing.T) {
+	f := newCartFixture(t, "SHOP_STRIPE_API_BASE", newCheckoutStripe(t).srv.URL)
+	b := newBrowser(t)
+	b.do(t, setCookie(f.origin, f.cookie), chromedp.Navigate(f.origin+"/cart"))
+	readyToPay(t, b)
+	b.do(t, chromedp.Focus(`input[name="method"][value="1"]`))
+	b.press(t, "Enter")
+	b.waitFor(t, `location.search.includes("notice=updated") && document.activeElement.id === "cart-total"`)
+	if f.qty(f.glove) != 1 || f.qty(f.stick) != 1 {
+		t.Fatalf("Enter changed the cart: glove %d, stick %d", f.qty(f.glove), f.qty(f.stick))
+	}
+	b.do(t, chromedp.Navigate(f.origin+"/cart"))
+	readyToPay(t, b)
+	b.do(t, chromedp.Click(fmt.Sprintf(`button[form="cart-remove"][name="qty-%d"]`, f.glove)))
+	b.waitFor(t, `document.querySelectorAll(".cart-line").length === 1 && document.querySelector('input[name="method"][value="1"]').checked && document.getElementById("cart-pref").value === "13"`)
+	if f.qty(f.glove) != 0 || f.qty(f.stick) != 1 {
+		t.Errorf("after the removal: glove %d, stick %d", f.qty(f.glove), f.qty(f.stick))
+	}
+	// ブラウザの入力の検査を外して送る（サーバーの誤りの画面を見る）
+	_ = evaluate[any](t, b, `document.getElementById("cart-form").noValidate = true; `+pressCheckout)
+	b.waitFor(t, `document.querySelector("#cart-alert [role=alert]") && document.activeElement.id === "cart-consent"`)
+}

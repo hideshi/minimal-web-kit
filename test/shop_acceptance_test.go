@@ -569,7 +569,7 @@ func TestShopMail_TurnedOff(t *testing.T) {
 		t.Error("a mail was sent though the shop sends none")
 	}
 	mustContain(t, e.page(admin, orderDetailPath(fresh)), acceptanceFailed, templateHead)
-	mustContain(t, e.page(admin, orderDetailPath(cut)), "ご注文受付のお知らせ（承諾等の通知）を送れたかどうかを、確かめられませんでした。", templateHead)
+	mustContain(t, e.page(admin, orderDetailPath(cut)), "ご注文受付のお知らせを送れたかどうかを、確かめられませんでした。", templateHead)
 	mustContain(t, e.page(admin, ordersPath), listFailedMark)
 	logs := strings.Join(e.logLines("shop mail failed"), "\n")
 	for _, want := range []string{"order=T-CUT mail=acceptance attempt=1 kind=abandoned final=true", "order=T-FRESH mail=acceptance attempt=0 kind=mail_off final=true",

@@ -34,7 +34,7 @@ func (f *Feature) resendPage(w http.ResponseWriter, r *http.Request, s features.
 		f.refuseResend(w, r, o, mails[mailShipment])
 		return
 	}
-	data := s.PageData("出荷の知らせの送り直しの確認", ordersRoot)
+	data := s.PageData("発送のお知らせの送り直しの確認", ordersRoot)
 	data["Number"], data["Back"], data["Error"] = o.Number, orderPath(o.ID), failure
 	to, err := f.stripe.readMailAddress(r.Context(), o.SessionID)
 	if err != nil {

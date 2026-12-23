@@ -222,8 +222,10 @@ type ownOrder struct {
 	MethodDescription string
 	NeedsAddress      bool
 	Consent           bool
+	ShippingYen       int
+	TotalYen          int
 	AcceptanceMail    bool        // 承諾等の通知が、これから送られるか、送り終えた
-	Lines             []orderLine // 名前と受注生産の印と目安だけ
+	Lines             []orderLine // 名前と数量、受注生産の印と目安だけ
 }
 
 // OwnOrder は、決済の画面の識別子の注文を、その所有者が始めたもので、支払いが paidAfter より後（か、まだ決済待ち）のときだけ返します。
@@ -231,25 +233,25 @@ type ownOrder struct {
 // 不変条件: SHOP-INV-59
 func (s *Store) OwnOrder(ctx context.Context, owner, sessionID string, paidAfter int64) (o ownOrder, found bool, err error) {
 	var id int64
-	err = s.db.QueryRowContext(ctx, `SELECT id, number, status, method_name, method_description, needs_address, consent,
+	err = s.db.QueryRowContext(ctx, `SELECT id, number, status, method_name, method_description, needs_address, consent, shipping_yen, total_yen,
 			EXISTS (SELECT 1 FROM shop_mails m WHERE m.order_id = shop_orders.id AND m.kind = 'acceptance' AND m.status IN ('waiting', 'sent'))
 		FROM shop_orders
 		WHERE stripe_session_id = ? AND owner_id = ? AND (paid_at IS NULL OR paid_at > ?)`, sessionID, owner, paidAfter).
-		Scan(&id, &o.Number, &o.Status, &o.MethodName, &o.MethodDescription, &o.NeedsAddress, &o.Consent, &o.AcceptanceMail)
+		Scan(&id, &o.Number, &o.Status, &o.MethodName, &o.MethodDescription, &o.NeedsAddress, &o.Consent, &o.ShippingYen, &o.TotalYen, &o.AcceptanceMail)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ownOrder{}, false, nil
 	}
 	if err != nil {
 		return ownOrder{}, false, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT name, made_to_order, lead_time FROM shop_order_lines WHERE order_id = ? ORDER BY line_no`, id)
+	rows, err := s.db.QueryContext(ctx, `SELECT name, quantity, made_to_order, lead_time FROM shop_order_lines WHERE order_id = ? ORDER BY line_no`, id)
 	if err != nil {
 		return ownOrder{}, false, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var l orderLine
-		if err := rows.Scan(&l.Name, &l.MadeToOrder, &l.LeadTime); err != nil {
+		if err := rows.Scan(&l.Name, &l.Quantity, &l.MadeToOrder, &l.LeadTime); err != nil {
 			return ownOrder{}, false, err
 		}
 		o.Lines = append(o.Lines, l)

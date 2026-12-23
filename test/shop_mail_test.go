@@ -24,8 +24,8 @@ import (
 
 const (
 	mailTo             = "hanako@example.test"
-	acceptanceFailed   = "ご注文受付のお知らせ（承諾等の通知）を送れませんでした。"
-	shipmentFailed     = "発送のお知らせ（出荷の知らせ）を送れませんでした。"
+	acceptanceFailed   = "ご注文受付のお知らせを送れませんでした。"
+	shipmentFailed     = "発送のお知らせを送れませんでした。"
 	listFailedMark     = "<strong>送信に失敗</strong>"
 	markManualButton   = "自分で知らせたことを記録する"
 	markManualNotice   = "自分で知らせたことを記録しました。"
@@ -258,7 +258,7 @@ https://shop.example.test/legal
 	}
 	e.wantStatus(id, "acceptance", "sent", 1)
 	body := e.page(e.session("admin"), orderDetailPath(id))
-	mustContain(t, body, `<th scope="row">承諾等の通知</th><td>送信済み</td>`)
+	mustContain(t, body, `<th scope="row">ご注文受付のお知らせ</th><td>送信済み</td>`)
 	mustNotContain(t, body, acceptanceFailed, markManualButton)
 	if n := e.count(`SELECT count(*) FROM shop_orders WHERE id = ? AND status = 'paid'`, id); n != 1 {
 		t.Error("sending changed the order's status")
@@ -353,7 +353,7 @@ func TestShopMail_TemporaryFailuresAreRetried(t *testing.T) {
 				e.now = e.now.Add(time.Second)
 			}
 			admin := e.session("admin")
-			mustContain(t, e.page(admin, orderDetailPath(id)), `<th scope="row">承諾等の通知</th><td>送り直しを待っています（5回失敗）</td>`)
+			mustContain(t, e.page(admin, orderDetailPath(id)), `<th scope="row">ご注文受付のお知らせ</th><td>送り直しを待っています（5回失敗）</td>`)
 			e.runOnce()
 			e.wantStatus(id, "acceptance", "failed", 6)
 			e.now = e.now.Add(48 * time.Hour)
@@ -362,7 +362,7 @@ func TestShopMail_TemporaryFailuresAreRetried(t *testing.T) {
 				t.Errorf("sent %d times, want 6", n)
 			}
 			body := e.page(admin, orderDetailPath(id))
-			mustContain(t, body, acceptanceFailed, markManualButton, `<th scope="row">承諾等の通知</th><td>失敗</td>`, "支払い済み")
+			mustContain(t, body, acceptanceFailed, markManualButton, `<th scope="row">ご注文受付のお知らせ</th><td>失敗</td>`, "支払い済み")
 			mustContain(t, e.page(admin, ordersPath), listFailedMark)
 			lines := e.logLines("shop mail failed")
 			if len(lines) != 6 {
@@ -422,7 +422,7 @@ func TestShopMail_SentAfterATemporaryFailure(t *testing.T) {
 	if r := e.row(id, "acceptance"); r.failure != "" || r.lease != nil {
 		t.Errorf("a sent mail keeps %+v", r)
 	}
-	mustContain(t, e.page(e.session("admin"), orderDetailPath(id)), `<th scope="row">承諾等の通知</th><td>送信済み</td>`)
+	mustContain(t, e.page(e.session("admin"), orderDetailPath(id)), `<th scope="row">ご注文受付のお知らせ</th><td>送信済み</td>`)
 	lines := e.logLines("shop mail sent")
 	if len(lines) != 1 {
 		t.Fatalf("L-9 has %d lines", len(lines))
@@ -537,14 +537,14 @@ func TestShopMail_MarkedManual(t *testing.T) {
 		return e.page(admin, w.Header().Get("Location"))
 	}
 	body := record(accepted, "acceptance")
-	mustContain(t, body, markManualNotice, `<th scope="row">承諾等の通知</th><td>手で知らせた</td>`, "支払い済み")
+	mustContain(t, body, markManualNotice, `<th scope="row">ご注文受付のお知らせ</th><td>手で知らせた</td>`, "支払い済み")
 	mustNotContain(t, body, acceptanceFailed, markManualButton)
 	mustContain(t, e.page(admin, orderDetailPath(shipped)), "お客さまへ、ご自分のメールで送ってください。送ったら「自分で知らせたことを記録する」を押してください。",
 		"送り直すか、ご自分のメールで知らせてください。")
 
 	// 両方が失敗の注文では、1つずつ記録する。片方が残る間は、一覧の印も残る
 	body = record(shipped, "shipment")
-	mustContain(t, body, `<th scope="row">出荷の知らせ</th><td>手で知らせた</td>`, acceptanceFailed, `<td>発送済み</td>`)
+	mustContain(t, body, `<th scope="row">発送のお知らせ</th><td>手で知らせた</td>`, acceptanceFailed, `<td>発送済み</td>`)
 	mustNotContain(t, body, shipmentFailed)
 	mustContain(t, e.page(admin, ordersPath), "T-SHIP", listFailedMark)
 	body = record(shipped, "acceptance")
@@ -886,11 +886,11 @@ func TestShopMail_AbandonedAttempt(t *testing.T) {
 		t.Errorf("L-11 cancelled has %d lines, want 3", n)
 	}
 	admin := e.session("admin")
-	mustContain(t, e.page(admin, orderDetailPath(last)), "ご注文受付のお知らせ（承諾等の通知）を送れたかどうかを、確かめられませんでした。")
+	mustContain(t, e.page(admin, orderDetailPath(last)), "ご注文受付のお知らせを送れたかどうかを、確かめられませんでした。")
 	body := e.page(admin, orderDetailPath(cancelled))
-	mustContain(t, body, `<th scope="row">承諾等の通知</th><td>取り消し（注文をキャンセルしたため）</td>`)
+	mustContain(t, body, `<th scope="row">ご注文受付のお知らせ</th><td>取り消し（注文をキャンセルしたため）</td>`)
 	mustNotContain(t, body, acceptanceFailed, markManualButton)
-	mustContain(t, e.page(admin, orderDetailPath(shipBack)), `<th scope="row">出荷の知らせ</th><td>取り消し（発送済みから戻したため）</td>`)
+	mustContain(t, e.page(admin, orderDetailPath(shipBack)), `<th scope="row">発送のお知らせ</th><td>取り消し（発送済みから戻したため）</td>`)
 }
 
 // TestShopMail_BackgroundLoop は、裏の繰り返しが起動の時に待ちの行を送り、止める合図で戻ることを確かめます。
@@ -1036,7 +1036,7 @@ func TestShopMail_UndeliveredInTheReply(t *testing.T) {
 			if r := e.row(first, "acceptance"); r.failure != "undelivered" {
 				t.Errorf("last failure = %q", r.failure)
 			}
-			mustContain(t, e.page(e.session("admin"), orderDetailPath(first)), "ご注文受付のお知らせ（承諾等の通知）が、お客さまに届きませんでした。", "電話で正しいメールアドレスを確かめて送るか、書面で知らせてください。", markManualButton, "支払い済み", listStatus("失敗"))
+			mustContain(t, e.page(e.session("admin"), orderDetailPath(first)), "ご注文受付のお知らせが、お客さまに届きませんでした。", "電話で正しいメールアドレスを確かめて送るか、書面で知らせてください。", markManualButton, "支払い済み", listStatus("失敗"))
 			if lines := e.logLines("shop mail sent"); len(lines) != 0 {
 				t.Errorf("L-9 was written: %v", lines)
 			}
@@ -1094,15 +1094,15 @@ func TestShopMail_AcceptedWhateverTheReply(t *testing.T) {
 
 // listStatus は、詳細のメールの表の、承諾等の通知の行です。
 func listStatus(status string) string {
-	return `<th scope="row">承諾等の通知</th><td>` + status + `</td>`
+	return `<th scope="row">ご注文受付のお知らせ</th><td>` + status + `</td>`
 }
 
 // TestShopMail_StatusOnTheDetail は、送信の状態と失敗の理由ごとに、詳細の表示と注意書きが分かれることを確かめます（TC-250、Q-72）。
 // 不変条件: SHOP-INV-62
 func TestShopMail_StatusOnTheDetail(t *testing.T) {
 	const (
-		undelivered = "ご注文受付のお知らせ（承諾等の通知）が、お客さまに届きませんでした。"
-		unknown     = "ご注文受付のお知らせ（承諾等の通知）を送れたかどうかを、確かめられませんでした。"
+		undelivered = "ご注文受付のお知らせが、お客さまに届きませんでした。"
+		unknown     = "ご注文受付のお知らせを送れたかどうかを、確かめられませんでした。"
 		recordIt    = "送ったら「自分で知らせたことを記録する」を押してください。"
 	)
 	e := newMailShop(t, nil, nil)

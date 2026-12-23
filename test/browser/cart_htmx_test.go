@@ -236,7 +236,7 @@ func TestCartHTMX_WorksWithoutScript(t *testing.T) {
 	b.waitFor(t, `document.readyState === "complete"`)
 	b.do(t, chromedp.Click(`input[name="method"][value="1"]`))
 	_ = evaluate[any](t, b, `document.getElementById("cart-pref").value = "13"`)
-	b.do(t, chromedp.Click(`#cart-form button.btn-secondary`))
+	b.do(t, chromedp.Click(`#cart-form .action-bar button.btn-secondary`))
 	b.waitFor(t, `location.search.includes("notice=updated") && (`+totalCell+`) === "¥800（東京都）"`)
 }
 
@@ -300,7 +300,7 @@ func TestCartHTMX_FailureLeavesTheButton(t *testing.T) {
 		t.Error("the hint about the button is back")
 	}
 	f.fail.Store(false)
-	b.do(t, chromedp.Click(`#cart-form button.btn-secondary`))
+	b.do(t, chromedp.Click(`#cart-form .action-bar button.btn-secondary`))
 	b.waitFor(t, `location.search.includes("notice=updated") && (`+totalCell+`) === "¥800（東京都）"`)
 }
 

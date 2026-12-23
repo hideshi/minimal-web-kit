@@ -25,6 +25,22 @@
     </tbody>
   </table>
 </div>
+<h2>{{if .Order.NeedsAddress}}お届け先{{else}}ご連絡先{{end}}</h2>
+{{if .Unreadable}}<div class="alert alert-warning">
+  <p>{{if .Order.NeedsAddress}}お届け先{{else}}ご連絡先{{end}}を Stripe から読めませんでした。時間をおいて、この画面を開き直してください。</p>
+</div>{{else}}{{with .To}}
+<div class="table-container">
+  <table>
+    <caption class="admin-caption">{{if $.Order.NeedsAddress}}お届け先{{else}}ご連絡先{{end}}（開いたときに Stripe から読んだ値）</caption>
+    <tbody>
+      <tr><th scope="row">お名前</th><td>{{or .Name "—"}}</td></tr>
+      {{if $.Order.NeedsAddress}}<tr><th scope="row">住所</th><td>{{if .Postal}}〒{{.Postal}}<br>{{end}}{{.Address}}{{if .Building}}<br>{{.Building}}{{end}}</td></tr>{{end}}
+      <tr><th scope="row">電話番号</th><td>{{or .Phone "—"}}</td></tr>
+      <tr><th scope="row">メールアドレス</th><td>{{or .Email "—"}}</td></tr>
+    </tbody>
+  </table>
+</div>
+{{end}}{{end}}
 {{if .Order.NeedsAddress}}
 <h2>発送</h2>
 <div class="table-container">
@@ -49,12 +65,12 @@
   </table>
 </div>
 {{if .Resend}}<p>{{.ResendLead}}</p>
-<div class="action-bar"><a href="/admin/shop/orders/{{.Order.ID}}/resend" class="btn btn-secondary">出荷の知らせを送り直す</a></div>
-{{else if .ShipmentSending}}<p>出荷の知らせは送信中です。送り終わると、送り直せるようになります。</p>
+<div class="action-bar"><a href="/admin/shop/orders/{{.Order.ID}}/resend" class="btn btn-secondary">発送のお知らせを送り直す</a></div>
+{{else if .ShipmentSending}}<p>発送のお知らせは送信中です。送り終わると、送り直せるようになります。</p>
 {{end}}<h2>明細</h2>
 <div class="table-container">
   <table class="table-stack" role="table">
-    <caption class="admin-caption">明細（注文の時の写し）</caption>
+    <caption class="admin-caption">明細（注文した時の内容）</caption>
     <thead role="rowgroup">
       <tr role="row">
         <th scope="col" role="columnheader">商品</th>
@@ -82,22 +98,6 @@
   </table>
 </div>
 {{with .PaymentURL}}<p><a href="{{.}}" target="_blank" rel="noopener noreferrer">Stripe でこの支払いを開く（新しいタブで開きます）</a></p>{{end}}
-<h2>{{if .Order.NeedsAddress}}お届け先{{else}}ご連絡先{{end}}</h2>
-{{if .Unreadable}}<div class="alert alert-warning">
-  <p>{{if .Order.NeedsAddress}}お届け先{{else}}ご連絡先{{end}}を Stripe から読めませんでした。時間をおいて、この画面を開き直してください。</p>
-</div>{{else}}{{with .To}}
-<div class="table-container">
-  <table>
-    <caption class="admin-caption">{{if $.Order.NeedsAddress}}お届け先{{else}}ご連絡先{{end}}（開いたときに Stripe から読んだ値）</caption>
-    <tbody>
-      <tr><th scope="row">お名前</th><td>{{or .Name "—"}}</td></tr>
-      {{if $.Order.NeedsAddress}}<tr><th scope="row">住所</th><td>{{if .Postal}}〒{{.Postal}}<br>{{end}}{{.Address}}{{if .Building}}<br>{{.Building}}{{end}}</td></tr>{{end}}
-      <tr><th scope="row">電話番号</th><td>{{or .Phone "—"}}</td></tr>
-      <tr><th scope="row">メールアドレス</th><td>{{or .Email "—"}}</td></tr>
-    </tbody>
-  </table>
-</div>
-{{end}}{{end}}
 {{with .Template}}<h2>ご注文受付のお知らせの文のひな形</h2>
 <p>{{if .Undelivered}}お客さまに電話で確かめた、正しいメールアドレスへ送ってください。{{else}}宛先は「{{if $.Order.NeedsAddress}}お届け先{{else}}ご連絡先{{end}}」のメールアドレスです。{{end}}（お名前）を直して、ご自分のメールで送ってください。</p>
 {{if .NoSeller}}<p>販売業者の名称・住所・電話番号が設定されていません。文中の（　）を直してから送ってください。</p>

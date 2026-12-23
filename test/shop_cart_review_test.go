@@ -237,9 +237,9 @@ func TestShopCartReview_ConsentForBothMails(t *testing.T) {
 	b := e.browser()
 	b.add(it.A, "1")
 	body := b.get("/cart?method=1&pref=13").Body.String()
-	mustContain(t, body, "ご注文受付のお知らせ（承諾等の通知）と、発送のお知らせ（運送会社と送り状番号）を、電子メールでお送りします。", `name="consent" value="1" required`)
+	mustContain(t, body, "ご注文受付のお知らせと、発送のお知らせ（運送会社と送り状番号）を、電子メールでお送りします。", `name="consent" value="1" required`)
 	body = b.get("/cart?method=4").Body.String()
-	mustContain(t, body, "ご注文受付のお知らせ（承諾等の通知）を、電子メールでお送りします。")
+	mustContain(t, body, "ご注文受付のお知らせを、電子メールでお送りします。")
 	if strings.Contains(body, "発送のお知らせ（運送会社と送り状番号）") {
 		t.Error("the shipment mail is offered for a method without an address")
 	}

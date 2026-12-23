@@ -21,11 +21,11 @@ import (
 
 // orderMessages は、注文の管理の完了の案内です（screens.md の画面の流れ）。
 var orderMessages = notice.Messages{"saved": "保存しました。", "reviewed": "要確認を外しました。", "manual": "自分で知らせたことを記録しました。",
-	"saved-mail": "保存しました。出荷の知らせの送信を受け付けました。", "saved-unsent": "保存しました。まだ送っていなかった出荷の知らせは取り消しました。",
-	"resend": "出荷の知らせの送信を受け付けました。", "sending": "出荷の知らせは送信中です。"}
+	"saved-mail": "保存しました。発送のお知らせの送信を受け付けました。", "saved-unsent": "保存しました。まだ送っていなかった発送のお知らせは取り消しました。",
+	"resend": "発送のお知らせの送信を受け付けました。", "sending": "発送のお知らせは送信中です。"}
 
 // mailSendingMessage は、出荷の知らせを送っている最中に、発送済みから戻す保存をしたときの、状態の欄の誤りです（DD-5 の mail_sending）。
-const mailSendingMessage = "出荷の知らせを送っている最中のため、状態を戻せませんでした。数秒〜数分おいて、もう一度保存してください。"
+const mailSendingMessage = "発送のお知らせを送っている最中のため、状態を戻せませんでした。数秒〜数分おいて、もう一度保存してください。"
 
 // 注文の編集の欄の誤りの文（screens.md の SCR-9）。
 const (
@@ -152,7 +152,7 @@ func (v orderForm) Fields(o orderDetail) map[string]any {
 	out["CarrierOther"] = form.Field{ID: "order-carrier-other", Name: "carrier_other", Label: "その他の運送会社の名前", Value: v.CarrierOther, Error: v.Errors["carrier_other"], Autofocus: first == "carrier_other", MaxLength: maxCarrierLetters,
 		Hint: "「その他」を選んだときだけ入れてください。ほかを選んだときは使いません。"}
 	out["Tracking"] = form.Field{ID: "order-tracking", Name: "tracking", Label: "送り状番号", Value: v.Tracking, Error: v.Errors["tracking"], Autofocus: first == "tracking", Rows: 3,
-		Hint: "発送済みにするときは必須です。1行に1つ。荷物が複数のときは、行を分けて入れてください。別の注文とまとめて送るときは、同じ運送会社と送り状番号を入れてください。まとめられるのは、お届け先の氏名と住所が同じ注文だけです（送料の差額の返金は Stripe の管理画面で行います）。"}
+		Hint: "発送済みにするときは必須です。1行に1つ。ハイフンは、あってもなくてもかまいません。荷物が複数のときは、行を分けて入れてください。別の注文とまとめて送るときは、同じ運送会社と送り状番号を入れてください。まとめられるのは、お届け先の氏名と住所が同じ注文だけです（送料の差額の返金は Stripe の管理画面で行います）。"}
 	return out
 }
 
@@ -163,12 +163,12 @@ func (f *Feature) shipmentNotes(o orderDetail, mail mailState) []string {
 	case !f.sendsShipment(o) || o.Status == statusCancelled:
 		return nil
 	case o.Status == statusShipped:
-		return []string{"送り状番号を直しても、出荷の知らせは自動では送り直しません。直した後、注文の詳細から送り直してください。",
-			"発送済みから戻すと、まだ送っていない出荷の知らせは取り消します（送りません）。"}
+		return []string{"送り状番号を直しても、発送のお知らせは自動では送り直しません。直した後、注文の詳細から送り直してください。",
+			"発送済みから戻すと、まだ送っていない発送のお知らせは取り消します（送りません）。"}
 	case mail.Status == "" || mail.Status == "cancelled":
-		return []string{"発送済みにして保存すると、お客さまに出荷の知らせ（運送会社と送り状番号）をメールで送ります。"}
+		return []string{"発送済みにして保存すると、お客さまに発送のお知らせ（運送会社と送り状番号）をメールで送ります。"}
 	}
-	return []string{"この注文は前にも発送済みにしたので、もう一度発送済みにしても、出荷の知らせは自動では送りません。送るときは、保存した後、注文の詳細から送り直してください。"}
+	return []string{"この注文は前にも発送済みにしたので、もう一度発送済みにしても、発送のお知らせは自動では送りません。送るときは、保存した後、注文の詳細から送り直してください。"}
 }
 
 func (f *Feature) editPage(w http.ResponseWriter, r *http.Request, s features.AdminSession, o orderDetail, v orderForm, status int) {

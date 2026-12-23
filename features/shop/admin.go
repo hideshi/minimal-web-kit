@@ -5,6 +5,8 @@ package shop
 import (
 	"bytes"
 	"errors"
+	"fmt"
+	"log/slog"
 	"net/http"
 
 	"minimal-web-kit/features"
@@ -40,7 +42,8 @@ func (f *Feature) result(w http.ResponseWriter, r *http.Request, err error) bool
 	case errors.Is(err, errNotFound):
 		http.NotFound(w, r)
 	default:
-		f.logger.Error("shop admin failed", web.RequestIDAttr(w))
+		// エラーの文は出さず、型の名前だけを出す（L-19。Q-85）
+		f.logger.Error("shop admin failed", web.RequestIDAttr(w), slog.String("error_kind", fmt.Sprintf("%T", err)))
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 	}
 	return false

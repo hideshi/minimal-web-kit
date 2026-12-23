@@ -19,12 +19,12 @@ const (
 func acceptanceWarning(failure string) mailWarning {
 	switch failure {
 	case mailUndelivered:
-		return mailWarning{"ご注文受付のお知らせ（承諾等の通知）が、お客さまに届きませんでした。",
+		return mailWarning{"ご注文受付のお知らせが、お客さまに届きませんでした。",
 			"メールアドレスが違うか、受信できない状態のおそれがあります。電話で正しいメールアドレスを確かめて送るか、書面で知らせてください。" + acceptanceRecord}
 	case mailAbandoned:
-		return mailWarning{"ご注文受付のお知らせ（承諾等の通知）を送れたかどうかを、確かめられませんでした。", "届いていないかもしれないので、ご自分のメールで送ってください。" + acceptanceRecord}
+		return mailWarning{"ご注文受付のお知らせを送れたかどうかを、確かめられませんでした。", "届いていないかもしれないので、ご自分のメールで送ってください。" + acceptanceRecord}
 	}
-	return mailWarning{"ご注文受付のお知らせ（承諾等の通知）を送れませんでした。", "お客さまへ、ご自分のメールで送ってください。" + acceptanceRecord}
+	return mailWarning{"ご注文受付のお知らせを送れませんでした。", "お客さまへ、ご自分のメールで送ってください。" + acceptanceRecord}
 }
 
 // shipmentWarning は、出荷の知らせを送れなかったときの注意書きです。送り直せない注文では、送り直しを勧めません。
@@ -35,12 +35,12 @@ func shipmentWarning(failure string, resend bool) mailWarning {
 	}
 	switch failure {
 	case mailUndelivered:
-		return mailWarning{"発送のお知らせ（出荷の知らせ）が、お客さまに届きませんでした。",
+		return mailWarning{"発送のお知らせが、お客さまに届きませんでした。",
 			"メールアドレスが違うか、受信できない状態のおそれがあり、送り直しても同じ宛先に送ります。電話などで、運送会社と送り状番号を知らせてください。" + shipmentRecord}
 	case mailAbandoned:
-		return mailWarning{"発送のお知らせ（出荷の知らせ）を送れたかどうかを、確かめられませんでした。", "届いていないかもしれないので、" + how + shipmentRecord}
+		return mailWarning{"発送のお知らせを送れたかどうかを、確かめられませんでした。", "届いていないかもしれないので、" + how + shipmentRecord}
 	}
-	return mailWarning{"発送のお知らせ（出荷の知らせ）を送れませんでした。", how + shipmentRecord}
+	return mailWarning{"発送のお知らせを送れませんでした。", how + shipmentRecord}
 }
 
 // sendsShipment は、発送済みにしたら出荷の知らせを送る注文かです（設定が「送る」、同意あり、住所が要る）。
@@ -59,11 +59,11 @@ func (f *Feature) canResend(o orderDetail, m mailState) bool {
 func resendLead(m mailState) string {
 	switch {
 	case m.Status != "failed":
-		return "送り状番号を直したときは、出荷の知らせをもう一度送れます。"
+		return "送り状番号を直したときは、発送のお知らせをもう一度送れます。"
 	case m.Failure == mailUndelivered:
-		return "お客さまがメールを受け取れるようになったときは、出荷の知らせをもう一度送れます。"
+		return "お客さまがメールを受け取れるようになったときは、発送のお知らせをもう一度送れます。"
 	}
-	return "出荷の知らせをもう一度送れます。"
+	return "発送のお知らせをもう一度送れます。"
 }
 
 // mailStatusLabel は、行のある送信の状態の表示です。cancelled は、取り消したときの表示です。
@@ -106,14 +106,14 @@ func (f *Feature) noShipmentLabel(o orderDetail) string {
 func (f *Feature) mailViews(o orderDetail, mails map[string]mailState) []mailView {
 	var out []mailView
 	if m, ok := mails[mailAcceptance]; ok {
-		v := mailView{Kind: mailAcceptance, Label: "承諾等の通知", Status: mailStatusLabel(m, "取り消し（注文をキャンセルしたため）")}
+		v := mailView{Kind: mailAcceptance, Label: "ご注文受付のお知らせ", Status: mailStatusLabel(m, "取り消し（注文をキャンセルしたため）")}
 		if m.Status == "failed" && o.Status != statusCancelled {
 			w := acceptanceWarning(m.Failure)
 			v.Failed, v.Advice = w.Failed, w.Advice
 		}
 		out = append(out, v)
 	}
-	v := mailView{Kind: mailShipment, Label: "出荷の知らせ", Status: f.noShipmentLabel(o)}
+	v := mailView{Kind: mailShipment, Label: "発送のお知らせ", Status: f.noShipmentLabel(o)}
 	if m, ok := mails[mailShipment]; ok {
 		v.Status = mailStatusLabel(m, "取り消し（発送済みから戻したため）")
 		if m.Status == "failed" && o.Status == statusShipped {

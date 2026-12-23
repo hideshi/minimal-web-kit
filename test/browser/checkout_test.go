@@ -441,7 +441,7 @@ func openFirstOrder(t *testing.T, b *browser, f cartFixture) {
 	b.waitFor(t, `document.querySelector("h1").textContent.startsWith("注文: ORD-")`)
 }
 
-const shipmentCell = `[...document.querySelectorAll("th")].find(e => e.textContent === "出荷の知らせ").nextElementSibling.textContent`
+const shipmentCell = `[...document.querySelectorAll("th")].find(e => e.textContent === "発送のお知らせ").nextElementSibling.textContent`
 
 // TestCheckout_ShipAndNotify は、支払い済みの注文を、送り状番号2つで発送済みにすると、出荷の知らせが1通届き、番号を直した後の送り直しで、
 // 確認の画面を経てもう1通届くことを確かめます（E2E-2。AC-38・AC-39・AC-56・AC-58・AC-74）。
@@ -463,7 +463,7 @@ func TestCheckout_ShipAndNotify(t *testing.T) {
 	openFirstOrder(t, b, f)
 	b.waitFor(t, shipmentCell+` === "発送済みにしたときに送ります"`)
 	shipInBrowser(t, b, "1111-2222-3333\n1111-2222-3344")
-	b.waitFor(t, `document.body.textContent.includes("保存しました。出荷の知らせの送信を受け付けました。") && `+shipmentCell+` === "送信中"`)
+	b.waitFor(t, `document.body.textContent.includes("保存しました。発送のお知らせの送信を受け付けました。") && `+shipmentCell+` === "送信中"`)
 	run(1)
 	number := evaluate[string](t, b, `document.querySelector("h1").textContent.replace("注文: ", "")`)
 	first := mail.sent()[0]
@@ -489,7 +489,7 @@ func TestCheckout_ShipAndNotify(t *testing.T) {
 	b.waitFor(t, `document.body.textContent.includes("5555-6666-7777")`)
 	run(1)
 	b.do(t, chromedp.EmulateViewport(320, 640), chromedp.Click(`a[href$="/resend"]`))
-	b.waitFor(t, `document.querySelector("h1").textContent === "出荷の知らせの送り直しの確認" && document.querySelector("main").textContent.includes("hanako@example.test") && document.querySelector(".card").textContent.includes("5555-6666-7777") && document.documentElement.scrollWidth <= innerWidth`)
+	b.waitFor(t, `document.querySelector("h1").textContent === "発送のお知らせの送り直しの確認" && document.querySelector("main").textContent.includes("hanako@example.test") && document.querySelector(".card").textContent.includes("5555-6666-7777") && document.documentElement.scrollWidth <= innerWidth`)
 	// 確認の画面を開いている間に番号が変わると、送らずに今の中身を出し直す（TC-263）
 	if _, err := f.db.Exec(`UPDATE shop_parcels SET tracking_no = '5555-6666-8888'`); err != nil {
 		t.Fatal(err)
@@ -498,7 +498,7 @@ func TestCheckout_ShipAndNotify(t *testing.T) {
 	b.waitFor(t, `document.querySelector('[role="alert"]')?.textContent.includes("運送会社か送り状番号が変わりました。") && document.querySelector(".card").textContent.includes("5555-6666-8888") && document.documentElement.scrollWidth <= innerWidth`)
 	run(1)
 	b.do(t, chromedp.Click("main form button[type=submit]"))
-	b.waitFor(t, `document.body.textContent.includes("出荷の知らせの送信を受け付けました。") && !document.querySelector('a[href$="/resend"]')`)
+	b.waitFor(t, `document.body.textContent.includes("発送のお知らせの送信を受け付けました。") && !document.querySelector('a[href$="/resend"]')`)
 	run(2)
 	run(2)
 	if second := mail.sent()[1]; !strings.Contains(second, "送り状番号: 5555-6666-8888") || strings.Contains(second, "1111-2222-3333") {
@@ -519,9 +519,9 @@ func TestCheckout_ShipmentTakenBack(t *testing.T) {
 	openFirstOrder(t, b, f)
 	shipInBrowser(t, b, "1111-2222-3333")
 	b.do(t, chromedp.Click(".action-bar a.btn-primary"))
-	b.waitFor(t, `document.querySelector("main").textContent.includes("まだ送っていない出荷の知らせは取り消します（送りません）。")`)
+	b.waitFor(t, `document.querySelector("main").textContent.includes("まだ送っていない発送のお知らせは取り消します（送りません）。")`)
 	b.do(t, chromedp.Click(`input[name="status"][value="making"]`), chromedp.Click("main form button[type=submit]"))
-	b.waitFor(t, `document.body.textContent.includes("まだ送っていなかった出荷の知らせは取り消しました。") && `+shipmentCell+` === "取り消し（発送済みから戻したため）"`)
+	b.waitFor(t, `document.body.textContent.includes("まだ送っていなかった発送のお知らせは取り消しました。") && `+shipmentCell+` === "取り消し（発送済みから戻したため）"`)
 	if err := f.shop.RunMailOnce(context.Background()); err != nil || len(mail.sent()) != 0 {
 		t.Errorf("%v, %d mails, want 0", err, len(mail.sent()))
 	}
@@ -589,7 +589,7 @@ func TestCheckout_NoticeFailsAndIsSentByHand(t *testing.T) {
 	b.do(t, siteCookie(f.origin, admin), chromedp.Navigate(f.origin+"/admin/shop/orders"))
 	b.waitFor(t, `document.querySelector("tbody tr") && document.querySelector("tbody tr").textContent.includes("送信に失敗")`)
 	b.do(t, chromedp.Click("tbody tr a"))
-	b.waitFor(t, `document.querySelector(".alert-warning") && document.querySelector(".alert-warning").textContent.includes("ご注文受付のお知らせ（承諾等の通知）を送れませんでした。")`)
+	b.waitFor(t, `document.querySelector(".alert-warning") && document.querySelector(".alert-warning").textContent.includes("ご注文受付のお知らせを送れませんでした。")`)
 	// キーボードで注意書きのリンクからひな形へ移れ、狭い幅でも画面からはみ出さない（移った位置は1px未満の丸めのずれを許す）
 	b.do(t, chromedp.EmulateViewport(360, 640), chromedp.Click(`.alert-warning a[href="#acceptance-template"]`))
 	b.waitFor(t, `(() => { const r = document.getElementById("acceptance-template").getBoundingClientRect(); return r.top > -1 && r.top < innerHeight && r.left >= 0 && r.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth; })()`)

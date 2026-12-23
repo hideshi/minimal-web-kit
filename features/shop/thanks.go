@@ -9,6 +9,8 @@ import (
 // thanksView は、完了の案内（SCR-4）で、始めたブラウザの注文について出す中身です。
 type thanksView struct {
 	ownOrder
+	Total        string
+	Shipping     string
 	ShipmentMail bool // 発送のお知らせを送る設定で、同意がある（送るかは、発送済みにした時の設定で決まる）
 }
 
@@ -25,7 +27,7 @@ func (f *Feature) handleThanks(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if found {
-			data["Order"] = thanksView{ownOrder: o, ShipmentMail: o.Consent && o.NeedsAddress && f.cfg.ShipmentMail}
+			data["Order"] = thanksView{ownOrder: o, Total: yen(o.TotalYen), Shipping: yen(o.ShippingYen), ShipmentMail: o.Consent && o.NeedsAddress && f.cfg.ShipmentMail}
 			data["Title"] = "ご注文ありがとうございます"
 			switch o.Status {
 			case "pending":
