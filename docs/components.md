@@ -130,7 +130,7 @@ func (f *Feature) handleSave(w http.ResponseWriter, r *http.Request) {
 | 読み上げ専用 | `visually-hidden` | 画面には出さず、読み上げソフトにだけ伝える文字（表の中の入力欄のラベル等） |
 | 開閉 | `faq-list`、`faq-item`、`faq-answer` | `<details>` と組み合わせる |
 
-**表の横スクロール**: 表はまず折り返して画面に収め、列の下限の合計が画面より広いときだけ `table-container` の中で横に動かします。CSSだけでは「何px超えたら」と判定できないため、しきい値は列の下限で決めます。
+**表の横スクロール**: `table-container` の枠の中に、枠の外へはみ出して見せる部品（絶対位置の一覧など）を置きません。枠で切られるためです。表はまず折り返して画面に収め、列の下限の合計が画面より広いときだけ `table-container` の中で横に動かします。CSSだけでは「何px超えたら」と判定できないため、しきい値は列の下限で決めます。
 
 - 列の下限は `--table-col-min`（3.75em）、表の中の入力欄の列は `--table-input-min`（10rem）、数量の選択は `--table-qty-min`（4.5em）。どれも `style.css` の `:root` にあり、値を変えるのはここだけです。列ごとに幅を指定しません。
 - 日時は、日付と時刻の間でだけ折り返します。
