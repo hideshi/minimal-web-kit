@@ -555,7 +555,7 @@ SQLite。`PRAGMA foreign_keys = ON` を前提にする（Core の前提と同じ
 1. 送信の意図（`shop_mails` の行）は、業務のデータ（支払い済みにする、発送済みにする）と同じトランザクションで作る。
 2. 状態の正本は `shop_mails`。実行の権利は `UPDATE shop_mails SET lease_until = 今+5分, attempts = attempts+1 WHERE id = ? AND status = 'waiting' AND attempts < 6 AND next_at <= 今 AND (lease_until IS NULL OR lease_until < 今)` で取り、1行を更新できた者だけが送る。権利の時刻を過ぎたのに `attempts` が上限（6）に達した `waiting` の行（上限の回で送り始めた担当が落ちた）は、拾い出しのときに送らずに `failed` にする（`UPDATE ... SET status = 'failed' WHERE status = 'waiting' AND attempts >= 6 AND lease_until < 今` に、権利を取る更新と同じ注文の状態の条件を入れる。L-10 の `kind` は `abandoned`、`final` は true。Q-39）。注文の状態の条件に当たらない行（承諾等の通知で注文がキャンセル、出荷の知らせで注文が発送済みでない）は、`failed` でなく `cancelled` にする（SHOP-INV-64・SHOP-INV-69 が先。キャンセルした注文に失敗の印とひな形を出さない。レビューの TK-10）。出荷の知らせは、同じ更新の条件に「注文が発送済み」を入れる（SHOP-INV-64）。承諾等の通知は「注文がキャンセルでない」を入れ、キャンセルなら行を `cancelled` にして送らない（SHOP-INV-69、Q-36 の P-5）。
 3. 実行の回数の保証: 少なくとも1回（送信サービスに冪等キーが無い。PS-30・PS-35）。送信サービスが受け付けたのに応答が届かない（時間切れ）と、次の試行で2通目が送られうる。CL-7 は時間切れを一時的な失敗としているので、この保証のまま送り直す（人が採った。Q-35）。
-4. 再試行: 一時的（CL-7）なら、試行の間隔を 1分、5分、30分、2時間、6時間 と広げ、最初の送信と5回の送り直し（計6回）で止める（SHOP-INV-44）。429 で相手が待ち時間を示せば、間隔と比べて長い方。恒久的か上限で `failed`。
+4. 再試行: サーバーを起動したときは、待っている行の `next_at` を今にして、次の時刻を待たずに試す（回数は戻さない。相手が待ち時間を示した行（`last_failure` が `rate_limited`）は早めない。Q-73）。一時的（CL-7）なら、試行の間隔を 1分、5分、30分、2時間、6時間 と広げ、最初の送信と5回の送り直し（計6回）で止める（SHOP-INV-44）。429 で相手が待ち時間を示せば、間隔と比べて長い方。恒久的か上限で `failed`。
 5. 見せる導線: `failed` は注文の一覧と詳細の失敗の印（AC-50・59）。運営者はひな形（MSG-5）で自分で知らせて「自分で知らせた」を記録する（TR-19）。
 6. 結果が分からないもの: 上の3のとおり、時間切れも一時的として送り直す。送信サービスが受け付けた後、結果の保存の前に担当が落ちた場合も同じで、2通目が送られうる（形式モデルの I-3 で確かめた）。止める合図の直前に送り始め、Stripe の読み取り（5秒まで）と送信（10秒まで）が終了の待ち時間（10秒）を超えて、結果を残せなかった場合も同じ（R17-6）。担当が落ちて `lease_until` が過ぎた行も、同じく次の回に拾い直す（結果不明として隔離しない）。人の決定で「結果不明として送り直さない」を採ったら、時間切れと期限切れの権利を `failed`（種類 `unknown`）にし、運営者に自分で確かめてもらう。
 
@@ -713,8 +713,8 @@ CL-7 のとおり。接続できない・時間切れ・409・429・5xx と、�
 | L-7 | `shop order updated` | 運営者が注文の状態・運送会社・送り状番号・要確認・自分で知らせたを保存した | `action`（何をしたか。`edit`・`review`）、`order`、`account`（操作した管理者の識別子）、`from`、`to`（状態の語）、`parcels`（荷物の数） |
 | L-8 | `shop order update rejected` | 同じ送り状番号の照らし合わせで保存しなかった | `order`、`account`、`reason`（`shared_mismatch`・`shared_unreadable`・`shared_changed`）、`with`（相手の注文番号。複数なら「,」で並べる） |
 | L-9 | `shop mail sent` | 送信サービスが受け付けた | `order`、`mail`（`acceptance`・`shipment`）、`attempt` |
-| L-10 | `shop mail failed` | 送信の失敗（一時的・恒久的） | `order`、`mail`、`attempt`、`kind`（`temporary`・`permanent`・`undelivered`（受け付けた応答の中で、宛先に届かなかったと示された。Q-72）・`recipient_unreadable`・`abandoned`（上限の回で送り始めた担当が落ち、それ以上送らずに失敗にした。届いたかは分からない。送信サービスが受け付けた後、結果の保存の前に落ちたなら届いている（形式モデルの I-3）。Q-39））、`status`、`final`（`failed` にしたなら true） |
-| L-11 | `shop mail resend requested`・`shop mail cancelled`・`shop mail marked manual` | 運営者の送り直し、発送済みから戻した取り消し、自分で知らせた | `order`、`mail`、`account`（運営者の操作なら） |
+| L-10 | `shop mail failed` | 送信の失敗（一時的・恒久的） | `order`、`mail`、`attempt`、`kind`（`temporary`・`rate_limited`（429 で相手が待ち時間を示した。Q-74）・`permanent`・`undelivered`（受け付けた応答の中で、宛先に届かなかったと示された。Q-72）・`recipient_unreadable`・`abandoned`（上限の回で送り始めた担当が落ち、それ以上送らずに失敗にした。届いたかは分からない。送信サービスが受け付けた後、結果の保存の前に落ちたなら届いている（形式モデルの I-3）。Q-39））、`status`、`final`（`failed` にしたなら true） |
+| L-11 | `shop mail queued`（注文をキャンセルから戻し、取り消した承諾等の通知を待ちに戻した。Q-74）・`shop mail resend requested`・`shop mail cancelled`・`shop mail marked manual` | 運営者の送り直し、発送済みから戻した取り消し、自分で知らせた | `order`、`mail`、`account`（運営者の操作なら） |
 | L-12 | `shop stripe read failed` | 詳細・照らし合わせ・送信の前の届け先の読み取りの失敗 | `order`、`stage`（`detail`・`compare`・`mail`）、`kind`、`status`、`code` |
 | L-13 | `shop sweep` | J-2〜J-5 の1回の終わり。消した・変えたものも失敗も無い回は出さない（TASK-10。Core の放置セッションの片づけと同じ） | `expired`、`paid`、`unbound`、`purged`（J-4。TASK-17 で足す）、`events`、`failed`（件数）。失敗があれば、最初の失敗の `kind`・`status`・`code`（L-2 と同じ） |
 | L-14 | `shop settings changed` | 送料の設定の保存・削除・見本での置き換え | `account`、`target`（`method`・`class`・`zone`・`rate`・`preset`）、`action` |
