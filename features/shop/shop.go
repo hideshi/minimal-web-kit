@@ -150,6 +150,8 @@ func (f *Feature) Name() string { return "shop" }
 func (f *Feature) Init(db *sql.DB) error {
 	cfg, err := LoadConfig(os.Getenv)
 	if err != nil {
+		// 理由は設定の名前と形だけで、値とパスを含まない（ほかの機能と同じ出し方）
+		f.logger.Error("shop config invalid", slog.String("reason", err.Error()))
 		return err
 	}
 	if cfg.OriginDiffersFromSite {
@@ -221,4 +223,7 @@ func (f *Feature) RegisterIsolatedRoutes(mux *web.IsolatedMux) {
 func (f *Feature) CatalogExtension() features.CatalogExtension { return f.ext }
 
 // MissingCatalog は、カタログが無い構成で起動を止めるエラーです。
-func (f *Feature) MissingCatalog() error { return errNoCatalog }
+func (f *Feature) MissingCatalog() error {
+	f.logger.Error("shop config invalid", slog.String("reason", errNoCatalog.Error()))
+	return errNoCatalog
+}

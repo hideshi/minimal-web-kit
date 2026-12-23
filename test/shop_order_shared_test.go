@@ -34,10 +34,21 @@ func newSharedShop(t *testing.T) *sharedShop {
 	return newSharedShopHooks(t, func(*shop.TestHooks) {})
 }
 
+// newSharedShopEnv は、設定を重ねて起動します。
+func newSharedShopEnv(t *testing.T, env map[string]string) *sharedShop {
+	t.Helper()
+	return newSharedShopWith(t, checkoutOpts{env: env}, func(*shop.TestHooks) {})
+}
+
 func newSharedShopHooks(t *testing.T, more func(*shop.TestHooks)) *sharedShop {
 	t.Helper()
+	return newSharedShopWith(t, checkoutOpts{}, more)
+}
+
+func newSharedShopWith(t *testing.T, o checkoutOpts, more func(*shop.TestHooks)) *sharedShop {
+	t.Helper()
 	s := &sharedShop{}
-	s.checkoutShop = newCheckoutShopHooks(t, checkoutOpts{}, func(h *shop.TestHooks) {
+	s.checkoutShop = newCheckoutShopHooks(t, o, func(h *shop.TestHooks) {
 		more(h)
 		h.BeforeOrderSave = func() {
 			if s.hook != nil {

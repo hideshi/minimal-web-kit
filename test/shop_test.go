@@ -91,6 +91,7 @@ type shopRun struct {
 	shop    *shop.Feature
 	err     error
 	logs    *bytes.Buffer
+	core    *store.SQLiteStore
 }
 
 // bootShop は、startShop の中身です。withShop が偽なら物販を登録しません（カタログだけのサイト）。
@@ -130,7 +131,7 @@ func bootShop(t *testing.T, s shopStart, withShop bool) shopRun {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { core.Close() })
-	run := shopRun{db: core.DB(), logs: logs}
+	run := shopRun{db: core.DB(), logs: logs, core: core}
 	reg := features.NewRegistry()
 	reg.Register(auth.NewFeature(logger))
 	if !s.withoutCatalog {
@@ -242,9 +243,12 @@ func TestShop_PrerequisitesRequired(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			_, err, _ := startShop(t, c.start)
+			_, err, logs := startShop(t, c.start)
 			if err == nil {
 				t.Fatal("started without a prerequisite")
+			}
+			if !strings.Contains(logs, "shop config invalid") || !strings.Contains(logs, c.want) {
+				t.Errorf("the log does not name %s:\n%s", c.want, logs)
 			}
 			if !strings.Contains(err.Error(), "config_invalid") || !strings.Contains(err.Error(), c.want) {
 				t.Errorf("error = %v, want config_invalid naming %s", err, c.want)

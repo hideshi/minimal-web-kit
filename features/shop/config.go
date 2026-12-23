@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -52,8 +53,10 @@ type Config struct {
 	OrderPrefix string
 	// SiteAdminOrders は、注文の管理をサイト管理者にも開くかです（S-7。既定はシステム管理者だけ。SHOP-INV-31）。
 	SiteAdminOrders bool
-	keys            stripeKeys
-	mail            mailSettings
+	// RetentionDays は、終わった注文（発送済み・受け渡し済み・キャンセル）を、最後の更新から残す日数です（S-8。0 なら自動で消さない。SHOP-INV-49）。
+	RetentionDays int64
+	keys          stripeKeys
+	mail          mailSettings
 }
 
 // 承諾等の通知を送る範囲（CL-3）。
@@ -139,8 +142,11 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 // defaultOrderPrefix は、注文番号の接頭辞の既定です（S-5）。
 const defaultOrderPrefix = "ORD-"
 
-// loadCheckoutSettings は、決済の開始と注文の管理が使う設定（S-3・S-5・S-7）を読みます。
-// 不変条件: SHOP-INV-31、SHOP-INV-53、SHOP-INV-67
+// maxRetentionDays は、注文を残す日数の上限です（100年）。桁の多い値で時刻の計算があふれ、新しい注文まで消えるのを防ぎます。
+const maxRetentionDays = 36500
+
+// loadCheckoutSettings は、決済の開始と注文の管理が使う設定（S-3・S-5・S-7・S-8）を読みます。
+// 不変条件: SHOP-INV-31、SHOP-INV-49、SHOP-INV-53、SHOP-INV-67
 func (cfg *Config) loadCheckoutSettings(getenv func(string) string) error {
 	switch getenv("SHOP_STRIPE_LINK") {
 	case "", "off":
@@ -155,6 +161,13 @@ func (cfg *Config) loadCheckoutSettings(getenv func(string) string) error {
 		cfg.SiteAdminOrders = true
 	default:
 		return configError("SHOP_ORDER_ROLES", "must be admin or admin,site_admin")
+	}
+	if raw := getenv("SHOP_ORDER_RETENTION_DAYS"); raw != "" {
+		days, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || days < 1 || days > maxRetentionDays || raw[0] == '+' {
+			return configError("SHOP_ORDER_RETENTION_DAYS", "must be a whole number of days from 1 to 36500")
+		}
+		cfg.RetentionDays = days
 	}
 	cfg.OrderPrefix = getenv("SHOP_ORDER_PREFIX")
 	if cfg.OrderPrefix == "" {

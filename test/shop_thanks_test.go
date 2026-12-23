@@ -31,11 +31,19 @@ func thanksPath(sessionID string) string {
 	return "/shop/thanks?session_id=" + url.QueryEscape(sessionID)
 }
 
-// thanks は、完了の案内を開き、保存させず、Cookie もスクリプトも無い 200 の画面であることを確かめて返します。
+// thanks は、完了の案内を開き、保存させず、スクリプトの無い 200 の画面であることと、Cookie を新しく発行しない（持っている Cookie の
+// 期限を延ばすだけ。Q-59）ことを確かめて返します。
 func (b *shopBrowser) thanks(sessionID string) string {
 	b.e.t.Helper()
+	before := b.cookie
 	w := b.get(thanksPath(sessionID))
-	if w.Code != http.StatusOK || !strings.Contains(w.Header().Get("Cache-Control"), "no-store") || len(w.Header().Values("Set-Cookie")) != 0 {
+	issued := false
+	for _, c := range w.Result().Cookies() {
+		if c.Value != "" && (before == nil || c.Name != before.Name || c.Value != before.Value) {
+			issued = true
+		}
+	}
+	if w.Code != http.StatusOK || !strings.Contains(w.Header().Get("Cache-Control"), "no-store") || issued {
 		b.e.t.Fatalf("thanks = %d, Cache-Control %q, Set-Cookie %q", w.Code, w.Header().Get("Cache-Control"), w.Header().Values("Set-Cookie"))
 	}
 	body := w.Body.String()
@@ -382,7 +390,7 @@ func TestShopSweep_ExpiredOrders(t *testing.T) {
 	if l := e.logLines("shop order expired"); len(l) != 2 || !strings.Contains(l[1], "order="+number+" via=sweep") {
 		t.Errorf("L-6 = %q", l)
 	}
-	if s := e.logLines("shop sweep"); len(s) != 1 || !strings.Contains(s[0], "expired=1 paid=0 unbound=0 events=0 failed=0") {
+	if s := e.logLines("shop sweep"); len(s) != 1 || !strings.Contains(s[0], "expired=1 paid=0 purged=0 unbound=0 events=0 failed=0") {
 		t.Errorf("L-13 = %q", s)
 	}
 	if strings.Contains(e.run.logs.String(), "cs_test_") {

@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
+	"strings"
 	"time"
 
 	"minimal-web-kit/internal/store"
@@ -59,6 +61,7 @@ func (sm *SessionManager) ValidateCSRFToken(sessionToken, token string) bool {
 
 // ResolveOwner はCookieが存在する場合にのみOwnerIDを解決し、コンテキストに設定します。
 // Cookieが存在しない場合や公開ページへのアクセスでは、DB行の作成やSet-Cookieは一切行いません。
+// 有効なCookieは、同じ値で期限を延ばします（ブラウザの期限を、サーバーの側の「最終アクセスから30日」と合わせる）。
 // 未知・不正・失効済みのCookieが送られた場合はCookieを削除し、固定化攻撃を防ぎます。
 func (sm *SessionManager) ResolveOwner(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -83,6 +86,7 @@ func (sm *SessionManager) ResolveOwner(next http.Handler) http.Handler {
 			return
 		}
 
+		sm.setSessionCookie(w, cookie.Value)
 		csrfToken := sm.GenerateCSRFToken(cookie.Value)
 		ctx := context.WithValue(r.Context(), ownerIDContextKey, ownerID)
 		ctx = context.WithValue(ctx, csrfTokenContextKey, csrfToken)
@@ -118,19 +122,34 @@ func (sm *SessionManager) EnsureSession(w http.ResponseWriter, r *http.Request) 
 		return "", "", fmt.Errorf("create session in store: %w", err)
 	}
 
-	c := &http.Cookie{ // #nosec G124 -- Secure は SECURE_COOKIE で決める（HTTPSの本番は true、手元のHTTPは false）。HttpOnly・SameSite は付けている
+	sm.setSessionCookie(w, token)
+
+	csrfToken := sm.GenerateCSRFToken(token)
+	return ownerID, csrfToken, nil
+}
+
+// setSessionCookie は、セッションのCookieを、今から30日の期限で設定します。
+func (sm *SessionManager) setSessionCookie(w http.ResponseWriter, token string) {
+	replaceSessionCookie(w, &http.Cookie{ // #nosec G124 -- Secure は SECURE_COOKIE で決める（HTTPSの本番は true、手元のHTTPは false）。HttpOnly・SameSite は付けている
 		Name:     sessionCookieName,
 		Value:    token,
 		Path:     "/",
 		HttpOnly: true,
 		Secure:   sm.secureFlag,
 		SameSite: http.SameSiteLaxMode,
-		MaxAge:   30 * 24 * 60 * 60, // 30日
+		MaxAge:   store.MaxSessionAgeSec,
+	})
+}
+
+// replaceSessionCookie は、この応答に前に付けたセッションのCookie（期限の延長か消去）を外してから c を付けます。
+// 1つの応答に、同じ名前のCookieを2つ載せないためです。
+func replaceSessionCookie(w http.ResponseWriter, c *http.Cookie) {
+	kept := slices.DeleteFunc(w.Header().Values("Set-Cookie"), func(v string) bool { return strings.HasPrefix(v, sessionCookieName+"=") })
+	w.Header().Del("Set-Cookie")
+	for _, v := range kept {
+		w.Header().Add("Set-Cookie", v)
 	}
 	http.SetCookie(w, c)
-
-	csrfToken := sm.GenerateCSRFToken(token)
-	return ownerID, csrfToken, nil
 }
 
 // GetOwnerID はコンテキストからOwnerIDを取り出します。
@@ -161,5 +180,5 @@ func (sm *SessionManager) ClearSessionCookie(w http.ResponseWriter) {
 		MaxAge:   -1,
 		Expires:  time.Unix(0, 0),
 	}
-	http.SetCookie(w, c)
+	replaceSessionCookie(w, c)
 }

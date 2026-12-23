@@ -274,6 +274,18 @@ func takeOrderedFromCart(ctx context.Context, c *sql.Conn, owner string, orderID
 	return err
 }
 
+// PurgeOrders は、最後の更新が before より前の、終わった注文（発送済み・受け渡し済み・キャンセル）を、古い順に limit 件まで消し、消した数を
+// 返します（DD-7 の J-4）。要確認の印のある注文は残します。明細・送り状番号・メールの行は、外部キーで一緒に消えます。
+// 不変条件: SHOP-INV-48、SHOP-INV-49
+func (s *Store) PurgeOrders(ctx context.Context, before int64, limit int) (int64, error) {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM shop_orders WHERE id IN (SELECT id FROM shop_orders
+		WHERE status IN ('shipped', 'handed_over', 'cancelled') AND updated_at < ? AND needs_review = 0 ORDER BY updated_at LIMIT ?)`, before, limit)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
 // PurgeStripeEvents は、before より前に受けた出来事の記録を、古い順に limit 件まで消し、消した数を返します（DD-7 の J-5）。
 func (s *Store) PurgeStripeEvents(ctx context.Context, before int64, limit int) (int64, error) {
 	res, err := s.db.ExecContext(ctx, `DELETE FROM shop_stripe_events WHERE event_id IN (SELECT event_id FROM shop_stripe_events WHERE received_at < ? ORDER BY received_at LIMIT ?)`, before, limit)

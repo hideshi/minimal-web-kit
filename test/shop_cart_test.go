@@ -309,9 +309,9 @@ func TestShopCart_CookieOnlyWhenAdding(t *testing.T) {
 	if n := e.allLines(); n != 1 {
 		t.Errorf("cart lines = %d, want 1", n)
 	}
-	// 2回目は同じセッションを使い、Cookie を出し直さない
-	if w := b.add(a, "1"); len(w.Result().Cookies()) != 0 {
-		t.Error("the second add sets a cookie again")
+	// 2回目は同じセッションを使う。Cookie は同じ値で、期限だけを延ばす（Q-59）
+	if again := b.add(a, "1").Result().Cookies(); len(again) != 1 || again[0].Raw != cookies[0].Raw || e.count("SELECT count(*) FROM sessions") != sessions+1 {
+		t.Errorf("the second add: cookies %v, want the same one", again)
 	}
 }
 

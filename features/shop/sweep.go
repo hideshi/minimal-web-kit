@@ -8,9 +8,9 @@ import (
 	"time"
 )
 
-// 定期の片づけ（起動時と1時間ごと。DD-7 の J-2・J-3・J-5）の範囲です。残りは次の回に回します。
+// 定期の片づけ（起動時と1時間ごと。DD-7 の J-2〜J-5）の範囲です。残りは次の回に回します。
 const (
-	purgeRows           = 500              // 1回に消す・外す行の数（J-3・J-5）
+	purgeRows           = 500              // 1回に消す・外す行の数（J-3〜J-5）
 	stripeEventKeepDays = 30               // 受けた出来事の記録を残す日数（J-5）
 	ownerLinkSeconds    = 24 * 3600        // 注文と匿名の所有者の結びつきを、支払いから残す秒数（SHOP-INV-27）
 	sweepQueries        = 20               // 1回に Stripe へ照会する注文の数（J-2）
@@ -21,7 +21,8 @@ const (
 // sweepCount は、片づけ1回の件数と、最初の失敗です（L-13）。
 type sweepCount struct {
 	expired, paid, failed int
-	unbound, events       int64
+	unbound, purged       int64
+	events                int64
 	firstErr              error
 }
 
@@ -32,18 +33,24 @@ func (c *sweepCount) fail(err error) {
 	}
 }
 
-// Purge は、起動時と1時間ごとに Core から呼ばれ、注文と所有者の結びつきを外し、受けた出来事の記録と期限切れの注文を消します。
+// Purge は、起動時と1時間ごとに Core から呼ばれ、注文と所有者の結びつきを外し、保持の日数（設定したときだけ）を
+// 過ぎた終わった注文と、受けた出来事の記録と、期限切れの注文を消します。
 // 1つが失敗してもほかを続けます。返すのは DB の失敗だけで、Stripe に照会できなかったことは数えて次の回に照会し直します。
-// 不変条件: SHOP-INV-26、SHOP-INV-27
+// 不変条件: SHOP-INV-26、SHOP-INV-27、SHOP-INV-48、SHOP-INV-49
 func (f *Feature) Purge(ctx context.Context) error {
 	if f.store == nil {
 		return nil
 	}
 	now := f.now()
 	var c sweepCount
-	var unlinkErr, eventsErr error
+	var unlinkErr, purgeErr, eventsErr error
 	if c.unbound, unlinkErr = f.store.UnlinkOwners(ctx, now-ownerLinkSeconds, purgeRows); unlinkErr != nil {
 		c.fail(unlinkErr)
+	}
+	if f.cfg.RetentionDays > 0 {
+		if c.purged, purgeErr = f.store.PurgeOrders(ctx, now-f.cfg.RetentionDays*24*3600, purgeRows); purgeErr != nil {
+			c.fail(purgeErr)
+		}
 	}
 	if c.events, eventsErr = f.store.PurgeStripeEvents(ctx, now-stripeEventKeepDays*24*3600, purgeRows); eventsErr != nil {
 		c.fail(eventsErr)
@@ -52,14 +59,14 @@ func (f *Feature) Purge(ctx context.Context) error {
 	sweepErr := f.sweepOverdue(ctx, now, &c)
 	if c != (sweepCount{}) {
 		// 消したものも失敗も無い回は出さない（Core の放置セッションの片づけと同じ）
-		attrs := []any{slog.Int("expired", c.expired), slog.Int("paid", c.paid), slog.Int64("unbound", c.unbound), slog.Int64("events", c.events), slog.Int("failed", c.failed)}
+		attrs := []any{slog.Int("expired", c.expired), slog.Int("paid", c.paid), slog.Int64("purged", c.purged), slog.Int64("unbound", c.unbound), slog.Int64("events", c.events), slog.Int("failed", c.failed)}
 		if c.failed > 0 {
 			f.logger.Warn("shop sweep", append(attrs, failureAttrs(c.firstErr)...)...)
 		} else {
 			f.logger.Info("shop sweep", attrs...)
 		}
 	}
-	return errors.Join(unlinkErr, eventsErr, sweepErr)
+	return errors.Join(unlinkErr, purgeErr, eventsErr, sweepErr)
 }
 
 // sweepOverdue は、期限を過ぎた決済待ちの注文を1件ずつ Stripe に照会し、期限切れなら消し、支払われていれば通知の受け口と同じ反映をします
