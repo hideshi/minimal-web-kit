@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"slices"
 
 	"minimal-web-kit/internal/store"
 	"minimal-web-kit/internal/web/form"
@@ -294,6 +295,8 @@ type PrivacyNotice struct {
 	Rows  []PrivacyRow
 	// Internal は、ログインして使う人（社内の人）の情報に付ける。公開の /privacy には載せず、ログイン後の画面に出す
 	Internal bool
+	// UsesSession は、閲覧者の匿名セッションの Cookie を使う機能の節に付ける。Site の /privacy の「Cookie を発行しない」の文を合わせ、破棄の画面への案内を出す
+	UsesSession bool
 }
 
 // PrivacyRow は、PrivacyNotice の表の1行です。内容は docs/data-inventory.md と揃えます。
@@ -502,6 +505,7 @@ func (h *Handler) handlePrivacy(w http.ResponseWriter, r *http.Request, siteMode
 		"CanonicalPath": "/privacy",
 		"SiteMode":      siteMode,
 		"Notices":       h.privacy,
+		"UsesSession":   slices.ContainsFunc(h.privacy, func(n PrivacyNotice) bool { return n.UsesSession }),
 		"Contact":       h.contact,
 		"CSRFToken":     GetCSRFToken(r.Context()),
 	}

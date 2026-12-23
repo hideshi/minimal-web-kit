@@ -2,9 +2,9 @@
 
 型: 検証の記録と問題台帳（hideshi/agent-skills の `dev-formal-model-check`、`99e361c` の版）。工程 `formal-check` の成果物。
 
-- 人の依頼の記録: [questions.md](../questions.md) の Q-33（「いいよ、その3つで設計に進めて」。設計の後、`design-ok` の前に、3つの対象を TLA+ で検査する）。
-- 対象の版: [design.md](../design.md) のコミット `dd96480`（DD-1〜DD-13）に、I-1・I-2 の戻しと Q-35 の反映、Fable のレビュー（[review-brief-3.md](../review-brief-3.md)）の直しを入れた版。`Checkout.tla` は、レビューの D-1・D-19（前の決済の画面を終わらせる要求が拒まれたら状態を読む）に合わせて書き直し、2026-12-20 に検査し直した。`ShipMail.tla` は、Q-36 の P-4（取り消しの後にもう一度発送済みにしたら送る。TR-21）とレビューの D-5・D-20 に合わせて直し、2026-12-20 に検査し直した。`Tracking.tla` は、直した所（比べる相手を発送から30日の内に絞る。Q-36 の P-8）が同時の保存の性質に関わらない（相手の組の読み直しは同じ）ので、`dd96480` の時の結果のまま。実装はまだ無い。モデルは設計の判断に対応させた。設計か実装が変わったら、結果は古くなる。
-- 置き場所: 今は計画の中に置く。人が `design-ok` で採り、実装で確かめた後に、`docs/domain/` の下（続けて使う場所）へ移し、実装の箇所との対応を書き直す。
+- 人の依頼の記録: [questions.md](../../../plans/shop/questions.md) の Q-33（「いいよ、その3つで設計に進めて」。設計の後、`design-ok` の前に、3つの対象を TLA+ で検査する）。
+- 対象の版: [design.md](../../../plans/shop/design.md) のコミット `dd96480`（DD-1〜DD-13）に、I-1・I-2 の戻しと Q-35 の反映、Fable のレビュー（[review-brief-3.md](../../../plans/shop/review-brief-3.md)）の直しを入れた版。`Checkout.tla` は、レビューの D-1・D-19（前の決済の画面を終わらせる要求が拒まれたら状態を読む）に合わせて書き直し、2026-12-20 に検査し直した。`ShipMail.tla` は、Q-36 の P-4（取り消しの後にもう一度発送済みにしたら送る。TR-21）とレビューの D-5・D-20 に合わせて直し、2026-12-20 に検査し直した。`Tracking.tla` は、直した所（比べる相手を発送から30日の内に絞る。Q-36 の P-8）が同時の保存の性質に関わらない（相手の組の読み直しは同じ）ので、`dd96480` の時の結果のまま。実装はまだ無い。モデルは設計の判断に対応させた。設計か実装が変わったら、結果は古くなる。
+- 置き場所: 2026-12-23（TASK-18）に、計画の `docs/plans/shop/models/` からここへ移した。モデルと結果は移す前のまま。物販の決済・送信・送り状番号の動きを変えるときに、合わせて直して流し直す。
 
 ## 道具
 
@@ -44,16 +44,17 @@
 
 ## 実装との対応
 
-実装はまだ無い。モデルの操作は、設計の判断の次の箇所に対応する。実装の後に、関数の名前で書き直す。
+モデルの操作は、`features/shop/` の次の箇所に対応する（2026-12-23 に、コードを読んで対応を付けた）。モデルを実装に合わせた再検査はしていない。違うと分かっている所は、上の「仮定と抽象化」に書いた。
 
-| モデルの操作 | 設計の判断 |
-|---|---|
-| `Start`・`Expire`・`ReadPrev`・`AfterExpire`・`Create`・`Store`・`Redirect` | DD-8「決済の始め直し」の手順1〜5、DD-6 の SHOP-INV-55 の守り方 |
-| `Deliver` | DD-4「Stripe の通知の受け口」の4〜8（読み直した状態を、モデルでは Stripe の状態そのものとした） |
-| `Sweep` | DD-7 の J-2、DD-8 の問い16 |
-| `Ship`・`Revert`・`Resend`・`Manual` | DD-6 の同時の操作（取り消しの後にもう一度発送済みにする、を含む）、DD-7 の状態の遷移（TR-21） |
-| `Claim`・`Send`・`Commit`・`Crash`・`GiveUp` | DD-7 の中核の原則の2〜4 |
-| `Begin`・`Compare`・`Commit`・`Remove`（Tracking） | DD-6 の同時の操作の「同じ送り状番号の保存」 |
+| モデルの操作 | 実装 | 設計の判断 |
+|---|---|---|
+| `Start`・`Expire`・`ReadPrev`・`AfterExpire` | `handleCheckout`（`lockCheckout` の中）・`restart`・`expireSession`・`readSession`・`DeletePendingOrder` | DD-8「決済の始め直し」の手順1〜3 |
+| `Create`・`Store`・`Redirect` | `createSession`・`SavePendingOrder`・`compensate`・`handleCheckout` | DD-8 の手順4〜5、DD-6 の SHOP-INV-55 の守り方 |
+| `Deliver` | `handleStripeWebhook`・`applyEvent`・`MarkPaid`・`ExpirePending` | DD-4「Stripe の通知の受け口」の4〜8（読み直した状態を、モデルでは Stripe の状態そのものとした） |
+| `Sweep` | `Purge`・`sweepOverdue`・`OverduePending` | DD-7 の J-2、DD-8 の問い16 |
+| `Ship`・`Revert`・`Resend`・`Manual` | `SaveOrder`（`addShipment`・`cancelShipment`）・`ResendShipment`・`MarkMailManual` | DD-6 の同時の操作、DD-7 の状態の遷移（TR-21） |
+| `Claim`・`Send`・`Commit`・`Crash`・`GiveUp` | `RunMailOnce`・`ClaimMail`・`sendMail`・`FinishMail`・`AbandonMails` | DD-7 の中核の原則の2〜4 |
+| `Begin`・`Compare`・`Commit`・`Remove`（Tracking） | `handleSaveOrder`・`SharedOrders`・`compareShared`・`SaveOrder`（保存のトランザクションで `sharedOrders` を読み直す） | DD-6 の同時の操作の「同じ送り状番号の保存」 |
 
 ## 問題台帳
 

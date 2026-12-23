@@ -19,8 +19,10 @@ import (
 	"minimal-web-kit/features/auth"
 	"minimal-web-kit/features/catalog"
 	"minimal-web-kit/features/shop"
+	"minimal-web-kit/features/site"
 	"minimal-web-kit/internal/app"
 	"minimal-web-kit/internal/store"
+	"minimal-web-kit/internal/web"
 )
 
 // 物販の試験で使う作り物の鍵と識別子。本物の Stripe と送信サービスのものではない。
@@ -38,6 +40,7 @@ type shopStart struct {
 	webhookFile    string
 	apiBase        *string
 	siteURL        *string
+	withSite       bool              // サイト（公開のページ）も登録する
 	contact        bool              // お問い合わせの行き先を申告する機能も登録する
 	env            map[string]string // shopTestEnv の上に重ねる設定
 	hooks          *shop.TestHooks   // 時刻・乱数・Stripe の時間切れの差し替え（決済の試験。TASK-8）
@@ -145,6 +148,9 @@ func bootShop(t *testing.T, s shopStart, withShop bool) shopRun {
 		}
 		reg.Register(run.shop)
 	}
+	if s.withSite {
+		reg.Register(site.NewFeature(logger))
+	}
 	if s.contact {
 		reg.Register(shopFakeContact{})
 	}
@@ -156,6 +162,13 @@ func bootShop(t *testing.T, s shopStart, withShop bool) shopRun {
 	}
 	run.routes, run.err = app.BuildRoutes(core, reg, false, logger)
 	return run
+}
+
+// shopOtherNotice は、セッションの Cookie を使わない機能の、公開の説明です。
+const shopOtherNotice = "見本の機能で保存する情報"
+
+func (shopFakeContact) PrivacyNotices() []web.PrivacyNotice {
+	return []web.PrivacyNotice{{Title: shopOtherNotice}}
 }
 
 func writeShopKey(t *testing.T, dir, name, value string, perm os.FileMode) string {

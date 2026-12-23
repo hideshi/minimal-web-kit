@@ -134,7 +134,7 @@ func (f *Feature) handleSave(w http.ResponseWriter, r *http.Request) {
 
 - 列の下限は `--table-col-min`（3.75em）、表の中の入力欄の列は `--table-input-min`（10rem）、数量の選択は `--table-qty-min`（4.5em）。どれも `style.css` の `:root` にあり、値を変えるのはここだけです。列ごとに幅を指定しません。
 - 日時は、日付と時刻の間でだけ折り返します。
-- 長い文の列があり、5列以上で、狭い画面では列が細くなって縦長になる表には、`<table class="table-stack" role="table">` を使います（注文の一覧と明細）。幅40rem未満で1行が1枚のカードになり、「項目名　値」が縦に並びます。それ以上の幅ではふつうの表です。`td` に `data-label`（見出しと同じ文字。値に重ならないように6文字まで）を書き、`table`・`thead`・`tbody`・`tr`・`th`・`td` に `role`（`table`・`rowgroup`・`row`・`columnheader`・`cell`）を書きます（表示を変えると表の意味を失うブラウザがあるため）。
+- 長い文の列があり、5列以上か、長い文の列が2つ以上で、狭い画面では列が細くなって縦長になる表には、`<table class="table-stack" role="table">` を使います（注文の一覧と明細）。幅40rem未満で1行が1枚のカードになり、「項目名　値」が縦に並びます。それ以上の幅ではふつうの表です。`td` に `data-label`（見出しと同じ文字。値に重ならないように6文字まで）を書き、`table`・`thead`・`tbody`・`tr`・`th`・`td` に `role`（`table`・`rowgroup`・`row`・`columnheader`・`cell`）を書きます（表示を変えると表の意味を失うブラウザがあるため）。
 - 幅40rem未満では、セルの左右の余白を詰めます。
 - 目安は、幅600px以上で全部の表、幅360px以上で4列までの表が、横に動かずに収まることです。`make test-ui`（`test/browser/shots_test.go`）が同梱の管理画面の表で確かめます。
 - 本文の表（`richtext`）は、長いURLやコマンドを割らないよう、列の下限を6emのままにし、この目安の対象にしません。

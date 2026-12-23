@@ -364,6 +364,126 @@ sudo -u mwk sqlite3 /var/lib/minimal-web-kit/app.db 'DROP TABLE lending_lines; D
 
 消した値も、それまでのバックアップには、その保持の期間だけ残ります。
 
+## 物販を使う場合
+
+`make add-shop` は、カタログと管理者認証も有効にします。設定の名前・既定・範囲は README の環境変数の表が正本です。ここには、公開までの順番と、運用で気をつけることを書きます。Stripe の画面の名前は変わることがあります（2026-12-23 に公式の資料で確認。実際の画面では確かめていません）。
+
+### Stripe の準備
+
+テスト環境（sandbox）で 1〜4 を済ませて一通り確かめてから、本番の環境で同じことを繰り返します。鍵と署名の秘密は、環境ごとに別です。
+
+1. **口座**: 入金を受ける口座の通貨を円にします。支払いの最低額（50円）は円の口座のときの値で、ほかの通貨では、それより高い額の注文も Stripe に断られることがあります。
+2. **秘密鍵**: [API キー](https://docs.stripe.com/keys/restricted-api-keys)の画面で、権限を絞った鍵を作ります。全部の権限を持つ鍵は使いません。サイトが呼ぶのは、決済の画面（Checkout Session）の作成・終了・読み取りだけなので、その「書き込み」（読み取りを含む）から始めます。テスト環境でログに `kind=auth` が出たら、Stripe の画面でその鍵の要求の記録を開き、足りないと書かれた権限だけを足します。
+3. **支払いの通知（Webhook）**: [通知の宛先](https://docs.stripe.com/webhooks)を作り、次のとおりにします。
+
+   | 項目 | 値 |
+   |---|---|
+   | 受け取る範囲 | 自分のアカウント |
+   | 形式 | **Snapshot**。Thin（画面でおすすめと出る方）は、このサイトでは読めません |
+   | API の版 | 選べるものでよい。サイトは、版で変わらない欄だけを読み、中身は自分の版（`features/shop/stripe.go` の `stripeAPIVersion`）で Stripe から読み直します |
+   | 出来事 | `checkout.session.completed` と `checkout.session.expired` の2つ |
+   | URL | `https://example.com/shop/stripe/webhook`（転送されない URL） |
+
+4. **鍵のファイル**: 秘密鍵と、宛先の画面に出る署名の秘密（`whsec_` で始まる）を、別々のファイルに1行で書きます。履歴に残さないよう、エディタで書きます。
+
+   ```sh
+   sudo install -m 0600 -o mwk -g mwk /dev/null /etc/minimal-web-kit/stripe-secret-key
+   sudo install -m 0600 -o mwk -g mwk /dev/null /etc/minimal-web-kit/stripe-webhook-secret
+   sudoedit /etc/minimal-web-kit/stripe-secret-key
+   sudoedit /etc/minimal-web-kit/stripe-webhook-secret
+   ```
+
+- **Stripe のアカウントを、このキットのほかのサイトと共有しないでください。** 通知はアカウントの全部の宛先に届くので、相手のサイトで支払いがあるたびに「注文の無い支払い」の知らせが届きます。
+- 扱う商品が Stripe の[禁止・制限の対象](https://stripe.com/legal/restricted-businesses)に当たらないかを、始める前に運営者が確かめます。
+
+### サイトの設定
+
+`/etc/minimal-web-kit/env` に足します。`SITE_URL` と、4節の `AUTH_ORIGIN` は同じオリジンにします。違うと起動しません。`AUTH_ORIGIN` を書き忘れると、カートの操作が全部断られます（起動のログに `shop config_warning` が出ます）。
+
+```sh
+SITE_URL=https://example.com
+SHOP_STRIPE_SECRET_KEY_FILE=/etc/minimal-web-kit/stripe-secret-key
+SHOP_STRIPE_WEBHOOK_SECRET_FILE=/etc/minimal-web-kit/stripe-webhook-secret
+SHOP_STOCK_LEAD_TIME="ご入金の確認後、3日以内に発送します。"
+SHOP_LEGAL_PAGE_PATH=/legal
+# 注文に関するメールを送る場合（送らないなら SHOP_ACCEPTANCE_MAIL=none だけを書く）
+SHOP_ACCEPTANCE_MAIL=made_to_order
+SHOP_SHIPMENT_MAIL=on
+SHOP_MAIL_FROM=shop@example.com
+SHOP_SELLER_NAME="販売業者の名称"
+SHOP_SELLER_ADDRESS="販売業者の住所"
+SHOP_SELLER_PHONE="販売業者の電話番号"
+MAIL_PROVIDER=sendgrid
+MAIL_API_KEY_FILE=/etc/minimal-web-kit/mail-api-key
+```
+
+- **メールの送信サービス**: 送信に使うドメインを、サービスの側で登録・認証しておきます。鍵は、メールを送る権限だけにします。Cloudflare Email Service は、お客さんに送るには有料の Workers のプランが要り、2026-12-19 に見た時点で公開ベータです。`MAIL_CLOUDFLARE_ACCOUNT_ID` も要ります。
+- **特定商取引法に基づく表記**のページを作り、`SHOP_LEGAL_PAGE_PATH` のパスで開けることを確かめます。中身は運営者が決めます。
+- **プライバシーポリシー**: `/privacy` に、カートの Cookie、注文の記録、Stripe、メールの送信サービスの説明が、設定のとおりに自動で載ります。これは雛形です。利用目的、外国の事業者の扱い、窓口などは `minimal-web-kit-privacy` のスキルで運営者が決めます。
+- **お問い合わせ**: 配送やキャンセルの相談を受ける窓口が要ります。`make add-contact` か外部のフォームを有効にします。
+
+起動したら、管理画面の「送料の管理」で、受け取り方・地域・送料の表を作ります。足りない設定はその画面に出ます。カタログの項目に価格を付けると、カートに入れられるようになります。
+
+### 公開の前に確かめる
+
+テスト環境の鍵で、[テスト用のカード](https://docs.stripe.com/testing)を使って通します。
+
+1. カートから決済へ進み、支払う。完了の案内に注文番号が出て、管理画面の「注文の管理」に「支払い済み」で載る。
+2. 注文の詳細に届け先が出る。選んだ都道府県と届け先が同じなら、要確認の印が付かない。同じなのに印が付くときは、Stripe が返す都道府県の書き方をサイトが読めていません。読めない注文には印が付くので、発送の前に詳細で届け先を見て外します。
+3. 支払わずに閉じた注文が、決済の画面の期限（60分）の後に消える。
+4. メールを送る設定なら、受付と発送のお知らせが届く。
+5. 決済の画面に、カードのほかの支払い方法が出ない。
+
+確かめたら、鍵と署名の秘密を本番のものに替えます。テストの注文が残らないよう、公開用のデータベースは分けておくと確実です。
+
+### 前段の回数の制限（推奨）
+
+「決済へ進む」（`/cart/checkout`）は、押すたびに Stripe を呼びます。サイトには、IP ごとの回数の上限がありません。連打や機械の送信は、リバースプロキシや CDN で抑えます（例: 同じ IP から `/cart/checkout` へ10秒に5回まで）。`/shop/stripe/webhook` は**絞りません**（6節の表）。カートと完了の案内（`/cart`・`/shop/`）は、前段でキャッシュさせません。
+
+### Stripe Link
+
+Link は、カードと届け先を Stripe に保存し、次の買い物で自動で入れる、Stripe のサービスです。このキットは**既定で止めています**。カードのほかの支払い方法を足すものではなく、注文の処理も変わりません。
+
+- **利点**: 2回目からの入力が減る。ほかのサイトで Link に登録した人も使える。手数料はカードと同じ。
+- **欠点**: Stripe が、メールアドレスや Cookie で Link の利用者を見分ける。Link の利用者の取引の情報を、Stripe が特典の案内などに使うことがある（利用者は Link の設定で止められる）。お客さんに、このサイトのほかにもう1つのサービスの説明が要る。
+- **有効にする**: (1) 先にテスト環境で、Stripe の管理画面の[支払い方法の設定](https://docs.stripe.com/payments/link/checkout-link)で Link を有効にし、`SHOP_STRIPE_LINK=on` で起動する。(2) 決済の画面に Link の案内が出ること、Link で払っても注文が「支払い済み」になること、注文の詳細に届け先が出ること、日本のお客さんに見える文を確かめる。テスト環境の Link に本物の情報を入れない。(3) プライバシーポリシーに、Link での Stripe の情報の扱いを書くかを運営者が決める（`/privacy` の Stripe の行には、1文が自動で足されます）。(4) 本番で同じ設定をして再起動する。
+- **止める**: `SHOP_STRIPE_LINK=off` にするか、行を消して再起動する。その後に作る決済の画面には出ない。すでに開いている画面には、期限（60分）まで残る。お客さんが Link に保存した情報は Stripe にあり、消すのはお客さん本人。
+
+### 運用で見るもの
+
+ログは `journalctl -u minimal-web-kit` で見ます。「運営者への通知」で届くのは、注文の新着と、注文の無い支払いの件数だけです。次の表のほかの行は、届きません。
+
+| ログ | 意味と、すること |
+|---|---|
+| `shop payment without order` | 支払いがあったのに、注文がデータベースに無い。欄の `session`（決済の画面の識別子）と `order`（注文番号）で、Stripe の管理画面の支払いを探し、お客さんに連絡して、発送か返金を決める。バックアップから戻した後にも起きる |
+| `shop order expired` の `via=missing` | 期限から3日たっても、Stripe に決済の画面が無かったので、決済待ちの注文を消した。鍵を替えた覚えが無ければ、鍵とアカウントが正しいかを確かめる |
+| `shop sweep` の `failed` が続く | 期限切れの注文を Stripe に確かめられていない。`kind=auth` は鍵か権限、`network`・`timeout` は通信、`rate_limited` は回数の制限。1回だけなら、次の回（1時間後）が続きをする |
+| `shop webhook rejected` の `reason=signature` | 署名の秘密が合わない。続くなら、宛先の画面の秘密とファイルを照らす。`timestamp` はサーバーの時計のずれ |
+| `shop webhook failed` | Stripe から読み直せないか、保存に失敗した。Stripe が最大3日、送り直す。直した後は、Stripe の画面から送り直すこともできる |
+| `shop checkout failed` | お客さんが決済へ進めなかった。`kind=auth` なら、鍵か権限 |
+| `shop mail failed` の `final=true` | もう送り直さない。注文の詳細に「失敗」と出るので、ご自分で知らせて「自分で知らせた」と記録する |
+| `shop retention` | 起動した時の、保持の日数と、消す対象の件数（下の「保持とバックアップ」） |
+
+### 鍵を替える
+
+- **署名の秘密**: Stripe の画面で新しい秘密に替えるとき、前の秘密をしばらく有効にしておけます。ファイルを書き換えて再起動した後に、前の秘密を止めます。
+- **秘密鍵**: 同じアカウントの新しい鍵を作り、ファイルを書き換えて再起動し、注文の詳細に届け先が出ることを確かめてから、前の鍵を止めます。
+- **別のアカウントや環境の鍵に替える**（テストから本番を含む）: 前のアカウントの注文の届け先は、読めなくなります。発送の終わっていない注文が無いときに替えます。替える前に決済の画面を開いたお客さんは、最長3日ほど、同じブラウザで決済へ進めません。
+
+### 保持とバックアップ
+
+- 注文は、既定では自動で消えません。帳簿や書類として残す期間は、運営者が決めます。`SHOP_ORDER_RETENTION_DAYS` を設定する前に、8節の複製を取ります。起動した時のログ（`shop retention` の `due`）が思った数と違えば、1時間の内に止めて直します。
+- 消した注文も、消す前の複製には、その複製の保持期間のあいだ残ります。届け先とメールアドレスは複製に入りません。ただし、注文が持つ Stripe の識別子と鍵があれば、Stripe から読めます。
+- 返金は Stripe の管理画面でします。注文を「キャンセル」にしても返金されません。
+
+### やめるとき
+
+`make remove-shop` で登録を外すと、表は残り、定期の片づけも止まります（消す日数を過ぎても残ります）。先に、発送の終わっていない注文を片づけ、Stripe の通知の宛先を消します。残した表を消すのは、バックアップを取り、残す期間の要る記録が無いことを確かめた後です。
+
+```sh
+sudo -u mwk sqlite3 /var/lib/minimal-web-kit/app.db 'DROP TABLE shop_mails; DROP TABLE shop_parcels; DROP TABLE shop_order_lines; DROP TABLE shop_orders; DROP TABLE shop_cart_lines; DROP TABLE shop_item_terms; DROP TABLE shop_rates; DROP TABLE shop_zone_prefectures; DROP TABLE shop_zones; DROP TABLE shop_methods; DROP TABLE shop_classes; DROP TABLE shop_stripe_events;'
+```
+
 ## 画像を使う場合
 
 `make add-media` は管理者認証も有効にします。画像はDBに入るため、書き込み先のフォルダは増えません。

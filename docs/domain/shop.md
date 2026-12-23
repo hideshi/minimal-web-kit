@@ -1,6 +1,6 @@
 # ドメインモデル: 物販（features/shop）
 
-物販の今の仕様の正本です。業務モデルと採らなかった案は [plans/shop/domain-model.md](../plans/shop/domain-model.md)、設計は [plans/shop/design.md](../plans/shop/design.md)、保存データは [data-inventory.md](../data-inventory.md) の16節にあります。不変条件の番号（`SHOP-INV-n`）は業務モデルの番号をそのまま使い、扱いは `docs/domain/auth.md` と同じです。
+物販の今の仕様の正本です。業務モデルと採らなかった案は [plans/shop/domain-model.md](../plans/shop/domain-model.md)、設計は [plans/shop/design.md](../plans/shop/design.md)、保存データは [data-inventory.md](../data-inventory.md) の16節、二重の支払い・送信・送り状番号の形式モデルと検査の結果は [models/shop/](models/shop/README.md) にあります。不変条件の番号（`SHOP-INV-n`）は業務モデルの番号をそのまま使い、扱いは `docs/domain/auth.md` と同じです。
 
 物販は作っている途中です。この文書には、実装とテストのある規則だけを載せ、作業（[plans/shop/tasks.md](../plans/shop/tasks.md)）ごとに足します。SHOP-INV-13 はカートに入れられないことを除く部分（カートの作業で足す）です。
 
@@ -77,6 +77,7 @@
 | SHOP-INV-47 | Stripe の鍵と Webhook の署名の秘密は、所有者だけが読めるファイルから読む。物販を有効にして鍵のファイルに不備があると起動しない。値とパスをログに出さない | `LoadConfig`・`secretSetting` |
 | SHOP-INV-48 | 注文の記録は、既定は自動で消さない。保持の日数を設定すると、日数を過ぎた注文を自動で消す | `Purge`・`PurgeOrders` |
 | SHOP-INV-49 | 自動で消すのは終わった状態（発送済み・受け渡し済み・キャンセル）で、要確認の印の無い注文だけで、最後の更新から保持の日数を過ぎたもの。起動の時の片づけでは消さず、日数と対象の件数を記録に出して、次の回（1時間後）から消す。保持の日数は1〜36500の整数で、そうでなければ起動しない | `purgeOrders`・`PurgeOrders`・`loadCheckoutSettings` |
+| SHOP-INV-50 | 公開のプライバシーポリシーに、カートの Cookie と保持、注文の記録の項目と保持、Stripe と送信サービスへ渡す情報、注文が決済サービスの番号を持つことを、設定のとおりに載せる。カートの Cookie と食い違う文を出さない。物販が無いサイトには載せない | `PrivacyNotices`・`handlePrivacy` |
 | SHOP-INV-52 | 行の小計は項目の今の価格×数量、商品の合計は買える行の小計の和、合計は商品の合計＋送料。カートに入れた時の価格は計算に使わない | `LineSubtotal`・`ItemsTotal`・`Total` |
 | SHOP-INV-55 | 1つのカート（匿名の所有者）に、決済待ちの注文は1つだけ。同じ所有者の「決済へ進む」は1つずつ処理する（前の要求を待つのは決めた時間まで）。決済待ちの注文があれば、前の決済の画面を終わらせ、前の注文を消してから新しく作る。終わらせられなければ状態を読み、期限切れなら消して進み、支払い済みなら作らずに「お支払いの確認中」を出し、開いているか読めなければ作らない。終わらせてから前の注文を消すまでの間に支払いが反映されていたら、支払い済みの注文を残して、同じく作らない | `idx_shop_orders_pending_owner`・`lockCheckout`・`restart`・`PendingOrder`・`DeletePendingOrder` |
 | SHOP-INV-53 | 注文番号は、設定の接頭辞に、暗号の乱数で選んだ8文字（数字と英大文字から 0・O・1・I を除いた32種）を付けたものとし、注文ごとに一意にする。連番にしない。ぶつかったら作り直し、3回までにする（決済の画面を作る前に確かめる） | `newOrderNumber`・`freshOrderNumber`・`shop_orders.number` の一意 |

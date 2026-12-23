@@ -35,7 +35,7 @@
 | TASK-15 | 承諾等の通知の規則（作る・取り消す・戻す・ひな形） | AC-5、AC-14、AC-47、AC-48、AC-49、AC-69、AC-84、AC-86、AC-88 | なし | E2E-1、E2E-9、TC-60、TC-95、TC-96、TC-101、TC-138、TC-139、TC-141、TC-142、TC-157、TC-158、TC-164、TC-166、TC-165、TC-199、TC-209、TC-210、TC-211、TC-212、TC-189、TC-252、TC-253、TC-254、TC-255、TC-256、TC-257、TC-258、TC-259 | TASK-7、TASK-10、TASK-12、TASK-14 | 進行中 | なし |
 | TASK-16 | 出荷の知らせ | AC-14、AC-42、AC-51、AC-54、AC-56、AC-57、AC-58、AC-59、AC-64、AC-68、AC-72、AC-83 | なし | E2E-2、E2E-3、E2E-10、TC-119、TC-125、TC-143、TC-144、TC-145、TC-146、TC-147、TC-148、TC-149、TC-150、TC-151、TC-152、TC-156、TC-161、TC-162、TC-163、TC-170、TC-182、TC-198、TC-207、TC-260、TC-261、TC-262、TC-263 | TASK-10、TASK-12、TASK-14 | 進行中 | なし |
 | TASK-17 | 保持と削除（カートの行・注文の保持の日数） | AC-10、AC-52、AC-53 | なし | E2E-8、TC-21、TC-22、TC-175、TC-177、TC-178、TC-179、TC-180、TC-182、TC-264、TC-265、TC-266、TC-267 | TASK-6、TASK-12 | 進行中 | なし |
-| TASK-18 | プライバシーポリシーと残りの文書 | AC-45、AC-80、AC-82 | なし | TC-183、TC-184、TC-185 | TASK-15、TASK-16、TASK-17 | 未着手 | なし |
+| TASK-18 | プライバシーポリシーと残りの文書 | AC-45、AC-80、AC-82 | なし | TC-183、TC-184、TC-185、TC-268 | TASK-15、TASK-16、TASK-17 | 進行中 | なし |
 | TASK-19 | 横断の確かめ（全部の流れを通すカナリア・ログ・画面の型・キーボード） | AC-42 | なし | TC-181、TC-182、TC-186、TC-187、TC-208 | TASK-10、TASK-13、TASK-15、TASK-16、TASK-17、TASK-20 | 未着手 | なし |
 
 ## 成果物と終わりの条件
@@ -146,7 +146,7 @@
 | REQ-9 | AC-44 | SHOP-INV-47、SHOP-INV-54 | TC-172、TC-173、TC-174 | TASK-1、TASK-7 |
 | REQ-10 | AC-45 | SHOP-INV-50 | TC-183 | TASK-18 |
 | REQ-10 | AC-80 | SHOP-INV-67 | TC-185 | TASK-18 |
-| REQ-10 | AC-82 | SHOP-INV-50 | TC-184 | TASK-18 |
+| REQ-10 | AC-82 | SHOP-INV-50 | TC-184、TC-268 | TASK-18 |
 | REQ-11 | AC-46 | SHOP-INV-5 | TC-9、TC-10 | TASK-2、TASK-6 |
 | REQ-11 | AC-47 | SHOP-INV-37、SHOP-INV-38 | E2E-1、TC-73、TC-74、TC-75 | TASK-7、TASK-8、TASK-15 |
 | REQ-11 | AC-48 | SHOP-INV-37、SHOP-INV-39 | E2E-1、TC-138、TC-139、TC-140、TC-165、TC-251、TC-254 | TASK-14、TASK-15 |
@@ -304,5 +304,6 @@ Fable のレビュー（[review-brief-5.md](review-brief-5.md) の結果。判�
 | TASK-16 の直し（review-brief-26、Q-79） | `0bbbe39` | R21-1・R21-3〜R21-5 の直し（R21-2 は DD-7 に記載、R21-6 は受け入れ）。`features/shop/` の `resend.go`・`mail_store.go`（`ResendShipment`）・`mail_view.go`（`resendLead`）・`order_edit.go`・`orders.go`・`views/admin_order.html`・`views/admin_order_resend.html`、`test/shop_shipment_test.go`・`test/shop_webhook_test.go`・`test/browser/checkout_test.go`、`docs/domain/shop.md`、上流の文書（DD-5〜DD-7、SCR-8〜SCR-10、TC-263） | [verification.md](verification.md) の「Q-79 の反映」 |
 | TASK-16 の試験の追加（監査） | `0196a88` | `test/shop_shipment_test.go`（TC-260 の、設定が「送らない」の部分） | [verification.md](verification.md) の「完了前の監査（TASK-16。2026-12-23）」 |
 | TASK-17 | `730b2fe` | `features/shop/` の `config.go`（S-8）・`order_store.go`（`PurgeOrders`）・`sweep.go`・`shop.go`（設定の不備のログ）、`internal/web/` の `session.go`・`views/privacy.html`、`internal/web/session_test.go`（新規。`TestSessionCookie_ExtendedOnUse`・`_NotIssuedByLooking`・`_DeletedOnce`）、`test/shop_retention_test.go`（新規。`TestShopRetention_*`・`TestShopCart_GoneAfterThirtyDays`・`_UseExtendsTheCookie`）、`test/` の `shop_test.go`・`shop_cart_test.go`・`shop_thanks_test.go`・`shop_order_shared_test.go`、`docs/domain/shop.md`・`docs/data-inventory.md`・`README.md`、上流の文書（DD-6・DD-7・DD-9、TC-175・TC-178・TC-180・TC-264・TC-265） | [verification.md](verification.md) の「TASK-17 保持と削除」 |
-| TASK-17 の直し（review-brief-28、Q-81） | `6c5309c` | R23-1・R23-2・R23-4 の直しと R23-3 の記載（R23-5 は受け入れ）。`features/shop/` の `sweep.go`（`purgeOrders`）・`order_store.go`（`CountDueOrders`）・`shop.go`、`internal/web/` の `public.go`・`session.go`・`session_test.go`（`TestSessionCookie_NeverInAPublicCache`）、`test/shop_retention_test.go`（`TestShopRetention_NothingIsRemovedAtStart`）、`README.md`・`docs/domain/shop.md`・`docs/data-inventory.md`、上流の文書（T-24、J-4、L-14、TC-177・TC-266・TC-267） | [verification.md](verification.md) の「Q-81 の反映」 |
+| TASK-17 の直し（review-brief-28、Q-81） | `6c5309c` | R23-1・R23-2・R23-4 の直しと R23-3 の記載（R23-5 は受け入れ）。`features/shop/` の `sweep.go`（`purgeOrders`）・`order_store.go`（`CountDueOrders`）・`shop.go`、`internal/web/` の `public.go`・`session.go`・`session_test.go`（`TestSessionCookie_NeverInAPublicCache`）、`test/shop_retention_test.go`（`TestShopRetention_NothingIsRemovedAtStart`）、`README.md`・`docs/domain/shop.md`・`docs/data-inventory.md`、上流の文書（T-24、J-4、L-18、TC-177・TC-266・TC-267） | [verification.md](verification.md) の「Q-81 の反映」 |
 | TASK-17 の記載の追加（review-brief-29） | `6635015` | `README.md`（R24-2。1時間たたずに止まると注文は消えない） | [verification.md](verification.md) の「TASK-17 の直しの再レビュー」 |
+| TASK-18 | `3a0f198` | `features/shop/privacy.go`、`internal/web/` の `handler.go`（`PrivacyNotice.UsesSession`）・`views/privacy.html`、`docs/deploy.md`・`docs/data-inventory.md`・`docs/domain/shop.md`・`docs/components.md`・`README.md`、`skills/minimal-web-kit-privacy/SKILL.md`、形式モデルの移動（`docs/domain/models/shop/`）、`test/` の `shop_privacy_test.go`（`TestShopPrivacy_Notice`・`TestShopPrivacy_AbsentWithoutTheShop`・`TestShopPrivacy_SiteTextMatchesTheCart`・`TestShopDocs_StripeLink`）・`shop_test.go`・`layout_test.go`・`shop_webhook_test.go`（整形だけ） | [verification.md](verification.md) の「TASK-18 プライバシーポリシーと公開の手順」 |

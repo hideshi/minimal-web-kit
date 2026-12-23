@@ -802,7 +802,9 @@ func TestShopCanary_PersonalInformation(t *testing.T) {
 		e.stripe.set(func(f *fakeStripe) { f.readStatus = 0 })
 		mustContain(t, e.page(admin, orderDetailPath(id)+"/resend"), canaries[4])
 		mustContain(t, e.postAs(admin, orderDetailPath(id)+"/resend", url.Values{}).Body.String(), canaries[4]) // 中身が違うので、送らずに出し直す
-		deliver(http.StatusSeeOther, func() *httptest.ResponseRecorder { return e.postAs(admin, orderDetailPath(id)+"/resend", e.shownShipment(id)) })
+		deliver(http.StatusSeeOther, func() *httptest.ResponseRecorder {
+			return e.postAs(admin, orderDetailPath(id)+"/resend", e.shownShipment(id))
+		})
 		run(5 + 2*i)
 	}
 	if strings.Contains(e.run.logs.String(), "CANARYNO") {

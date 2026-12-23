@@ -2286,7 +2286,7 @@ Fable の再レビュー（[review-brief-29.md](review-brief-29.md)、読んだ�
 | AC-10 | TC-21（`TestShopThanks_DeleteAllRemovesTheLink`・`TestShopCart_GoneAfterThirtyDays`）、TC-22、TC-264、TC-267。画面と `/privacy` の文も「最後の利用から30日」にそろった | 1（30日は時刻を動かして確かめた） |
 | AC-52 | E2E-8、TC-177・TC-178・TC-265・TC-266。実際のサーバーで、定期の処理が消すことを確かめた（下） | 1 |
 | AC-53 | TC-175・TC-179、実際のサーバーの起動（設定なしで消えない。0 で起動せず、設定の名前がログに出る） | 1 |
-| 編集との重なり（TC-180）、記録（TC-182 のうち L-13・L-14） | `TestShopRetention_EditAndRemovalTogether`・`_RemovesOldFinishedOrders`・`_NothingIsRemovedAtStart` | 1 |
+| 編集との重なり（TC-180）、記録（TC-182 のうち L-13・L-18） | `TestShopRetention_EditAndRemovalTogether`・`_RemovesOldFinishedOrders`・`_NothingIsRemovedAtStart` | 1 |
 | 全体の試験とブラウザの試験 | `6c5309c` で `go vet ./...`、全体の試験（`TestFetch_RealDialerBlocks` だけ落ちた。前から）、`-race`、`TestCheckout｜TestLayout｜TestCartHTMX｜TestAdminScreenshots`。`6635015` で README とドメインの突き合わせの試験 | 1 |
 | 差分の安全の点検 | review-brief-28・29 の結果。製品のコードの最後の変更 `6c5309c` まで届いている | 2 |
 | 人の決定待ち | 無し（Q-59・Q-80・Q-81 は確定） | — |
@@ -2296,3 +2296,31 @@ Fable の再レビュー（[review-brief-29.md](review-brief-29.md)、読んだ�
 - 残作業: 別の課題として切り出し済み: プライバシーポリシーの注文の記載と公開の手順（TASK-18）、全部の経路の Cookie とキャッシュの試験、全部の流れを通すカナリアとログの表（TASK-19）。残したもの: R23-3・R23-5・V-16・V-17。
 - 確定の候補にするパス: TASK-17 と、その直しの変更の事実の行のとおり。除くものは無い。
 - 実施しなかったこと: 1時間と30日を実際に待つ確認、前段の CDN を挟んだ確認。
+
+## TASK-18 プライバシーポリシーと公開の手順
+
+テストを先に書いて実装した（`dev-test-first`、main `409574b`）。版 `3a0f198`。
+
+- テストする境界: 起動した構成の `GET /privacy` の HTML と、文書の節の文字。
+- RED: 物販の節が無い（設定4通り）、サイトの決まった文が食い違う、手順書に物販の節が無い、で落ちた。TC-184 は今の動きを固める試験なので初めから通った。
+- GREEN: `go vet ./...` は通り、全体の試験は `TestFetch_RealDialerBlocks` だけ落ちた（前から）。ブラウザの `TestCheckout｜TestLayout｜TestCartHTMX` は通った。
+- 誤りを入れた版: 日数の設定を見ない、メールなしでも送信の行を出す、Link を書かない、送信サービスの名前が固定、出荷だけでも受付と書く、社内向けにする、セッションの印を付けない、破棄の案内を出さない、いつもセッションの文にする、の9通りとも落ちた。最後の1つは、初めの試験では落ちなかったので、Cookie を使わない機能の説明を足して落ちるようにした。
+- 実際のサーバー: 写しで物販と公開のサイトを有効にしてビルドし、幅1200と375で `/privacy` を開いて画面を見た。横のはみ出しは無い。破棄の画面へ移れ、見るだけでは Cookie が付かない。
+- Stripe の手順は、公式の資料（`docs.stripe.com` の `keys/restricted-api-keys`・`webhooks`・`payments/link/checkout-link`・`testing`・`currencies`。2026-12-23 取得）で確かめた。通知の宛先は、画面のおすすめが Thin で、このサイトの受け口は Snapshot（`data.object.id` がある形）だけを読むので、手順に書いた。実際の管理画面では確かめていない。
+- 手順書の、表を消す SQL は、`migration.sql` から作った空の DB（外部キーあり）で流し、`shop_` の表が残らないことを確かめた。
+- 形式モデル: `docs/domain/models/shop/` へ移し、実装の関数との対応の表に書き直した。モデルの中身は変えず、再検査もしていない。
+
+### 差分の点検（TASK-18）
+
+実装した側が読んで点検した記録。実行した検証ではない（`dev-diff-check`、main `409574b`、版 `3a0f198`、2026-12-23）。照らした期待: AC-45・AC-80・AC-82、SHOP-INV-50・67、DD-1（T-9 の移す）、DD-9、review-brief-14・16・17 から送った項目、AGENTS.md の1節・2節。
+
+| 番号 | 重大度 | 期待と実際 | 扱い |
+|---|---|---|---|
+| V-19 | 中 | 公開のサイトの `/privacy` が「公開ページの閲覧ではCookieを照合せず」と書き、カートの動きと合わない。カートを消す入口も、公開のサイトには無かった（TASK-6 から） | 直した。Q-82 の (2) で聞く |
+| V-20 | 中 | DD-9 の一覧で、`shop retention` の鍵 L-14 が、前からある `shop settings changed` と重なっていた（Q-81 の反映の時の担当の誤り） | 直した。`shop retention` を L-18 にした。review-brief-29 の文は送った時のまま |
+| V-21 | 低 | 担当が決めた文と手順の細部 | Q-82 の (1)・(3)・(4) で聞く |
+| V-22 | 低 | メールを送る設定から送らない設定に変えると、前の注文の同意と送信の状態は残るのに、`/privacy` の行からは消える | 残した。設定を変えたときに運営者がポリシーを見直す（プライバシーのスキルの8節） |
+
+- 作りの観点: 置き場所（文は物販、決まった文の切り替えは Core の `UsesSession` の印だけ。Core は物販を知らない）、用語、責務、共通化（表の見せ方は既にある部品）、残り物を見た。
+- 承認境界: 新しい依存・保存する項目・外部への通信・CSS/JS・公開範囲の変更は無い。
+- 未実施の検証: 独立したレビュー、Stripe の実際の管理画面とテスト環境での手順の確認、法的な確認（運営者が行う）。
