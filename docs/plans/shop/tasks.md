@@ -36,7 +36,7 @@
 | TASK-16 | 出荷の知らせ | AC-14、AC-42、AC-51、AC-54、AC-56、AC-57、AC-58、AC-59、AC-64、AC-68、AC-72、AC-83 | なし | E2E-2、E2E-3、E2E-10、TC-119、TC-125、TC-143、TC-144、TC-145、TC-146、TC-147、TC-148、TC-149、TC-150、TC-151、TC-152、TC-156、TC-161、TC-162、TC-163、TC-170、TC-182、TC-198、TC-207、TC-260、TC-261、TC-262、TC-263 | TASK-10、TASK-12、TASK-14 | 進行中 | なし |
 | TASK-17 | 保持と削除（カートの行・注文の保持の日数） | AC-10、AC-52、AC-53 | なし | E2E-8、TC-21、TC-22、TC-175、TC-177、TC-178、TC-179、TC-180、TC-182、TC-264、TC-265、TC-266、TC-267 | TASK-6、TASK-12 | 進行中 | なし |
 | TASK-18 | プライバシーポリシーと残りの文書 | AC-45、AC-80、AC-82 | なし | TC-183、TC-184、TC-185、TC-268、TC-269 | TASK-15、TASK-16、TASK-17 | 進行中 | なし |
-| TASK-19 | 横断の確かめ（全部の流れを通すカナリア・ログ・画面の型・キーボード） | AC-42 | なし | TC-181、TC-182、TC-186、TC-187、TC-208、TC-270 | TASK-10、TASK-13、TASK-15、TASK-16、TASK-17、TASK-20 | 進行中 | なし |
+| TASK-19 | 横断の確かめ（全部の流れを通すカナリア・ログ・画面の型・キーボード） | AC-42 | なし | TC-181、TC-182、TC-186、TC-187、TC-208、TC-270、TC-271、TC-272、TC-273、TC-274、TC-275 | TASK-10、TASK-13、TASK-15、TASK-16、TASK-17、TASK-20 | 進行中 | なし |
 
 ## 成果物と終わりの条件
 
@@ -212,6 +212,11 @@
 | TC-238 | 設計の判断: DD-10 | TASK-22 |
 | TC-269 | 設計の判断: DD-5 | TASK-18 |
 | TC-270 | 設計の判断: DD-1 | TASK-19 |
+| TC-271 | 設計の判断: DD-12 | TASK-19 |
+| TC-272 | 設計の判断: DD-12 | TASK-19 |
+| TC-273 | 設計の判断: DD-12 | TASK-19 |
+| TC-274 | 設計の判断: DD-12 | TASK-19 |
+| TC-275 | 設計の判断: DD-12 | TASK-19 |
 
 ### 抜け漏れの検査の結果
 
@@ -311,3 +316,4 @@ Fable のレビュー（[review-brief-5.md](review-brief-5.md) の結果。判�
 | TASK-18 | `6f6c4bc` | `features/shop/privacy.go`、`internal/web/` の `handler.go`（`PrivacyNotice.UsesSession`）・`views/privacy.html`、`docs/deploy.md`・`docs/data-inventory.md`・`docs/domain/shop.md`・`docs/components.md`・`README.md`、`skills/minimal-web-kit-privacy/SKILL.md`、形式モデルの移動（`docs/domain/models/shop/`）、`test/` の `shop_privacy_test.go`（`TestShopPrivacy_Notice`・`TestShopPrivacy_AbsentWithoutTheShop`・`TestShopPrivacy_SiteTextMatchesTheCart`・`TestShopDocs_StripeLink`）・`shop_test.go`・`layout_test.go`・`shop_webhook_test.go`（整形だけ） | [verification.md](verification.md) の「TASK-18 プライバシーポリシーと公開の手順」 |
 | TASK-18 の直し（review-brief-30、Q-83） | `4625748`、`f6a8115`（R26-1。手順書の1文） | R25-1〜R25-6 の直し。`features/shop/` の `privacy.go`（`retentionText`）・`config.go`（`testKey`）・`shop.go`、`internal/web/views/privacy.html`（機能ごとの表の見出し）、`docs/deploy.md`、`README.md`、`test/` の `shop_privacy_test.go`（`TestShopPrivacy_RetentionInYears`・`TestShopPrivacy_TableHeadings`・`TestShop_WarnsAboutATestKey`・`TestShopDocs_Operations`）・`shop_cart_review_test.go`（`AUTH_ORIGIN` の警告だけを見るようにした）、上流の文書（DD-5 の `config_warning`、TC-269） | [verification.md](verification.md) の「Q-83 の反映」 |
 | TASK-19 | `dbb4bb2` | `internal/web/static/css/style.css`（`.table-container` の1行）、`test/` の `shop_log_test.go`（新規。`TestShopLog_TableMatchesTheCode`・`_ProblemsAreFound`・`_EachSceneWritesItsEvents`）・`shop_failure_test.go`（新規。`TestShopFailure_DatabaseErrorsShowNoDetail`）・`session_cache_test.go`（新規。`TestSessionCookie_NoRouteLetsItBeCached`・`_NoCoreRouteLetsItBeCached`）・`shop_webhook_test.go`（`TestShopCanary_PersonalInformation` の流れを足した）・`shop_test.go`（全部の試験の記録を表と照らす）、`test/browser/shop_narrow_test.go`（新規。`TestShopNarrow_CartAndAdmin`）、上流の文書（DD-9 の L-19〜L-21、TC-270） | [verification.md](verification.md) の「TASK-19 横断の確かめ」 |
+| TASK-19 の点検の直し（Q-85・Q-86） | `53f3ecc` | `features/shop/` の `admin.go`・`cart.go`・`cart_total.go`・`checkout.go`・`mail_view.go`・`order_edit.go`・`order_store.go`・`resend.go`・`thanks.go`、`views/` の `cart.html`・`thanks.html`・`admin_order.html`・`admin_orders.html`・`admin_order_resend.html`、`internal/web/static/css/style.css`（枠の中の箇条書きとボタンの余白、カートの行のボタン）、`test/shop_ux_test.go`（新規。`TestShopCart_RemoveButton`・`TestShopCheckout_FocusesTheFirstWrongField`・`TestShopThanks_ShowsWhatWasBought`・`TestShopOrder_AddressComesFirst`・`TestShopWords_AreTheOnesPeopleKnow`）、`test/browser/shop_narrow_test.go`（`TestShopCartRemove_ButtonAndEnter`）、文の変更に合わせた既存の試験、上流の文書（screens.md、SHOP-INV-59、DD-9 の L-19、TC-271〜TC-275） | [verification.md](verification.md) の「点検の所見の直し（TASK-19）」 |
