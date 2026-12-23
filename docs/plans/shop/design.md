@@ -725,6 +725,9 @@ CL-7 のとおり。接続できない・時間切れ・409・429・5xx と、�
 | L-15 | `shop request rejected` | 公開の POST の出どころの違い | `route`（経路の型の文字列） |
 | L-16 | `shop webhook failed` | 通知の受け口が、読み直しか保存の失敗で 500 を返した（TASK-9 で足した。これが無いと、再送が続く原因を調べられない） | `stage`（`stripe_read`・`store`）、`kind`、`status`、`code`（L-2 と同じ） |
 | L-17 | `shop mail run failed` | 送信の行を読み書きできず、裏の送信の1回をやめた（TASK-14 で足した。これが無いと、メールが止まった原因を調べられない） | `kind` |
+| L-19 | `shop cart failed`・`shop admin failed` | 公開の画面・管理画面の、DB の読み書きの失敗（TASK-19 の点検で、前からある記録を表に足した） | `request_id`、`error_kind`（Go の型の名前。`shop cart failed` だけ） |
+| L-20 | `shop render failed` | 管理画面のテンプレートを描けなかった（同じ） | `request_id` |
+| L-21 | `shop config invalid`・`shop config_warning` | 起動の設定の不備と、公開に向かない設定（DD-5。同じ） | `reason`（設定の名前と、満たすべき形）、`setting`（`config_warning` だけ） |
 
 - 段と種類の語の正本は、コードの定義（`features/shop/logging.go` の定数の一覧）。この表は名前の案で、実装の後はコードを正とする。一覧に無い値は出さない。
 - 成功は1件ごとに出すが、どれも業務の操作1回に1行（決済、支払い、更新、送信）。定期の処理は L-13 に集約する。
