@@ -192,10 +192,16 @@ func (f *Feature) handleOrder(w http.ResponseWriter, r *http.Request, s features
 	data["ItemsTotal"], data["Shipping"], data["Total"] = yen(o.ItemsTotal), yen(o.Shipping), yen(o.Total)
 	data["PaymentURL"] = paymentURL(o.SessionID, o.PaymentID)
 	data["Unreadable"], data["To"] = readErr != nil, &to
-	data["Mails"] = mailViews(mails)
-	if mails[mailAcceptance].Status == "failed" {
+	views := mailViews(mails)
+	if o.Status == statusCancelled { // キャンセルした注文では、自分で知らせるように案内しない（Q-75）
+		for i := range views {
+			views[i].Failed = ""
+		}
+	}
+	data["Mails"] = views
+	if m := mails[mailAcceptance]; m.Status == "failed" && o.Status != statusCancelled {
 		subject, text := acceptanceTemplate(o, f.mailSender())
-		data["Template"] = map[string]any{"Subject": subject, "Text": form.Field{ID: "acceptance-template", Name: "template", Label: "お知らせの文", Rows: 18, Value: text, Readonly: true}}
+		data["Template"] = map[string]any{"Subject": subject, "Undelivered": m.Failure == mailUndelivered, "Text": form.Field{ID: "acceptance-template", Name: "template", Label: "お知らせの文", Rows: 18, Value: text, Readonly: true}}
 	}
 	if o.NeedsReview {
 		data["Review"] = reviewText(o.Pref, prefectureCode(to.State), zones)

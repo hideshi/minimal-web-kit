@@ -236,14 +236,29 @@ func TestShopAcceptance_Template(t *testing.T) {
 商品と数量: 試験の&lt;棒&gt; 改行 × 1、試験の布 × 2
 お受けした金額: 14,400円（代金の総額 14,400円。うち送料 2,400円）
 お受けした日: 2026年12月20日
-お届けの時期:
-・試験の&lt;棒&gt; 改行: ご入金から3週間以内に発送します。
-・試験の布: 5日以内に発送
+お届けの時期: ご入金から3週間以内に発送します。
+（ご注文の商品は、まとめて1回でお送りします）
 
 販売業者: 見本の工房
 住所: 東京都見本区見本1-2-3
 電話番号: 03-0000-0000
 </textarea>`)
+	// 目安が2つ以上なら、自動のメールと同じく、まとめて送ることと商品ごとの目安を書く（Q-75）
+	e.exec(`INSERT INTO shop_order_lines (order_id, line_no, item_id, name, unit_price_yen, quantity, made_to_order, lead_time) VALUES (?, 3, 3, '丙', 1, 1, 1, '1か月以内')`, id)
+	mustContain(t, e.page(admin, orderDetailPath(id)), `
+お届けの時期: 全部の商品がそろってから、まとめて1回でお送りします。発送は、次のうち、いちばん遅い目安に合わせます。
+・試験の&lt;棒&gt; 改行: ご入金から3週間以内に発送します。
+・試験の布: 5日以内に発送
+・丙: 1か月以内
+
+販売業者: `)
+	// 届かなかったときは、届かなかったアドレスでなく、確かめ直したアドレスへ送るように案内する（Q-75）
+	const correct = "お客さまに電話で確かめた、正しいメールアドレスへ送ってください。（お名前）を直して、ご自分のメールで送ってください。"
+	mustNotContain(t, body, correct)
+	e.exec(`UPDATE shop_mails SET last_failure = 'undelivered' WHERE order_id = ?`, id)
+	undelivered := e.page(admin, orderDetailPath(id))
+	mustContain(t, undelivered, correct, templateHead)
+	mustNotContain(t, undelivered, "のメールアドレスです。（お名前）")
 	for _, status := range []string{"waiting", "sent", "manual", "cancelled"} {
 		e.exec(`UPDATE shop_mails SET status = ?, last_failure = NULL WHERE order_id = ?`, status, id)
 		mustNotContain(t, e.page(admin, orderDetailPath(id)), templateHead, templateLink, "<textarea")
@@ -253,6 +268,32 @@ func TestShopAcceptance_Template(t *testing.T) {
 	e.exec(`INSERT INTO shop_mails (order_id, kind, status, next_at, created_at, updated_at) VALUES (?, 'shipment', 'failed', 0, 0, 0)`, shipped)
 	mustNotContain(t, e.page(admin, orderDetailPath(shipped)), templateHead, templateLink)
 	mustNotContain(t, e.page(admin, orderDetailPath(e.seedOrder(orderSeed{number: "T-NONE"}))), templateHead, templateLink)
+}
+
+// TestShopAcceptance_FailedThenCancelled は、送信に失敗した注文をキャンセルにすると、注意書き・ひな形・一覧の印が消え、戻すとまた出ることを
+// 確かめます（Q-75）。
+// 不変条件: SHOP-INV-60
+func TestShopAcceptance_FailedThenCancelled(t *testing.T) {
+	e := newMailShop(t, nil, nil)
+	admin := e.session("admin")
+	id := e.seedOrder(orderSeed{number: "T-FAILED", mail: "failed"})
+	e.exec(`INSERT INTO shop_mails (order_id, kind, status, next_at, created_at, updated_at) VALUES (?, 'shipment', 'failed', 0, 0, 0)`, id)
+	guide := []string{acceptanceFailed, shipmentFailed, markManualButton, templateHead, templateLink}
+	mustContain(t, e.page(admin, orderDetailPath(id)), guide...)
+	mustContain(t, e.page(admin, ordersPath), listFailedMark, "T-FAILED")
+
+	e.savedEdit(admin, id, editForm("paid", "cancelled", "", "", ""))
+	body := e.page(admin, orderDetailPath(id))
+	mustNotContain(t, body, guide...)
+	mustContain(t, body, listStatus("失敗"))
+	mustNotContain(t, e.page(admin, ordersPath), "T-FAILED") // 印でも拾わない
+	cancelled := e.page(admin, ordersPath+"?f=1&status=cancelled")
+	mustContain(t, cancelled, "T-FAILED")
+	mustNotContain(t, cancelled, listFailedMark)
+
+	e.savedEdit(admin, id, editForm("cancelled", "making", "", "", ""))
+	mustContain(t, e.page(admin, orderDetailPath(id)), guide...)
+	mustContain(t, e.page(admin, ordersPath), listFailedMark, "T-FAILED")
 }
 
 // TestShopAcceptance_CancelledAndBack は、送る前にキャンセルした注文には送らず、キャンセルから戻すと新しい1通として送ることを確かめます

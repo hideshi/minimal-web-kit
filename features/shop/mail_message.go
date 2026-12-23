@@ -29,6 +29,27 @@ func oneLine(s string) string {
 // yenText は、金額を「5,000円」の形にします。
 func yenText(n int) string { return strings.TrimPrefix(yen(n), "¥") + "円" }
 
+// deliveryLines は、引渡時期の行です。住所の要らない受け取り方では、受け取り方の説明を書きます。
+// 不変条件: SHOP-INV-58
+func deliveryLines(o orderDetail, stockLead string) string {
+	var b strings.Builder
+	line := func(format string, args ...any) { fmt.Fprintf(&b, format+"\n", args...) }
+	if o.NeedsAddress {
+		if times := leadTimes(o.Lines, stockLead); len(times) == 1 {
+			line("お届けの時期: %s", oneLine(times[0]))
+			line("（ご注文の商品は、まとめて1回でお送りします）")
+		} else { // 目安が2つ以上なら、どの商品のことか分かるように、商品ごとに書く（Q-72）
+			line("お届けの時期: 全部の商品がそろってから、まとめて1回でお送りします。発送は、次のうち、いちばん遅い目安に合わせます。")
+			for _, l := range o.Lines {
+				line("・%s: %s", oneLine(l.Name), oneLine(l.LeadTime))
+			}
+		}
+	} else {
+		line("お受け渡しの時期: %s", oneLine(o.MethodDescription))
+	}
+	return b.String()
+}
+
 // acceptanceMessage は、承諾等の通知（MSG-1）の件名と本文です。特定商取引法の通知の事項（承諾する旨、販売業者の名称・住所・電話番号、
 // 受け取った額と合計、受け取った日、商品名と数量、引渡時期）を全部書きます。住所の要らない受け取り方では、受け取り方の説明を引渡時期として書きます。
 // 不変条件: SHOP-INV-39、SHOP-INV-58
@@ -49,19 +70,7 @@ func acceptanceMessage(o orderDetail, s mailSender) (subject, text string) {
 		line("・%s × %d  %s", oneLine(l.Name), l.Quantity, yenText(LineSubtotal(l.UnitPrice, l.Quantity)))
 	}
 	line("受け取り方: %s", oneLine(o.MethodName))
-	if o.NeedsAddress {
-		if times := leadTimes(o.Lines, s.StockLead); len(times) == 1 {
-			line("お届けの時期: %s", oneLine(times[0]))
-			line("（ご注文の商品は、まとめて1回でお送りします）")
-		} else { // 目安が2つ以上なら、どの商品のことか分かるように、商品ごとに書く（Q-72）
-			line("お届けの時期: 全部の商品がそろってから、まとめて1回でお送りします。発送は、次のうち、いちばん遅い目安に合わせます。")
-			for _, l := range o.Lines {
-				line("・%s: %s", oneLine(l.Name), oneLine(l.LeadTime))
-			}
-		}
-	} else {
-		line("お受け渡しの時期: %s", oneLine(o.MethodDescription))
-	}
+	b.WriteString(deliveryLines(o, s.StockLead))
 	line("")
 	line("販売業者: %s", oneLine(s.SellerName))
 	line("住所: %s", oneLine(s.SellerAddress))
@@ -94,14 +103,7 @@ func acceptanceTemplate(o orderDetail, s mailSender) (subject, text string) {
 	line("商品と数量: %s", strings.Join(items, "、"))
 	line("お受けした金額: %s（代金の総額 %s。うち送料 %s）", yenText(o.Total), yenText(o.Total), yenText(o.Shipping))
 	line("お受けした日: %s", o.PaidAt.In(time.Local).Format("2006年1月2日"))
-	if o.NeedsAddress {
-		line("お届けの時期:")
-		for _, l := range o.Lines {
-			line("・%s: %s", oneLine(l.Name), oneLine(l.LeadTime))
-		}
-	} else {
-		line("お受け渡しの時期: %s", oneLine(o.MethodDescription))
-	}
+	b.WriteString(deliveryLines(o, s.StockLead))
 	line("")
 	line("販売業者: %s", seller)
 	line("住所: %s", oneLine(s.SellerAddress))

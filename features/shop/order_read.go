@@ -22,7 +22,7 @@ type orderRow struct {
 	Number       string
 	Status       string
 	NeedsReview  bool
-	MailFailed   bool // 送信に失敗したメールがある（運営者が自分で知らせたと記録したものは数えない）
+	MailFailed   bool // 送信に失敗したメールがある（運営者が自分で知らせたと記録したものと、キャンセルの注文は数えない）
 	MethodName   string
 	NeedsAddress bool
 	Pref         int
@@ -44,7 +44,7 @@ func (s *Store) Orders(ctx context.Context, filter orderFilter, limit, offset in
 			COALESCE((SELECT l.name FROM shop_order_lines l WHERE l.order_id = o.id ORDER BY l.line_no LIMIT 1), ''),
 			(SELECT count(*) FROM shop_order_lines l WHERE l.order_id = o.id),
 			EXISTS (SELECT 1 FROM shop_order_lines l WHERE l.order_id = o.id AND l.made_to_order = 1)
-		FROM (SELECT *, EXISTS (SELECT 1 FROM shop_mails m WHERE m.order_id = shop_orders.id AND m.status = 'failed') AS mail_failed FROM shop_orders) o
+		FROM (SELECT *, status <> 'cancelled' AND EXISTS (SELECT 1 FROM shop_mails m WHERE m.order_id = shop_orders.id AND m.status = 'failed') AS mail_failed FROM shop_orders) o
 		WHERE status <> 'pending' AND (status IN (SELECT value FROM json_each(?)) OR (? AND (needs_review = 1 OR mail_failed = 1)))
 		ORDER BY paid_at DESC, id DESC LIMIT ? OFFSET ?`, string(statuses), filter.Marked, limit, offset)
 	if err != nil {

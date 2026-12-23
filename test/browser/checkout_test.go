@@ -451,7 +451,7 @@ func TestCheckout_NoticeFailsAndIsSentByHand(t *testing.T) {
 	b.do(t, chromedp.EmulateViewport(360, 640), chromedp.Click(`.alert-warning a[href="#acceptance-template"]`))
 	b.waitFor(t, `(() => { const r = document.getElementById("acceptance-template").getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight && r.left >= 0 && r.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth; })()`)
 	text := evaluate[string](t, b, `document.getElementById("acceptance-template").value`)
-	for _, want := range []string{"（お名前）様\n", "商品と数量: 試験の棒 × 2\n", "お受けした金額: 18,800円（代金の総額 18,800円。うち送料 800円）", "・試験の棒: 入金から3週間以内に発送", "住所: 東京都見本区見本1-2-3", "電話番号: 03-0000-0000"} {
+	for _, want := range []string{"（お名前）様\n", "商品と数量: 試験の棒 × 2\n", "お受けした金額: 18,800円（代金の総額 18,800円。うち送料 800円）", "お届けの時期: 入金から3週間以内に発送\n（ご注文の商品は、まとめて1回でお送りします）\n", "住所: 東京都見本区見本1-2-3", "電話番号: 03-0000-0000"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the template lacks %q:\n%s", want, text)
 		}

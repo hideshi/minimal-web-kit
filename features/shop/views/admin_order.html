@@ -96,7 +96,7 @@
 </div>
 {{end}}{{end}}
 {{with .Template}}<h2>ご注文受付のお知らせの文のひな形</h2>
-<p>宛先は「{{if $.Order.NeedsAddress}}お届け先{{else}}ご連絡先{{end}}」のメールアドレスです。（お名前）を直して、ご自分のメールで送ってください。</p>
+<p>{{if .Undelivered}}お客さまに電話で確かめた、正しいメールアドレスへ送ってください。{{else}}宛先は「{{if $.Order.NeedsAddress}}お届け先{{else}}ご連絡先{{end}}」のメールアドレスです。{{end}}（お名前）を直して、ご自分のメールで送ってください。</p>
 <p>件名: {{.Subject}}</p>
 {{template "field" .Text}}
 {{end}}<p><a href="/admin/shop/orders">注文の一覧へ戻る</a></p>
