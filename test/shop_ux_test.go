@@ -105,12 +105,19 @@ func TestShopCheckout_FocusesTheFirstWrongField(t *testing.T) {
 			t.Errorf("%s: focus = %q, want %q", c.name, got, c.want)
 		}
 	}
-	// 送れない商品・上限を超えた数量は、その商品の数量の欄へ
+	// 見せた後に商品が買えなくなった。合計も変わるので、移さない
 	_, form := b.ready("1", "13")
 	form.Set("consent", "1")
 	e.sql(`UPDATE catalog_items SET status = 'draft' WHERE id = ` + e.it.A)
 	if m := autofocused.FindStringSubmatch(b.checkout(form).Body.String()); m != nil {
 		t.Errorf("the item is gone and the amount changed, but the focus moved to %q", m[1])
+	}
+	// 買えないと見せた後で進もうとした。その商品の数量の欄へ移す
+	b.add(e.it.B, "1")
+	_, form = b.ready("1", "13")
+	form.Set("consent", "1")
+	if all := autofocused.FindAllStringSubmatch(b.checkout(form).Body.String(), -1); len(all) != 1 || all[0][1] != "qty-"+e.it.A {
+		t.Errorf("an item cannot be bought: focus = %v, want its quantity", all)
 	}
 }
 
