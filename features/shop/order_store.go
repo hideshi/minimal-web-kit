@@ -274,12 +274,23 @@ func takeOrderedFromCart(ctx context.Context, c *sql.Conn, owner string, orderID
 	return err
 }
 
+// dueOrders は、保持の日数で消す注文の条件です（終わった状態で、最後の更新が ? より前で、要確認の印が無い）。
+const dueOrders = `status IN ('shipped', 'handed_over', 'cancelled') AND updated_at < ? AND needs_review = 0`
+
+// CountDueOrders は、PurgeOrders が消す対象の数です。
+// 不変条件: SHOP-INV-49
+func (s *Store) CountDueOrders(ctx context.Context, before int64) (int64, error) {
+	var n int64
+	err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM shop_orders WHERE `+dueOrders, before).Scan(&n)
+	return n, err
+}
+
 // PurgeOrders は、最後の更新が before より前の、終わった注文（発送済み・受け渡し済み・キャンセル）を、古い順に limit 件まで消し、消した数を
 // 返します（DD-7 の J-4）。要確認の印のある注文は残します。明細・送り状番号・メールの行は、外部キーで一緒に消えます。
 // 不変条件: SHOP-INV-48、SHOP-INV-49
 func (s *Store) PurgeOrders(ctx context.Context, before int64, limit int) (int64, error) {
 	res, err := s.db.ExecContext(ctx, `DELETE FROM shop_orders WHERE id IN (SELECT id FROM shop_orders
-		WHERE status IN ('shipped', 'handed_over', 'cancelled') AND updated_at < ? AND needs_review = 0 ORDER BY updated_at LIMIT ?)`, before, limit)
+		WHERE `+dueOrders+` ORDER BY updated_at LIMIT ?)`, before, limit)
 	if err != nil {
 		return 0, err
 	}

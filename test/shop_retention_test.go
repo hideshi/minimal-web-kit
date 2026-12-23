@@ -26,7 +26,48 @@ func (e *checkoutShop) agedOrder(o orderSeed, age time.Duration) string {
 
 func newRetentionShop(t *testing.T, days string) *checkoutShop {
 	t.Helper()
-	return newCheckoutShop(t, checkoutOpts{env: map[string]string{"SHOP_ORDER_RETENTION_DAYS": days}})
+	e := newCheckoutShop(t, checkoutOpts{env: map[string]string{"SHOP_ORDER_RETENTION_DAYS": days}})
+	e.sweep() // 起動の時の片づけ。注文は次の回から消す（Q-81）
+	return e
+}
+
+// TestShopRetention_NothingIsRemovedAtStart は、起動の時の片づけでは注文を消さず、日数と対象の件数を記録に出し、次の回から消すことを
+// 確かめます（TC-266）。日数を打ち間違えても、消える前に気づけるようにするためです。
+// 不変条件: SHOP-INV-49
+func TestShopRetention_NothingIsRemovedAtStart(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		old  int
+		want string
+	}{
+		{"対象がある", 2, "level=WARN msg=\"shop retention\" days=30 due=2"},
+		{"対象が無い", 0, "level=INFO msg=\"shop retention\" days=30 due=0"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newCheckoutShop(t, checkoutOpts{env: map[string]string{"SHOP_ORDER_RETENTION_DAYS": "30"}})
+			for i := range c.old {
+				e.agedOrder(orderSeed{number: "T-OLD" + itoa(int64(i)), status: "shipped"}, 31*24*time.Hour)
+			}
+			// 対象でない注文は、件数に入れない
+			e.agedOrder(orderSeed{number: "T-REVIEW", status: "shipped", review: true}, 31*24*time.Hour)
+			e.agedOrder(orderSeed{number: "T-PAID"}, 31*24*time.Hour)
+			e.agedOrder(orderSeed{number: "T-NEW", status: "shipped"}, 30*24*time.Hour)
+			e.sweep()
+			if n := e.count(`SELECT count(*) FROM shop_orders`); n != c.old+3 {
+				t.Errorf("%d orders after the start, want %d", n, c.old+3)
+			}
+			if l := e.logLines("shop retention"); len(l) != 1 || !strings.Contains(l[0], c.want) {
+				t.Errorf("the log = %q, want one line with %q", l, c.want)
+			}
+			e.sweep()
+			if n := e.count(`SELECT count(*) FROM shop_orders`); n != 3 {
+				t.Errorf("%d orders after the next run, want 3", n)
+			}
+			if l := e.logLines("shop retention"); len(l) != 1 {
+				t.Errorf("the notice is repeated: %q", l)
+			}
+		})
+	}
 }
 
 // TestShopRetention_RemovesOldFinishedOrders は、保持の日数を過ぎた終わった状態の注文だけが、明細・送り状番号・送信の行ごと消え、
@@ -120,7 +161,7 @@ func TestShopRetention_OffByDefault(t *testing.T) {
 	if n := e.count(`SELECT count(*) FROM shop_orders`); n != 3 {
 		t.Errorf("%d orders, want 3", n)
 	}
-	if n := len(e.logLines("shop sweep")); n != 0 {
+	if n := len(e.logLines("shop sweep")) + len(e.logLines("shop retention")); n != 0 {
 		t.Errorf("%d sweep lines, want 0", n)
 	}
 }
@@ -150,6 +191,7 @@ func TestShopRetention_InvalidDaysDoNotStart(t *testing.T) {
 // 不変条件: SHOP-INV-49
 func TestShopRetention_EditAndRemovalTogether(t *testing.T) {
 	s := newSharedShopEnv(t, map[string]string{"SHOP_ORDER_RETENTION_DAYS": "30"})
+	s.sweep() // 起動の時の片づけ
 	old := 31 * 24 * time.Hour
 	back := editForm("shipped", "making", "ヤマト運輸", "", "N-1")
 

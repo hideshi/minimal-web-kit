@@ -33,7 +33,7 @@ func (c *sweepCount) fail(err error) {
 	}
 }
 
-// Purge は、起動時と1時間ごとに Core から呼ばれ、注文と所有者の結びつきを外し、保持の日数（設定したときだけ）を
+// Purge は、起動時と1時間ごとに Core から呼ばれ、注文と所有者の結びつきを外し、保持の日数（設定したときだけ。起動の時の回を除く）を
 // 過ぎた終わった注文と、受けた出来事の記録と、期限切れの注文を消します。
 // 1つが失敗してもほかを続けます。返すのは DB の失敗だけで、Stripe に照会できなかったことは数えて次の回に照会し直します。
 // 不変条件: SHOP-INV-26、SHOP-INV-27、SHOP-INV-48、SHOP-INV-49
@@ -47,10 +47,8 @@ func (f *Feature) Purge(ctx context.Context) error {
 	if c.unbound, unlinkErr = f.store.UnlinkOwners(ctx, now-ownerLinkSeconds, purgeRows); unlinkErr != nil {
 		c.fail(unlinkErr)
 	}
-	if f.cfg.RetentionDays > 0 {
-		if c.purged, purgeErr = f.store.PurgeOrders(ctx, now-f.cfg.RetentionDays*24*3600, purgeRows); purgeErr != nil {
-			c.fail(purgeErr)
-		}
+	if c.purged, purgeErr = f.purgeOrders(ctx, now); purgeErr != nil {
+		c.fail(purgeErr)
 	}
 	if c.events, eventsErr = f.store.PurgeStripeEvents(ctx, now-stripeEventKeepDays*24*3600, purgeRows); eventsErr != nil {
 		c.fail(eventsErr)
@@ -67,6 +65,31 @@ func (f *Feature) Purge(ctx context.Context) error {
 		}
 	}
 	return errors.Join(unlinkErr, purgeErr, eventsErr, sweepErr)
+}
+
+// purgeOrders は、保持の日数を設定したときだけ、過ぎた注文を消し、消した数を返します（J-4）。消すと戻せないので、起動の時の回では消さず、
+// 日数と対象の件数を記録に出します。打ち間違えた日数や、進んだ時計に、消える前に気づけるようにするためです（Q-81）。
+// 不変条件: SHOP-INV-48、SHOP-INV-49
+func (f *Feature) purgeOrders(ctx context.Context, now int64) (int64, error) {
+	days := f.cfg.RetentionDays
+	if days <= 0 {
+		return 0, nil
+	}
+	before := now - days*24*3600
+	if f.retentionNoticed {
+		return f.store.PurgeOrders(ctx, before, purgeRows)
+	}
+	due, err := f.store.CountDueOrders(ctx, before)
+	if err != nil {
+		return 0, err
+	}
+	f.retentionNoticed = true
+	level := slog.LevelInfo
+	if due > 0 {
+		level = slog.LevelWarn
+	}
+	f.logger.Log(ctx, level, "shop retention", slog.Int64("days", days), slog.Int64("due", due))
+	return 0, nil
 }
 
 // sweepOverdue は、期限を過ぎた決済待ちの注文を1件ずつ Stripe に照会し、期限切れなら消し、支払われていれば通知の受け口と同じ反映をします

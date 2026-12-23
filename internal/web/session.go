@@ -142,15 +142,21 @@ func (sm *SessionManager) setSessionCookie(w http.ResponseWriter, token string) 
 }
 
 // replaceSessionCookie は、この応答に前に付けたセッションのCookie（期限の延長か消去）を外してから c を付けます。
-// 1つの応答に、同じ名前のCookieを2つ載せないためです。
+// 1つの応答に、同じ名前のCookieを2つ載せないためです。Cookieの付いた応答は、キャッシュに保存させません。
 func replaceSessionCookie(w http.ResponseWriter, c *http.Cookie) {
-	kept := slices.DeleteFunc(w.Header().Values("Set-Cookie"), func(v string) bool { return strings.HasPrefix(v, sessionCookieName+"=") })
+	kept := slices.DeleteFunc(w.Header().Values("Set-Cookie"), isSessionCookie)
 	w.Header().Del("Set-Cookie")
 	for _, v := range kept {
 		w.Header().Add("Set-Cookie", v)
 	}
 	http.SetCookie(w, c)
+	if strings.HasPrefix(w.Header().Get("Cache-Control"), "public") {
+		w.Header().Set("Cache-Control", "no-store, max-age=0")
+	}
 }
+
+// isSessionCookie は、Set-Cookie の値が、セッションのCookieのものかです。
+func isSessionCookie(v string) bool { return strings.HasPrefix(v, sessionCookieName+"=") }
 
 // GetOwnerID はコンテキストからOwnerIDを取り出します。
 func GetOwnerID(ctx context.Context) store.OwnerID {

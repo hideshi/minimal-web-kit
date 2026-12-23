@@ -102,3 +102,40 @@ func TestSessionCookie_DeletedOnce(t *testing.T) {
 		t.Error("the session is left")
 	}
 }
+
+// TestSessionCookie_NeverInAPublicCache は、セッションの Cookie の付いた応答が、画面が「キャッシュしてよい」と指定しても、指定と Cookie の
+// どちらが先でも、保存させないままなことを確かめます（Cookie の値が前段のキャッシュからほかの人に渡らないように）。
+func TestSessionCookie_NeverInAPublicCache(t *testing.T) {
+	sm := NewSessionManager(store.NewMemoryStore(), false)
+	seed := httptest.NewRecorder()
+	if _, _, err := sm.EnsureSession(seed, httptest.NewRequest(http.MethodGet, "/", nil)); err != nil {
+		t.Fatal(err)
+	}
+	valid := sessionCookies(seed)[0].Value
+	public := func(w http.ResponseWriter, _ *http.Request) { PublicCache(w, 60) }
+	for name, c := range map[string]struct {
+		cookie  string
+		handler http.HandlerFunc
+		want    string
+	}{
+		"延ばす":         {valid, public, "no-store"},
+		"知らない Cookie": {"unknown", public, "no-store"},
+		"指定の後に発行": {"", func(w http.ResponseWriter, r *http.Request) {
+			PublicCache(w, 60)
+			if _, _, err := sm.EnsureSession(w, r); err != nil {
+				t.Error(err)
+			}
+		}, "no-store"},
+		"Cookie 無し": {"", public, "public, max-age=60"},
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		if c.cookie != "" {
+			req.AddCookie(&http.Cookie{Name: sessionCookieName, Value: c.cookie})
+		}
+		w := httptest.NewRecorder()
+		SecurityHeaders(sm.ResolveOwner(c.handler)).ServeHTTP(w, req)
+		if got := w.Header().Get("Cache-Control"); !strings.HasPrefix(got, c.want) {
+			t.Errorf("%s: Cache-Control %q, want %q", name, got, c.want)
+		}
+	}
+}

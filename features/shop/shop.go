@@ -59,6 +59,8 @@ type Feature struct {
 	checkoutLocks    map[string]*ownerLock
 	// sweepDeadline は、試験が差し替えた、期限切れの注文の照会の全体の期限（0 なら既定）
 	sweepDeadline time.Duration
+	// retentionNoticed は、起動の時の片づけで、保持の日数で消す対象を記録に出したかです。次の回から消す（Q-81）。片づけは1つずつしか走らない
+	retentionNoticed bool
 	// compareDeadline は、試験が差し替えた、送り状番号の照らし合わせの全体の期限（0 なら既定）
 	compareDeadline time.Duration
 	// beforeOrderSave は、試験が注文の保存の直前に挟む処理（nil なら何もしない）
