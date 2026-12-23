@@ -135,6 +135,12 @@ func bootShop(t *testing.T, s shopStart, withShop bool) shopRun {
 	}
 	t.Cleanup(func() { core.Close() })
 	run := shopRun{db: core.DB(), logs: logs, core: core}
+	// 物販のどの試験でも、出た記録の全部の行を、出来事の表（shopLogEvents）と照らす
+	t.Cleanup(func() {
+		for _, p := range shopLogProblems(logs.String()) {
+			t.Errorf("記録の表と合わない: %s", p)
+		}
+	})
 	reg := features.NewRegistry()
 	reg.Register(auth.NewFeature(logger))
 	if !s.withoutCatalog {

@@ -675,12 +675,13 @@ func TestShopPurge_StripeEvents(t *testing.T) {
 }
 
 // TestShopCanary_PersonalInformation は、届け先の氏名・住所・メールアドレス・電話番号を、DB・ログ・応答・backup の複製のどこにも残さないことを確かめます
-// （TC-181 の枠。決済・支払い完了・署名の拒否・保存の失敗・Stripe の失敗まで。注文の一覧と詳細、送り状番号の照らし合わせ、承諾等の通知の送信まで。出荷の知らせは、その作業で足す）。
+// （TC-181）。流れは、決済の作成の失敗、完了の案内、期限切れの照会、支払い完了、署名の拒否、保存の失敗、Stripe の失敗、注文の一覧と詳細、
+// 送り状番号の照らし合わせ、承諾等の通知と出荷の知らせの送信（成功と失敗）、送り直し、注文の削除、です。
 // 不変条件: SHOP-INV-29
 func TestShopCanary_PersonalInformation(t *testing.T) {
 	canaries := []string{"カナリア太郎", "canary-line1", "カナリア市", "999-9999", "canary-mail@example.invalid", "+819099999999"}
 	mail := newFakeMail(t)
-	e, _ := newPendingShop(t, checkoutOpts{env: map[string]string{"SHOP_MAIL_API_BASE": mail.srv.URL, "SHOP_SHIPMENT_MAIL": "on"}})
+	e, buyer := newPendingShop(t, checkoutOpts{env: map[string]string{"SHOP_MAIL_API_BASE": mail.srv.URL, "SHOP_SHIPMENT_MAIL": "on", "SHOP_ORDER_RETENTION_DAYS": "30"}})
 	e.stripe.set(func(f *fakeStripe) {
 		address := map[string]any{"country": "JP", "postal_code": canaries[3], "state": "東京都", "city": canaries[2], "line1": canaries[1]}
 		f.shipping = map[string]any{"name": canaries[0], "address": address}
@@ -702,6 +703,36 @@ func TestShopCanary_PersonalInformation(t *testing.T) {
 		}
 		fmt.Fprint(&answers, w.Header(), w.Body.String())
 	}
+	// 決済の作成の失敗の応答に値が混ざっても、画面と記録に出さない（TASK-19）
+	other := e.browser()
+	other.add(e.it.A, "1")
+	_, form := other.ready("1", "13")
+	for _, status := range []int{http.StatusBadRequest, http.StatusServiceUnavailable, http.StatusOK} {
+		e.stripe.set(func(f *fakeStripe) {
+			f.failStatus, f.failBody = status, `{"id":"`+canaries[0]+`","url":"https://`+canaries[1]+`/","error":{"code":"`+canaries[4]+`","message":"`+canaries[2]+`"}}`
+		})
+		deliver(http.StatusServiceUnavailable, func() *httptest.ResponseRecorder { return other.checkout(form) })
+	}
+	e.stripe.set(func(f *fakeStripe) { f.failStatus, f.failBody = 0, "" })
+	// 期限切れの照会。読めない応答と、支払われていた応答（届け先が入っている）
+	e.overdue(1, "complete")
+	e.stripe.set(func(f *fakeStripe) {
+		f.readBody = `{"id":"` + canaries[4] + `","customer_details":{"name":"` + canaries[0]
+	})
+	e.sweep()
+	e.stripe.set(func(f *fakeStripe) { f.readBody = "" })
+	if _, err := e.run.db.Exec(`UPDATE shop_orders SET updated_at = 0 WHERE stripe_session_id = 'cs_old_1'`); err != nil {
+		t.Fatal(err)
+	}
+	e.now = e.now.Add(time.Hour)
+	e.sweep()
+	if e.paid() != 1 {
+		t.Fatal("the overdue order was not found to be paid")
+	}
+	if _, err := e.run.db.Exec(`DELETE FROM shop_orders WHERE stripe_session_id = 'cs_old_1'`); err != nil {
+		t.Fatal(err)
+	}
+	fmt.Fprint(&answers, buyer.get(thanksPath("cs_test_1")).Body.String())
 	good := func() *httptest.ResponseRecorder { return e.deliver(body) }
 	deliver(http.StatusBadRequest, func() *httptest.ResponseRecorder { return e.deliverRaw(body, "t=1,v1=00") })
 	deliver(http.StatusBadRequest, func() *httptest.ResponseRecorder { return e.deliver(body + canaries[0]) }) // JSON の後にごみ
@@ -719,6 +750,7 @@ func TestShopCanary_PersonalInformation(t *testing.T) {
 	if e.paid() != 1 {
 		t.Fatal("not paid")
 	}
+	fmt.Fprint(&answers, buyer.get(thanksPath("cs_test_1")).Body.String())
 	// 注文の一覧と詳細（TASK-11）。届け先は詳細の応答にだけ出て、読めないときと一覧には出ない
 	admin := e.session("admin")
 	detail := ordersPath + "/" + e.orderID("cs_test_1")
@@ -809,6 +841,16 @@ func TestShopCanary_PersonalInformation(t *testing.T) {
 	}
 	if strings.Contains(e.run.logs.String(), "CANARYNO") {
 		t.Error("the log has a tracking number")
+	}
+
+	// 保持の日数を過ぎた注文の削除（TASK-17）
+	old := e.seedOrder(orderSeed{number: "T-OLD", status: "shipped"})
+	if _, err := e.run.db.Exec(`UPDATE shop_orders SET updated_at = 0 WHERE id = ?`, old); err != nil {
+		t.Fatal(err)
+	}
+	e.sweep()
+	if e.count(`SELECT count(*) FROM shop_orders WHERE id = ?`, old) != 0 {
+		t.Fatal("the old order was not removed")
 	}
 
 	path := filepath.Join(t.TempDir(), "backup.db")

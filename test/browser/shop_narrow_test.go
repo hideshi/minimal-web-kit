@@ -1,0 +1,77 @@
+package browser
+
+import (
+	"fmt"
+	"testing"
+
+	"github.com/chromedp/chromedp"
+
+	"minimal-web-kit/features/auth/authtest"
+	"minimal-web-kit/features/catalog"
+)
+
+// overflowing は、画面の外へはみ出した要素です。横に動かす箱（.table-container）の中は除きます。空なら、はみ出していません。
+const overflowing = `(() => {
+	const d = document.documentElement, out = [];
+	if (d.scrollWidth > d.clientWidth) out.push("page " + d.scrollWidth);
+	for (const e of document.querySelectorAll("main *")) {
+		const r = e.getBoundingClientRect();
+		if (r.width && !e.closest(".table-container, .visually-hidden") && (r.right > d.clientWidth + 0.5 || r.left < -0.5)) out.push(e.tagName + "." + e.className + " " + Math.round(r.right));
+	}
+	return out.join(", ");
+})()`
+
+// TestShopNarrow_CartAndAdmin は、狭い幅で、3行のカートと物販の管理画面が横にはみ出さず、数量の数字が欠けないことを確かめます（TC-186）。
+func TestShopNarrow_CartAndAdmin(t *testing.T) {
+	f := newCartFixture(t, "SHOP_STRIPE_API_BASE", newCheckoutStripe(t).srv.URL)
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := f.db.Exec(q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	long, err := catalog.NewStore(f.db).Save(t.Context(), 0, catalog.Input{Title: "とても長い名前の受注生産の防具一式（左右セット・サイズ調整つき・特別仕様）"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec(`UPDATE catalog_items SET status = (SELECT status FROM catalog_items WHERE id = ?) WHERE id = ?`, f.glove, long)
+	exec(`INSERT INTO shop_item_terms (item_id, price_yen, max_quantity, made_to_order, lead_time) VALUES (?, 1234567, 10, 1, 'ご入金の確認から3週間以内に発送します。')`, long)
+	exec(`INSERT INTO shop_cart_lines (owner_id, item_id, quantity, seen_price_yen, added_at, updated_at) VALUES ('cart-owner', ?, 10, 1234567, 3, 3)`, long)
+	exec(`INSERT INTO shop_orders (id, number, status, needs_review, method_name, needs_address, pref_code, items_total_yen, shipping_yen, total_yen, stripe_session_id, stripe_expires_at, consent, consent_at, created_at, paid_at, updated_at)
+		VALUES (1, 'ORD-NARROW22', 'paid', 1, '宅配便', 1, 13, 12345670, 800, 12346470, 'cs_test_narrow', 0, 1, 1, 1, 1, 1)`)
+	exec(`INSERT INTO shop_order_lines (order_id, line_no, item_id, name, unit_price_yen, quantity, made_to_order, lead_time) VALUES (1, 1, ?, 'とても長い名前の受注生産の防具一式（左右セット・サイズ調整つき・特別仕様）', 1234567, 10, 1, '3週間以内に発送')`, long)
+
+	b := newBrowser(t)
+	admin, _ := authtest.NewAccountSession(t, f.db, "admin")
+	b.do(t, setCookie(f.origin, f.cookie), setCookie(f.origin, admin))
+	for _, path := range []string{"/cart", "/cart?method=1&pref=13", "/cart?method=2", "/shop/thanks?session_id=cs_none", "/catalog/" + fmt.Sprint(long),
+		"/admin/shop/orders", "/admin/shop/orders/1", "/admin/shop/orders/1/edit",
+		"/admin/shop/methods", "/admin/shop/methods/new", "/admin/shop/methods/1", "/admin/shop/classes", "/admin/shop/zones", "/admin/shop/zones/1", "/admin/shop/rates/1", "/admin/shop/zone-presets/eleven"} {
+		b.do(t, chromedp.Navigate(f.origin+path))
+		if evaluate[string](t, b, `document.querySelector("h1")?.textContent ?? ""`) == "" {
+			t.Fatalf("%s has no heading", path)
+		}
+		for _, width := range []int64{360, 320} {
+			b.do(t, chromedp.EmulateViewport(width, 740))
+			if out := evaluate[string](t, b, overflowing); out != "" {
+				t.Errorf("%s at %dpx overflows: %s", path, width, out)
+			}
+		}
+	}
+	// 数量の選択の欄は、一番長い数字（10）と開く印が収まる幅がある
+	b.do(t, chromedp.EmulateViewport(360, 740), chromedp.Navigate(f.origin+"/cart?method=1&pref=13"))
+	if n := evaluate[int](t, b, `document.querySelectorAll('select[id^="qty-"]').length`); n != 3 {
+		t.Fatalf("%d quantity fields, want 3", n)
+	}
+	narrow := evaluate[string](t, b, `(() => {
+		const ctx = document.createElement("canvas").getContext("2d");
+		return [...document.querySelectorAll('select[id^="qty-"]')].filter(s => {
+			const c = getComputedStyle(s); ctx.font = c.font;
+			const room = s.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight);
+			return room < ctx.measureText("10").width;
+		}).map(s => s.id).join(", ");
+	})()`)
+	if narrow != "" {
+		t.Errorf("the quantity is cut off: %s", narrow)
+	}
+}

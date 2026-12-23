@@ -744,6 +744,7 @@ a.btn:hover {
 
 /* テーブル（横スクロールコンテナ対応） */
 .table-container {
+  position: relative; /* 表の中の .visually-hidden（absolute）も枠の中で切り、ページの幅を広げない */
   width: 100%;
   overflow-x: auto;
   margin-top: var(--space-md);
