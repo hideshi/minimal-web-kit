@@ -32,7 +32,7 @@
 | TASK-12 | 注文の編集と状態の遷移 | AC-39、AC-55、AC-66、AC-74、AC-81 | なし | TC-72、TC-91、TC-117、TC-118、TC-122、TC-123、TC-124、TC-126、TC-127、TC-134、TC-135、TC-137、TC-182、TC-188 | TASK-10、TASK-11 | 進行中 | なし |
 | TASK-13 | 同じ送り状番号の照らし合わせ | AC-75、AC-77、AC-78、AC-87 | なし | E2E-12、TC-128、TC-129、TC-130、TC-131、TC-132、TC-133、TC-181、TC-182、TC-196、TC-197、TC-188 | TASK-12 | 進行中 | なし |
 | TASK-14 | メールの送信の基盤と承諾等の通知の文面 | AC-50、AC-51、AC-70 | なし | TC-140、TC-153、TC-154、TC-155、TC-159、TC-160、TC-166、TC-167、TC-168、TC-169、TC-170、TC-171、TC-181、TC-182、TC-211、TC-248、TC-249、TC-250、TC-251 | TASK-11 | 進行中 | なし |
-| TASK-15 | 承諾等の通知の規則（作る・取り消す・戻す・ひな形） | AC-5、AC-14、AC-47、AC-48、AC-49、AC-69、AC-84、AC-86、AC-88 | なし | E2E-1、E2E-9、TC-60、TC-95、TC-96、TC-101、TC-138、TC-139、TC-141、TC-142、TC-157、TC-158、TC-164、TC-166、TC-165、TC-199、TC-209、TC-210、TC-211、TC-212、TC-189、TC-252、TC-253、TC-254 | TASK-7、TASK-10、TASK-12、TASK-14 | 進行中 | なし |
+| TASK-15 | 承諾等の通知の規則（作る・取り消す・戻す・ひな形） | AC-5、AC-14、AC-47、AC-48、AC-49、AC-69、AC-84、AC-86、AC-88 | なし | E2E-1、E2E-9、TC-60、TC-95、TC-96、TC-101、TC-138、TC-139、TC-141、TC-142、TC-157、TC-158、TC-164、TC-166、TC-165、TC-199、TC-209、TC-210、TC-211、TC-212、TC-189、TC-252、TC-253、TC-254、TC-255、TC-256 | TASK-7、TASK-10、TASK-12、TASK-14 | 進行中 | なし |
 | TASK-16 | 出荷の知らせ | AC-14、AC-42、AC-51、AC-54、AC-56、AC-57、AC-58、AC-59、AC-64、AC-68、AC-72、AC-83 | なし | E2E-2、E2E-3、E2E-10、TC-119、TC-125、TC-143、TC-144、TC-145、TC-146、TC-147、TC-148、TC-149、TC-150、TC-151、TC-152、TC-156、TC-161、TC-162、TC-163、TC-170、TC-182、TC-198、TC-207 | TASK-10、TASK-12、TASK-14 | 未着手 | なし |
 | TASK-17 | 保持と削除（カートの行・注文の保持の日数） | AC-10、AC-52、AC-53 | なし | E2E-8、TC-21、TC-22、TC-175、TC-177、TC-178、TC-179、TC-180、TC-182 | TASK-6、TASK-12 | 未着手 | なし |
 | TASK-18 | プライバシーポリシーと残りの文書 | AC-45、AC-80、AC-82 | なし | TC-183、TC-184、TC-185 | TASK-15、TASK-16、TASK-17 | 未着手 | なし |
@@ -153,7 +153,7 @@
 | REQ-11 | AC-49 | SHOP-INV-40 | TC-142 | TASK-15 |
 | REQ-11 | AC-50 | SHOP-INV-44 | E2E-9、TC-153、TC-154、TC-155、TC-211、TC-248、TC-249、TC-250 | TASK-14、TASK-15 |
 | REQ-11 | AC-51 | SHOP-INV-45、SHOP-INV-46 | TC-167、TC-168、TC-169、TC-170 | TASK-14、TASK-16 |
-| REQ-11 | AC-69 | SHOP-INV-60 | E2E-9、TC-157 | TASK-15 |
+| REQ-11 | AC-69 | SHOP-INV-60 | E2E-9、TC-157、TC-255、TC-256 | TASK-15 |
 | REQ-11 | AC-70 | SHOP-INV-62 | E2E-9、TC-159、TC-160 | TASK-14、TASK-15 |
 | REQ-11 | AC-84 | SHOP-INV-69 | TC-164、TC-199、TC-212 | TASK-15 |
 | REQ-11 | AC-88 | SHOP-INV-69 | TC-209、TC-210、TC-253 | TASK-15 |
@@ -297,3 +297,4 @@ Fable のレビュー（[review-brief-5.md](review-brief-5.md) の結果。判�
 | TASK-14 の追加（Q-70・Q-71） | `8102861` | Cloudflare が受け付けた応答の中で不達を示したら失敗にする。`features/shop/mail.go`（`undelivered`）、`test/shop_mail_test.go`、`docs/domain/shop.md`、上流の文書（CL-7、DD-8、TC-248、Q-70・Q-71） | [verification.md](verification.md) の「不達を失敗にする（Q-71）」 |
 | TASK-14 の直し（review-brief-22、Q-72） | `8b4b1c7`、`90630e9` | R17-1〜R17-5 の直しと、R17-6・R17-7 の記載。`features/shop/` の `mail.go`（`shared`・`untilReset`）・`mail_run.go`（`acceptanceWarnings`）・`mail_store.go`（`mailState`）・`mail_message.go`・`logging.go`、`test/shop_mail_test.go`・`test/browser/shots_test.go`、`docs/domain/shop.md`、上流の文書（CL-7、DD-7〜DD-9・DD-13、SCR-8、TC-153・TC-154・TC-249〜TC-251、Q-72）。テストケース表にまだ無い: `TestShopMail_RateLimitReset` | [verification.md](verification.md) の「TASK-14 のレビュー（review-brief-22）の結果と扱い」「Q-72 の反映（2026-12-22）」 |
 | TASK-15 | `1c3b8ab` | `features/shop/` の `order_store.go`（`MarkPaid`・`SaveOrder`・`OwnOrder`）・`mail_store.go`（`addAcceptance`・`requeueAcceptance`・`HurryMails`）・`mail_run.go`・`mail_message.go`（`acceptanceTemplate`）・`webhook.go`・`order_edit.go`・`orders.go`・`thanks.go`・`logging.go`・`views/admin_order.html`、`test/shop_acceptance_test.go`（新規）・`test/shop_mail_test.go`・`test/browser/`、`docs/domain/shop.md`、上流の文書（DD-7・DD-9、SCR-4・SCR-8、TC-252〜TC-254、Q-73〜Q-75） | [verification.md](verification.md) の「TASK-15 承諾等の通知の規則」 |
+| TASK-15 の追加（Q-75） | `f77eac4` | 送れなかった注文の案内の3点。`features/shop/` の `orders.go`・`order_read.go`・`mail_message.go`（`deliveryLines`）・`views/admin_order.html`、`test/shop_acceptance_test.go`・`test/browser/checkout_test.go`、`docs/domain/shop.md`、上流の文書（DD-13、SCR-7・SCR-8、SHOP-INV-60、TC-255・TC-256） | [verification.md](verification.md) の「Q-75 の反映」 |
