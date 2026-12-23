@@ -32,7 +32,8 @@ const (
 	mailPermanent   = "permanent"            // 送り直さない
 	mailUndelivered = "undelivered"          // 送信サービスが、宛先に届かなかったと示した。送り直さない
 	mailUnreadable  = "recipient_unreadable" // 宛先を Stripe から読めない（時間をおいて送り直す）
-	mailAbandoned   = "abandoned"            // 上限の回で送り始めた担当が落ちた。届いたかは分からない
+	mailAbandoned   = "abandoned"            // 送り始めた担当が落ち、もう送り直さない。届いたかは分からない
+	mailOff         = "mail_off"             // メールを送らない設定になったので、送らずに失敗にした
 )
 
 // 同じ送り状番号の照らし合わせで保存しなかった理由（L-8 の reason）。

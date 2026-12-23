@@ -93,6 +93,7 @@ type orderDetail struct {
 	ConsentAt         time.Time
 	CreatedAt         time.Time
 	PaidAt            time.Time
+	ShippedAt         time.Time // 発送済みの注文だけ
 	UpdatedAt         time.Time
 	Lines             []orderLine
 	Parcels           []string
@@ -102,19 +103,19 @@ type orderDetail struct {
 // 不変条件: SHOP-INV-30、SHOP-INV-31
 func (s *Store) Order(ctx context.Context, id int64) (orderDetail, error) {
 	o := orderDetail{ID: id}
-	var consentAt, created, paid, updated int64
+	var consentAt, created, paid, shipped, updated int64
 	err := s.db.QueryRowContext(ctx, `SELECT number, status, needs_review, method_name, method_description, needs_address, COALESCE(pref_code, 0), items_total_yen, shipping_yen, total_yen,
-			stripe_session_id, COALESCE(stripe_payment_intent_id, ''), carrier, consent, COALESCE(consent_at, 0), created_at, COALESCE(paid_at, 0), updated_at
+			stripe_session_id, COALESCE(stripe_payment_intent_id, ''), carrier, consent, COALESCE(consent_at, 0), created_at, COALESCE(paid_at, 0), COALESCE(shipped_at, 0), updated_at
 		FROM shop_orders WHERE id = ? AND status <> 'pending'`, id).
 		Scan(&o.Number, &o.Status, &o.NeedsReview, &o.MethodName, &o.MethodDescription, &o.NeedsAddress, &o.Pref, &o.ItemsTotal, &o.Shipping, &o.Total,
-			&o.SessionID, &o.PaymentID, &o.Carrier, &o.Consent, &consentAt, &created, &paid, &updated)
+			&o.SessionID, &o.PaymentID, &o.Carrier, &o.Consent, &consentAt, &created, &paid, &shipped, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return orderDetail{}, errNotFound
 	}
 	if err != nil {
 		return orderDetail{}, err
 	}
-	o.ConsentAt, o.CreatedAt, o.PaidAt, o.UpdatedAt = time.Unix(consentAt, 0), time.Unix(created, 0), time.Unix(paid, 0), time.Unix(updated, 0)
+	o.ConsentAt, o.CreatedAt, o.PaidAt, o.ShippedAt, o.UpdatedAt = time.Unix(consentAt, 0), time.Unix(created, 0), time.Unix(paid, 0), time.Unix(shipped, 0), time.Unix(updated, 0)
 	if o.Lines, err = s.orderLines(ctx, id); err != nil {
 		return orderDetail{}, err
 	}

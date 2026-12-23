@@ -23,11 +23,8 @@ var mailRetryWaits = [mailMaxAttempts - 1]time.Duration{time.Minute, 5 * time.Mi
 
 // Run は、待ちのメールを1分ごとに送ります（features.BackgroundFeature）。起動の直後にも1回送り、ctx が取り消されたら戻ります。
 // 起動の時は、設定を直して起動し直したことがあるので、送り直しを待っている行も次の時刻を待たずに試します（Q-73）。
-// メールを送らない設定なら何もしません。
+// メールを送らない設定なら、待ちの行を失敗にするだけです（Q-76）。
 func (f *Feature) Run(ctx context.Context) {
-	if f.mailer == nil {
-		return
-	}
 	if err := f.store.HurryMails(ctx, f.now()); err != nil && ctx.Err() == nil {
 		f.logger.Error("shop mail run failed", failureAttrs(err)...)
 	}
@@ -45,19 +42,26 @@ func (f *Feature) Run(ctx context.Context) {
 	}
 }
 
-// RunMailOnce は、送ってはいけなくなった行を取り消し、回数を使い切った行を失敗にし、今送ってよい行を1通ずつ送ります。
+// RunMailOnce は、メールを送らない設定なら、待ちの行を失敗にします。送る設定なら、送ってはいけなくなった行を取り消し、回数を使い切った行を失敗にし、今送ってよい行を1通ずつ送ります。
 // 返すのは DB の失敗だけです。送れなかったことは行に残し、次の回に送り直します。
 // 送信サービスに冪等キーが無いので、少なくとも1回の保証です。受け付けの応答が届かないと、2通になることがあります（Q-35）。
 func (f *Feature) RunMailOnce(ctx context.Context) error {
-	if f.mailer == nil {
-		return nil
-	}
 	cancelled, err := f.store.CancelMails(ctx, f.now())
 	if err != nil {
 		return err
 	}
 	for _, m := range cancelled {
 		f.logger.Info("shop mail cancelled", slog.String("order", m.Number), slog.String("mail", m.Kind))
+	}
+	if f.mailer == nil { // 送信待ちのまま残すと、送れていないことに気づけない
+		interrupted, off, err := f.store.StopMails(ctx, f.now())
+		for _, m := range interrupted {
+			f.logMailFailed(m, mailAbandoned, 0, true)
+		}
+		for _, m := range off {
+			f.logMailFailed(m, mailOff, 0, true)
+		}
+		return err
 	}
 	abandoned, err := f.store.AbandonMails(ctx, f.now())
 	if err != nil {

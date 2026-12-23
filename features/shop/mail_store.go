@@ -46,13 +46,31 @@ func requeueAcceptance(ctx context.Context, c *sql.Conn, order, now int64) (bool
 	return n > 0, err
 }
 
-// HurryMails は、送り直しを待っている行を、今試してよいことにします（起動の時。Q-73）。試した回数は戻しません。
-// 送信サービスが待ち時間を示した行は早めません。
+// mailHurrySeconds は、起動の時に早めても、最後に試してからあける時間です。落ちて起動し直すことが続いても、同じメールを続けて送らないためです。
+const mailHurrySeconds = 60
+
+// HurryMails は、送り直しを待っている行を、最後に試してから1分たった時刻（過ぎていれば今）に早めます（起動の時。Q-73）。早めて試す分は、
+// 起動し直しただけで「失敗」にならないように、回数に数えません（1つ戻し、試すときに足す。Q-76）。早め終えた行は、また起動しても変えません。
+// 送信サービスが待ち時間を示した行は早めません。updated_at は最後に試した時刻なので、ここでは変えません。
 // 不変条件: SHOP-INV-44
 func (s *Store) HurryMails(ctx context.Context, now int64) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE shop_mails SET next_at = ?, updated_at = ? WHERE status = 'waiting' AND next_at > ? AND COALESCE(last_failure, '') <> ?`,
-		now, now, now, mailRateLimited)
+	_, err := s.db.ExecContext(ctx, `UPDATE shop_mails SET next_at = MAX(?, updated_at + ?), attempts = MAX(attempts - 1, 0)
+		WHERE status = 'waiting' AND lease_until IS NULL AND next_at > MAX(?, updated_at + ?) AND COALESCE(last_failure, '') <> ?`,
+		now, mailHurrySeconds, now, mailHurrySeconds, mailRateLimited)
 	return err
+}
+
+// StopMails は、メールを送らない設定のときに、待ちの行を送らずに失敗にします（Q-76）。interrupted は、送っている最中に止まり、
+// 届いたか分からない行です。off は、そのほかの行です。
+// 不変条件: SHOP-INV-44
+func (s *Store) StopMails(ctx context.Context, now int64) (interrupted, off []mailJob, err error) {
+	const stop = `UPDATE shop_mails SET status = 'failed', lease_until = NULL, last_failure = ?, updated_at = ? WHERE status = 'waiting' AND (? OR lease_until IS NOT NULL)
+		RETURNING id, order_id, (SELECT number FROM shop_orders WHERE id = shop_mails.order_id), kind, attempts`
+	if interrupted, err = s.closeMails(ctx, stop, mailAbandoned, now, false); err != nil {
+		return interrupted, nil, err
+	}
+	off, err = s.closeMails(ctx, stop, mailOff, now, true)
+	return interrupted, off, err
 }
 
 // CancelMails は、送ってはいけなくなった待ちの行（承諾等の通知で注文がキャンセル、出荷の知らせで注文が発送済みでない）を取り消しにします。

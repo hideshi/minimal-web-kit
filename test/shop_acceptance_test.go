@@ -207,7 +207,9 @@ func TestShopAcceptance_HandOver(t *testing.T) {
 	body := e.page(e.session("admin"), orderDetailPath(id))
 	mustContain(t, body, want, "宛先は「ご連絡先」のメールアドレスです。")
 	_, template, _ := strings.Cut(body, "<h2>"+templateHead)
-	mustNotContain(t, template, "お届けの時期", "発送します", "まとめて")
+	mustNotContain(t, template, "お届けの時期", "発送します", "まとめて", "書き換えて")
+	e.exec(`UPDATE shop_orders SET status = 'handed_over'`)
+	mustContain(t, e.page(e.session("admin"), orderDetailPath(id)), "この注文はお渡し済みです。文中の「お受け渡しの時期」を、「12月20日にお渡ししました」のように書き換えてから送ってください。")
 }
 
 // TestShopAcceptance_Template は、承諾等の通知に失敗した注文の詳細にだけ、法定の事項を埋めたひな形が出ることを確かめます（TC-157、TC-158）。
@@ -227,14 +229,15 @@ func TestShopAcceptance_Template(t *testing.T) {
 	mustContain(t, body, templateLink, "<h2>"+templateHead+"</h2>",
 		"宛先は「お届け先」のメールアドレスです。（お名前）を直して、ご自分のメールで送ってください。",
 		"件名: 【見本のサイト】ご注文をお受けしました（ご注文番号 T-FAIL）",
-		`<label for="acceptance-template">お知らせの文</label>`, `<textarea id="acceptance-template" name="template" rows="18" readonly>（お名前）様
+		`<label for="acceptance-template">お知らせの文</label>`, `<textarea id="acceptance-template" name="template" rows="26" readonly>（お名前）様
 
 見本の工房です。このたびはご注文いただき、ありがとうございます。
 次のとおり、ご注文をお受けしました。
 
 ご注文番号: T-FAIL
 商品と数量: 試験の&lt;棒&gt; 改行 × 1、試験の布 × 2
-お受けした金額: 14,400円（代金の総額 14,400円。うち送料 2,400円）
+お受けした金額（合計）: 14,400円（税込）
+  内訳 商品 12,000円、送料 2,400円
 お受けした日: 2026年12月20日
 お届けの時期: ご入金から3週間以内に発送します。
 （ご注文の商品は、まとめて1回でお送りします）
@@ -259,6 +262,12 @@ func TestShopAcceptance_Template(t *testing.T) {
 	undelivered := e.page(admin, orderDetailPath(id))
 	mustContain(t, undelivered, correct, templateHead)
 	mustNotContain(t, undelivered, "のメールアドレスです。（お名前）")
+	// 発送した後に送るときは、時期の予定を書き換えるように案内する（Q-76）
+	const rewrite = "書き換えてから送ってください。"
+	mustNotContain(t, undelivered, rewrite)
+	e.exec(`UPDATE shop_orders SET status = 'shipped', shipped_at = ? WHERE id = ?`, time.Date(2026, 12, 5, 0, 30, 0, 0, time.Local).Unix(), id)
+	mustContain(t, e.page(admin, orderDetailPath(id)), "この注文は発送済みです。文中の「お届けの時期」を、「12月5日に発送しました」のように書き換えてから送ってください。", templateHead)
+	e.exec(`UPDATE shop_orders SET status = 'paid', shipped_at = NULL WHERE id = ?`, id)
 	for _, status := range []string{"waiting", "sent", "manual", "cancelled"} {
 		e.exec(`UPDATE shop_mails SET status = ?, last_failure = NULL WHERE order_id = ?`, status, id)
 		mustNotContain(t, e.page(admin, orderDetailPath(id)), templateHead, templateLink, "<textarea")
@@ -441,33 +450,104 @@ func (e *mailShop) startLoop(done func() bool) {
 	}
 }
 
-// TestShopMail_TriedAgainAtStart は、設定を直して起動し直すと、送り直しを待っている行を次の時刻を待たずに1回試し、回数は戻さず、
-// 相手が待ち時間を示した行は早めないことを確かめます（Q-73）。
+// TestShopMail_TriedAgainAtStart は、設定を直して起動し直すと、送り直しを待っている行を次の時刻を待たずに試し、その分は回数に数えず、
+// 最後に試してから1分たっていない行と、相手が待ち時間を示した行は、早めないことを確かめます（Q-73、Q-76）。
 // 不変条件: SHOP-INV-44
 func TestShopMail_TriedAgainAtStart(t *testing.T) {
 	e := newMailShop(t, nil, nil)
 	limited := e.waiting("T-429")
 	e.mail.set(func(f *fakeMail) { f.always, f.retryAfter = http.StatusTooManyRequests, "7200" })
 	e.runOnce()
-	e.mail.set(func(f *fakeMail) { f.always, f.retryAfter = http.StatusUnauthorized, "" })
-	id := e.waiting("T-KEY")
-	e.runOnce()
 	until := e.row(limited, "acceptance").nextAt
-	e.exec(`UPDATE shop_mails SET attempts = 5, next_at = ? WHERE order_id = ?`, e.now.Add(6*time.Hour).Unix(), id)
-
-	// 直っていなければ、上限の6回で失敗になる（起動し直しで回数は戻らない）
-	worse := e.waiting("T-WORSE")
-	e.exec(`UPDATE shop_mails SET attempts = 2, last_failure = 'recipient_unreadable', next_at = ? WHERE order_id = ?`, e.now.Add(time.Hour).Unix(), worse)
-	e.mail.set(func(f *fakeMail) { f.always, f.statuses = 0, []int{http.StatusServiceUnavailable} })
-	sent := e.mail.count()
-	e.startLoop(func() bool { return e.mail.count() >= sent+2 })
-	e.wantStatus(id, "acceptance", "failed", 6)
-	e.wantStatus(worse, "acceptance", "sent", 3)
-	if r := e.row(limited, "acceptance"); r.status != "waiting" || r.attempts != 1 || r.nextAt != until || until != e.now.Unix()+7200 {
-		t.Errorf("the limited mail = %+v, want untouched until %d", r, e.now.Unix()+7200)
+	e.mail.set(func(f *fakeMail) { f.always, f.retryAfter = http.StatusServiceUnavailable, "" })
+	start := e.now
+	id, other := e.waiting("T-LAST"), e.waiting("T-SECOND")
+	for _, c := range []struct {
+		id       string
+		attempts int
+	}{{id, 5}, {other, 2}} {
+		e.exec(`UPDATE shop_mails SET attempts = ?, last_failure = 'temporary', next_at = ?, updated_at = ? WHERE order_id = ?`,
+			c.attempts, start.Add(6*time.Hour).Unix(), start.Unix(), c.id)
 	}
-	// 待ち時間が過ぎたら、いつもどおり送る
-	e.now = e.now.Add(2 * time.Hour)
+
+	// 続けて起動し直しても、最後に試してから1分たつまでは送らない
+	sent := e.mail.count()
+	for range 3 {
+		e.now = e.now.Add(15 * time.Second)
+		e.start()
+	}
+	if n := e.mail.count() - sent; n != 0 {
+		t.Fatalf("sent %d times within a minute of the last try", n)
+	}
+	// 1分たてば試す。何度起動し直しても、早めた分は回数に数えない
+	for i := range 7 {
+		e.now = e.now.Add(time.Minute)
+		e.start()
+		if n := e.mail.count() - sent; n != 2*(i+1) {
+			t.Fatalf("start %d: sent %d times, want %d", i, n, 2*(i+1))
+		}
+		e.wantStatus(id, "acceptance", "waiting", 5)
+		e.wantStatus(other, "acceptance", "waiting", 2)
+	}
+	// 早めた回の後の間隔は、同じ回数の失敗の後と同じ
+	if r := e.row(other, "acceptance"); r.nextAt != e.now.Add(5*time.Minute).Unix() {
+		t.Errorf("the next try is at %d, want 5 minutes later", r.nextAt)
+	}
+	// 時刻どおりの送り直しは数えるので、上限は変わらない
+	e.now = e.now.Add(6 * time.Hour)
+	if r := e.row(limited, "acceptance"); r.status != "waiting" || r.attempts != 1 || r.nextAt != until || until != start.Unix()+7200 {
+		t.Errorf("the limited mail = %+v, want untouched until %d", r, start.Unix()+7200)
+	}
 	e.runOnce()
-	e.wantStatus(limited, "acceptance", "sent", 2)
+	e.wantStatus(id, "acceptance", "failed", 6)
+	e.wantStatus(other, "acceptance", "waiting", 3)
+	e.wantStatus(limited, "acceptance", "waiting", 2)
+}
+
+// start は、サーバーを起動し直したときと同じく裏の送信を起動し、最初の回を終えてから止めます。最初の回に入ったことは、
+// キャンセルの注文の待ちの行（取り消しになる）で見て、終えたことは、今送れる行と送っている最中の行が無いことで見ます。
+func (e *mailShop) start() {
+	e.t.Helper()
+	e.exec(`DELETE FROM shop_orders WHERE number = 'T-MARK'`)
+	e.seedOrder(orderSeed{number: "T-MARK", status: "cancelled", mail: "waiting"})
+	e.startLoop(func() bool {
+		return e.count(`SELECT count(*) FROM shop_mails m JOIN shop_orders o ON o.id = m.order_id WHERE o.number = 'T-MARK' AND m.status = 'cancelled'`) == 1 &&
+			e.count(`SELECT count(*) FROM shop_mails WHERE status = 'waiting' AND (lease_until IS NOT NULL OR next_at <= ?)`, e.now.Unix()) == 0
+	})
+}
+
+// TestShopMail_TurnedOff は、送信待ちが残ったままメールを送らない設定で起動すると、待ちの行を失敗にして案内を出し、
+// キャンセルの注文は取り消し、送っている最中に止まった行は届いたか分からないと示すことを確かめます（Q-76）。
+// 不変条件: SHOP-INV-44、SHOP-INV-60
+func TestShopMail_TurnedOff(t *testing.T) {
+	e := newMailShop(t, map[string]string{"SHOP_ACCEPTANCE_MAIL": "none"}, nil)
+	admin := e.session("admin")
+	fresh, retry, cut := e.waiting("T-FRESH"), e.waiting("T-RETRY"), e.waiting("T-CUT")
+	e.exec(`UPDATE shop_mails SET attempts = 2, last_failure = 'rate_limited', next_at = ? WHERE order_id = ?`, e.now.Add(time.Hour).Unix(), retry)
+	e.exec(`UPDATE shop_mails SET attempts = 1, lease_until = ? WHERE order_id = ?`, e.now.Add(time.Minute).Unix(), cut)
+	cancelled := e.seedOrder(orderSeed{number: "T-CANCELLED", status: "cancelled", mail: "waiting"})
+	sent := e.seedOrder(orderSeed{number: "T-SENT", mail: "sent"})
+
+	e.startLoop(func() bool { return e.count(`SELECT count(*) FROM shop_mails WHERE status = 'waiting'`) == 0 })
+	e.wantStatus(fresh, "acceptance", "failed", 0)
+	e.wantStatus(retry, "acceptance", "failed", 2)
+	e.wantStatus(cut, "acceptance", "failed", 1)
+	e.wantStatus(cancelled, "acceptance", "cancelled", 0)
+	e.wantStatus(sent, "acceptance", "sent", 0)
+	if e.mail.count() != 0 {
+		t.Error("a mail was sent though the shop sends none")
+	}
+	mustContain(t, e.page(admin, orderDetailPath(fresh)), acceptanceFailed, templateHead)
+	mustContain(t, e.page(admin, orderDetailPath(cut)), "ご注文受付のお知らせ（承諾等の通知）を送れたかどうかを、確かめられませんでした。", templateHead)
+	mustContain(t, e.page(admin, ordersPath), listFailedMark)
+	logs := strings.Join(e.logLines("shop mail failed"), "\n")
+	for _, want := range []string{"order=T-CUT mail=acceptance attempt=1 kind=abandoned final=true", "order=T-FRESH mail=acceptance attempt=0 kind=mail_off final=true",
+		"order=T-RETRY mail=acceptance attempt=2 kind=mail_off final=true"} {
+		if !strings.Contains(logs, want) {
+			t.Errorf("the logs lack %q:\n%s", want, logs)
+		}
+	}
+	if n := strings.Count(logs, "\n") + 1; n != 3 {
+		t.Errorf("%d failures logged, want 3", n)
+	}
 }

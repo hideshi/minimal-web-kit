@@ -101,7 +101,8 @@ func acceptanceTemplate(o orderDetail, s mailSender) (subject, text string) {
 		items = append(items, fmt.Sprintf("%s × %d", oneLine(l.Name), l.Quantity))
 	}
 	line("商品と数量: %s", strings.Join(items, "、"))
-	line("お受けした金額: %s（代金の総額 %s。うち送料 %s）", yenText(o.Total), yenText(o.Total), yenText(o.Shipping))
+	line("お受けした金額（合計）: %s（税込）", yenText(o.Total))
+	line("  内訳 商品 %s、送料 %s", yenText(o.ItemsTotal), yenText(o.Shipping))
 	line("お受けした日: %s", o.PaidAt.In(time.Local).Format("2006年1月2日"))
 	b.WriteString(deliveryLines(o, s.StockLead))
 	line("")
@@ -109,4 +110,35 @@ func acceptanceTemplate(o orderDetail, s mailSender) (subject, text string) {
 	line("住所: %s", oneLine(s.SellerAddress))
 	line("電話番号: %s", oneLine(s.SellerPhone))
 	return "【" + oneLine(s.SiteName) + "】ご注文をお受けしました（ご注文番号 " + number + "）", b.String()
+}
+
+const (
+	templateColumns = 30 // ひな形の欄の1行に入る文字の数（半角で数える）。幅320pxの画面に合わせる
+	templateSpare   = 2  // 句読点の追い出しと、書体による行の高さの違いの分
+)
+
+// templateRows は、狭い画面で折り返しても、文の最後まで見える欄の行の数です（Q-76）。
+func templateRows(text string) int {
+	rows := templateSpare
+	for _, l := range strings.Split(strings.TrimSuffix(text, "\n"), "\n") {
+		columns := 0
+		for _, r := range l {
+			if columns++; r > 0xff { // 全角
+				columns++
+			}
+		}
+		rows += max(1, (columns+templateColumns-1)/templateColumns)
+	}
+	return rows
+}
+
+// templateDelivered は、もう発送したか渡した注文で、時期の行を書き換えるように案内する文です。ほかの状態では空です（Q-76）。
+func templateDelivered(o orderDetail) string {
+	switch o.Status {
+	case statusShipped:
+		return "この注文は発送済みです。文中の「お届けの時期」を、「" + o.ShippedAt.In(time.Local).Format("1月2日") + "に発送しました」のように書き換えてから送ってください。"
+	case statusHandedOver:
+		return "この注文はお渡し済みです。文中の「お受け渡しの時期」を、「12月20日にお渡ししました」のように書き換えてから送ってください。"
+	}
+	return ""
 }

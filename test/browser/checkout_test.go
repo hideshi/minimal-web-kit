@@ -450,8 +450,13 @@ func TestCheckout_NoticeFailsAndIsSentByHand(t *testing.T) {
 	// キーボードで注意書きのリンクからひな形へ移れ、狭い幅でも画面からはみ出さない
 	b.do(t, chromedp.EmulateViewport(360, 640), chromedp.Click(`.alert-warning a[href="#acceptance-template"]`))
 	b.waitFor(t, `(() => { const r = document.getElementById("acceptance-template").getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight && r.left >= 0 && r.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth; })()`)
+	// 狭い幅でも、文の最後まで欄の中に見える（Q-76）
+	for _, width := range []int64{360, 320} {
+		b.do(t, chromedp.EmulateViewport(width, 640))
+		b.waitFor(t, fmt.Sprintf(`innerWidth === %d && (() => { const a = document.getElementById("acceptance-template"); return a.scrollHeight <= a.clientHeight; })()`, width))
+	}
 	text := evaluate[string](t, b, `document.getElementById("acceptance-template").value`)
-	for _, want := range []string{"（お名前）様\n", "商品と数量: 試験の棒 × 2\n", "お受けした金額: 18,800円（代金の総額 18,800円。うち送料 800円）", "お届けの時期: 入金から3週間以内に発送\n（ご注文の商品は、まとめて1回でお送りします）\n", "住所: 東京都見本区見本1-2-3", "電話番号: 03-0000-0000"} {
+	for _, want := range []string{"（お名前）様\n", "商品と数量: 試験の棒 × 2\n", "お受けした金額（合計）: 18,800円（税込）\n  内訳 商品 18,000円、送料 800円\n", "お届けの時期: 入金から3週間以内に発送\n（ご注文の商品は、まとめて1回でお送りします）\n", "住所: 東京都見本区見本1-2-3", "電話番号: 03-0000-0000"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the template lacks %q:\n%s", want, text)
 		}
