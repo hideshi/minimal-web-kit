@@ -469,6 +469,7 @@ func TestShopCheckout_StartsWithServerAmounts(t *testing.T) {
 		"shipping_address_collection[allowed_countries][0]":               "JP",
 		"allowed_payment_method_types[0]":                                 "card",
 		"wallet_options[link][display]":                                   "never",
+		"adaptive_pricing[enabled]":                                       "false",
 		"phone_number_collection[enabled]":                                "true",
 		"custom_text[submit][message]":                                    "お届けの時期: ご入金の確認後、5日以内に発送します。返品とキャンセルの条件は https://shop.example.test/legal をご覧ください。",
 	}
