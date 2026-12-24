@@ -48,7 +48,7 @@
 | SHOP-INV-8 | 公開の閲覧（カタログの一覧と詳細、カートの表示）では匿名セッションの Cookie を発行せず、「カートに入れる」で初めて発行する | `RegisterIsolatedRoutes`（`ResolveOwner`）・`handleAdd`（`EnsureSession`） |
 | SHOP-INV-9 | カートは、所有者がセッションを破棄したときと、最後の利用から30日で消える。ブラウザの Cookie の期限も、使うたびに30日に延ばす | `shop_cart_lines` の外部キー（CASCADE）・`PurgeExpiredSessions`・`ResolveOwner` |
 | SHOP-INV-10 | 表示と決済には、いつもカタログの今の価格を使う。カートの行は、入れた時の価格を持つ。カートのフォームは行ごとに表示した単価を添え、添えた単価が今の価格と同じ行だけ、行の価格を今の価格に揃える。行の価格と今の価格が違う行には、価格が変わったことと前の価格を示す。添えた単価が今の価格と違えば決済を始めない | `buildCart`・`UpdateCart`・`shownMatches`・`checkoutForm` |
-| SHOP-INV-11 | カートの行の項目が価格が空・非公開・削除になったら、行に買えないことを示し、小計を出さず、商品の合計に入れない。数量を0にして外せる。買えない行か送れない行があるカートは、決済へ進めない（原因を「失敗」の一覧と行に示し、決済の画面を作らない） | `CartLines`・`buildCart`・`checkoutFailures` |
+| SHOP-INV-11 | カートの行の項目が価格が空・非公開・削除になったら、行に買えないことを示し、小計を出さず、商品の合計に入れない。「カートから外す」か、数量を0にして外せる。買えない行か送れない行があるカートは、決済へ進めない（原因を「失敗」の一覧と行に示し、決済の画面を作らない） | `CartLines`・`buildCart`・`checkoutFailures` |
 | SHOP-INV-20 | 決済の額は、サーバーがカタログの今の価格と送料の設定から計算した額だけで、ブラウザから送られた値を使わない。作成の応答の合計が計算と違えば、作った決済の画面を終わらせて移さない | `checkoutForm`・`sessionMatches` |
 | SHOP-INV-12 | 公開の画面のヘッダーには、物販が有効なときだけ「カート」のリンクを1つ置き、カートの個数と中身を出さない | `HeaderLinks`・`public-shell` の `public-header-extra` |
 | SHOP-INV-13 | 1つの都道府県は高々1つの地域に入る。どの地域にも入らない都道府県へは送れず、送料の設定の一覧と地域の一覧に不足として示す。地域の見本は47都道府県をちょうど1つずつの地域に入れる | `shop_zone_prefectures` の PK・`SaveZone`（`prefecture_taken`）・`shortfall`・`presets`・`Shipping` |
