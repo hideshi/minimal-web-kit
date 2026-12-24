@@ -60,7 +60,7 @@ func TestShopCart_RemoveButton(t *testing.T) {
 	if n := strings.Count(page, `role="status">商品を`); n != 1 || strings.Contains(page, "カートを更新しました。") {
 		t.Errorf("the notice is shown %d times, or the old one is there", n)
 	}
-	mustContain(t, page, "ご住所は、決済の画面で入力します。")
+	mustContain(t, page, "住所の要る受け取り方（宅配便など）のときだけ使います。そのときのご住所は、決済の画面で入力します。")
 	// 欄を変えたときの差し替えで、前の知らせを消す
 	mustContain(t, b.hxUpdate(url.Values{"qty-" + e.it.B: {"1"}}).Body.String(), `<div id="cart-removed" hx-swap-oob="true"></div>`)
 	// 「計算し直す」で0にしたときは、前と同じく合計へ
