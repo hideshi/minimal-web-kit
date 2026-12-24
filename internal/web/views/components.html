@@ -105,7 +105,7 @@
   {{if .Hint}}<p class="field-hint" id="{{.ID}}-hint">{{.Hint}}</p>{{end}}
   {{if .Error}}<p class="field-error" id="{{.ID}}-error">{{.Error}}</p>{{end}}
   <div class="image-choices">
-    <label class="image-choice"><input type="radio" name="{{.Name}}" value=""{{if .NoneSelected}} checked{{end}}> なし</label>
+    <label class="image-choice"><input type="radio" id="{{.ID}}" name="{{.Name}}" value=""{{if .NoneSelected}} checked{{end}}{{if .Autofocus}} autofocus{{end}}> なし</label>
     {{range .Options}}<label class="image-choice"><input type="radio" name="{{$.Name}}" value="{{.Value}}"{{if .Selected}} checked{{end}}> <img src="{{.Src}}" alt="{{.Alt}}" loading="lazy" decoding="async"></label>
     {{end}}
   </div>

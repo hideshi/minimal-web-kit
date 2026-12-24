@@ -16,7 +16,7 @@
 | TASK-28 | 在庫がなくなった後も注文を受ける商品 | AC-116、AC-117、AC-118、AC-119、AC-120、AC-122 | なし | なし | TC-329、TC-330、TC-331、TC-332、TC-333、TC-334、TC-335、TC-336、TC-337、TC-338、TC-339、TC-341、TC-342 | TASK-24 | 終わり | なし |
 | TASK-25 | 決済の開始と、在庫の押さえ | AC-100、AC-101、AC-102、AC-103、AC-104、AC-105、AC-106、AC-107 | なし | なし | TC-299、TC-300、TC-301、TC-302、TC-303、TC-304、TC-305、TC-306、TC-307、TC-308、TC-319、TC-327 | TASK-28 | 終わり | なし |
 | TASK-26 | 注文の編集で、在庫数を減らす・戻す・キャンセルで確かめる | AC-108、AC-109、AC-110、AC-112、AC-113、AC-114、AC-115 | なし | なし | TC-309、TC-310、TC-311、TC-312、TC-313、TC-314、TC-315、TC-316、TC-317、TC-318、TC-319、TC-344、TC-345、TC-347 | TASK-25 | 終わり | なし |
-| TASK-27 | 在庫の一覧と、通しの確かめ | AC-91、AC-94、AC-96、AC-97、AC-99、AC-103、AC-104、AC-108、AC-109、AC-110、AC-111、AC-112、AC-113、AC-121 | なし | なし | TC-320、TC-321、TC-322、TC-323、TC-324、E2E-13、E2E-14、TC-328、TC-340、TC-343、TC-346、TC-348、TC-349、TC-350、TC-351、TC-352 | TASK-26 | 終わり | なし |
+| TASK-27 | 在庫の一覧と、通しの確かめ | AC-91、AC-94、AC-96、AC-97、AC-99、AC-103、AC-104、AC-108、AC-109、AC-110、AC-111、AC-112、AC-113、AC-121 | なし | なし | TC-320、TC-321、TC-322、TC-323、TC-324、E2E-13、E2E-14、TC-328、TC-340、TC-343、TC-346、TC-348、TC-349、TC-350、TC-351、TC-352、TC-353 | TASK-26 | 終わり | なし |
 
 ## 成果物と終わりの条件
 
@@ -97,6 +97,7 @@
 | TC-350 | 問題台帳: UX-23 | TASK-27 |
 | TC-351 | 問題台帳: UX-21 | TASK-27 |
 | TC-352 | 問題台帳: UX-24 | TASK-27 |
+| TC-353 | 問題台帳: UX-26 | TASK-27 |
 
 ## 変更の事実
 
@@ -110,3 +111,4 @@
 | TASK-27 | `1b72b45` | `features/shop/stock_list.go`・`stock.go`・`stock_store.go`・`order_edit.go`・`admin.go`・`shop.go`・`views/admin_stock.html`・`store_test.go`、画面の言葉を「在庫数」に変えたファイル、`test/shop_stock_list_test.go`・`shop_stock_order_test.go`・`admin_ui_test.go`、`test/browser/stock_test.go`・`checkout_test.go`・`shots_test.go`・`shop_narrow_test.go`・`layout_consistency_test.go`、`README.md`、`docs/ui/use-cases.md`、`docs/domain/shop.md`、`docs/plans/shop/real-service-check.md`・`screens.md` | [verification.md](verification.md) の TASK-27 |
 | TASK-26 | `adbe732`、`5b27267` | レビュー（R30-1〜R30-6）の直し: `features/shop/order_edit.go`、`test/shop_stock_order_test.go`、`docs/deploy.md` | [verification.md](verification.md) の「レビュー（35回目）」 |
 | TASK-27 | `428aee9` | 画面の点検の直し（Q-110）: `features/catalog/admin.go`・`views/admin_form.html`、`features/shop/catalogext.go`・`orders.go`・`thanks.go`・`views/admin_stock.html`・`admin_orders.html`・`thanks.html`、`internal/web/static/css/style.css`、`test/shop_ux_test.go`・`shop_stock_list_test.go`・`shop_after_order_test.go`・`shop_thanks_test.go`・`shop_orders_test.go`・`test/browser/shop_narrow_test.go` | [verification.md](verification.md) の「画面の点検の直し（Q-110）」 |
+| TASK-27 | この行を足したコミット | 画像の誤りの欄へ移す直し（Q-112）: `internal/web/form/text.go`、`internal/web/views/components.html`、`features/catalog/admin.go`、`docs/components.md`、`features/media/media_test.go`、`test/browser/media_test.go` | [verification.md](verification.md) の「画像の誤りの欄へ移す直し（Q-112）」 |

@@ -98,6 +98,7 @@ type ImageChoices struct {
 	ID, Name, Legend, Hint, Error string
 	PageName                      string // ページ送りのボタンの name
 	FormAction                    string // ページ送りのボタンの送り先（空ならフォームの送り先）
+	Autofocus                     bool   // 最初の選択肢（「なし」）へフォーカスを移す（誤りのある最初の欄のとき。1画面に1つ）
 	Prev, Next                    int
 	Options                       []ImageChoice
 }

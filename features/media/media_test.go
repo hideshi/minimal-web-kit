@@ -549,6 +549,18 @@ func TestSave_MissingImageRollsBack(t *testing.T) {
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("catalog: %d", w.Code)
 	}
+	// 長い画面なので、誤りのある代表画像の欄（最初の選択肢）へだけ移る。誤りの無い画面では移らない（Q-112。TC-353）
+	const focused = `<input type="radio" id="cover" name="cover" value="" checked autofocus>`
+	if body := w.Body.String(); strings.Count(body, " autofocus") != 1 || !strings.Contains(body, focused) {
+		t.Error("the catalog form does not focus the cover choices")
+	}
+	w = fx.post("/admin/catalog", url.Values{"title": {""}, "body": {"本文"}, "cover": {missing}})
+	if body := w.Body.String(); strings.Count(body, " autofocus") != 1 || strings.Contains(body, focused) {
+		t.Error("the catalog form focuses the cover choices for another error")
+	}
+	if strings.Contains(fx.get("/admin/catalog/new", fx.admin).Body.String(), " autofocus") {
+		t.Error("the catalog form without an error moves the focus")
+	}
 	var count int
 	if err := fx.db.QueryRow("SELECT (SELECT COUNT(*) FROM pages) + (SELECT COUNT(*) FROM news_posts) + (SELECT COUNT(*) FROM catalog_items)").Scan(&count); err != nil {
 		t.Fatal(err)

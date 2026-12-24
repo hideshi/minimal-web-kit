@@ -174,7 +174,9 @@ func (f *Feature) itemFormPage(w http.ResponseWriter, r *http.Request, s feature
 		if !f.result(w, r, err) {
 			return
 		}
-		data["Cover"] = features.CoverChoices(images, v.Cover, v.fieldError("cover"))
+		cover := features.CoverChoices(images, v.Cover, v.fieldError("cover"))
+		cover.Autofocus = cover.Error != "" // 誤りは1度に1つなので、ほかの欄とは重ならない
+		data["Cover"] = cover
 	}
 	if v.Invalid == "tags" {
 		data["Error"] = itemErrors["tags"]
