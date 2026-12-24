@@ -32,6 +32,7 @@ func (e *shopCatalog) defaultClass() string {
 // TestShopZones_AdminsManageZonesAndRates は、システム管理者とサイト管理者が、地域を作り・変え・消し、送料の表の額を入れて変えられ、
 // 開き直すと結果が出て、操作ごとに記録の出来事が1行残ることを確かめます（TC-46 の地域と送料の表の部分。カートの送料は TASK-7）。
 // 不変条件: SHOP-INV-19
+// ユースケース: UC-SHOP-4
 func TestShopZones_AdminsManageZonesAndRates(t *testing.T) {
 	for _, role := range []string{"admin", "site_admin"} {
 		t.Run(role, func(t *testing.T) {

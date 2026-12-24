@@ -67,7 +67,7 @@ func (s *Store) ItemTermsFor(ctx context.Context, itemIDs []int64) (map[int64]st
 
 // SaveItemTerms は、カタログの保存のトランザクション（c）の中で販売条件と送料区分を書きます。検査の後に区分が消されていたら、
 // 既定の区分（NULL）にします（区分を消したときと同じ。SHOP-INV-17）。
-// 手元の数は、画面を開いた時の数と今の数を照らして決めます（newOnHand）。
+// 在庫数は、画面を開いた時の数と今の数を照らして決めます（newOnHand）。
 // 不変条件: SHOP-INV-1、SHOP-INV-5、SHOP-INV-6、SHOP-INV-74、SHOP-INV-81、SHOP-INV-85
 func (s *Store) SaveItemTerms(ctx context.Context, c *sql.Conn, itemID int64, t itemTerms) error {
 	current, err := onHandOf(ctx, c, itemID)
@@ -79,7 +79,7 @@ func (s *Store) SaveItemTerms(ctx context.Context, c *sql.Conn, itemID int64, t 
 		return invalid
 	}
 	if t.WhenOut != whenOutStop && onHand == nil {
-		// 画面を開いた後に、手元の数が空にされていた。空のままでは注文を受けられない
+		// 画面を開いた後に、在庫数が空にされていた。空のままでは注文を受けられない
 		empty := ""
 		return &features.CatalogFieldError{Field: "on_hand", Message: whenOutOnHandMessage, Current: &empty}
 	}

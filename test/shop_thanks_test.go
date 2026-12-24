@@ -101,6 +101,7 @@ func (e *checkoutShop) overdue(n int, state string) {
 // TestShopThanks_OwnerSeesTheOrder は、決済を始めたブラウザの完了の案内が、通知の前は確認中を、後は注文番号と受け取り方と説明を出し、
 // 開いただけでは注文もカートも変えないことを確かめます（TC-112、TC-59、TC-94 の始めたブラウザの側）。
 // 不変条件: SHOP-INV-24、SHOP-INV-58、SHOP-INV-59
+// ユースケース: UC-SHOP-2
 func TestShopThanks_OwnerSeesTheOrder(t *testing.T) {
 	e := newCheckoutShop(t, checkoutOpts{})
 	b := e.browser()

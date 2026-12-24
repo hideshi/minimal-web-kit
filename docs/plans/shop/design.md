@@ -713,7 +713,7 @@ CL-7 のとおり。接続できない・時間切れ・409・429・5xx と、�
 | L-4 | `shop order paid` | 支払い済みにした（運営者への通知が数える） | `order`、`review`（要確認なら true）、`mail`（承諾等の通知を作ったなら true） |
 | L-5 | `shop payment without order` | 署名の正しい完了で、注文番号の印があるのに注文が無い（運営者への通知が数える） | `event`（Stripe の出来事の識別子）、`session`（決済の画面の識別子）、`order`（印の注文番号）。運営者が Stripe の管理画面で探すため（Q-36 の P-7） |
 | L-6 | `shop order expired` | 期限切れで消した（通知か J-2）。`via=missing` は、期限から3日たっても Stripe に無いので消した（Warn。Q-61） | `order`、`via`（`webhook`・`sweep`・`missing`） |
-| L-7 | `shop order updated` | 運営者が注文の状態・運送会社・送り状番号・要確認・自分で知らせたを保存した | `action`（何をしたか。`edit`・`review`）、`order`、`account`（操作した管理者の識別子）、`from`、`to`（状態の語）、`parcels`（荷物の数）、`stock`（手元の数の増減の合計。発送で負、戻すと正） |
+| L-7 | `shop order updated` | 運営者が注文の状態・運送会社・送り状番号・要確認・自分で知らせたを保存した | `action`（何をしたか。`edit`・`review`）、`order`、`account`（操作した管理者の識別子）、`from`、`to`（状態の語）、`parcels`（荷物の数）、`stock`（在庫数の増減の合計。発送で負、戻すと正） |
 | L-8 | `shop order update rejected` | 同じ送り状番号の照らし合わせで保存しなかった | `order`、`account`、`reason`（`shared_mismatch`・`shared_unreadable`・`shared_changed`）、`with`（相手の注文番号。複数なら「,」で並べる） |
 | L-9 | `shop mail sent` | 送信サービスが受け付けた | `order`、`mail`（`acceptance`・`shipment`）、`attempt` |
 | L-10 | `shop mail failed` | 送信の失敗（一時的・恒久的） | `order`、`mail`、`attempt`、`kind`（`temporary`・`rate_limited`（429 で相手が待ち時間を示した。Q-74）・`permanent`・`undelivered`（受け付けた応答の中で、宛先に届かなかったと示された。Q-72）・`recipient_unreadable`・`abandoned`（上限の回で送り始めた担当が落ち、それ以上送らずに失敗にした。届いたかは分からない。送信サービスが受け付けた後、結果の保存の前に落ちたなら届いている（形式モデルの I-3）。Q-39。送らない設定で起動したときの、送っている最中に止まった行も同じ。Q-76）・`mail_off`（メールを送らない設定なので、送らずに失敗にした。Q-76））、`status`、`final`（`failed` にしたなら true） |

@@ -50,7 +50,7 @@ func checkMove(from, to string, needsAddress bool) orderMove {
 	return moveAllowed
 }
 
-// delivered は、商品がお店の手元を離れた状態か（発送済みか受け渡し済み）です。手元の数から減らした分を持つのは、この状態の注文だけです。
+// delivered は、商品がお店の手元を離れた状態か（発送済みか受け渡し済み）です。在庫数から減らした分を持つのは、この状態の注文だけです。
 // 不変条件: SHOP-INV-77
 func delivered(status string) bool { return status == statusShipped || status == statusHandedOver }
 

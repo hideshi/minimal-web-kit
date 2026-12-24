@@ -25,7 +25,7 @@ var orderMessages = notice.Messages{"saved": "保存しました。", "reviewed"
 	"resend": "発送のお知らせの送信を受け付けました。", "sending": "発送のお知らせは送信中です。"}
 
 // mailSendingMessage は、出荷の知らせを送っている最中に、発送済みから戻す保存をしたときの、状態の欄の誤りです（DD-5 の mail_sending）。
-const mailSendingMessage = "発送のお知らせを送っている最中のため、状態を戻せませんでした。数秒〜数分おいて、もう一度保存してください。"
+const mailSendingMessage = "発送のお知らせを送っている最中のため、状態を変えられませんでした。数秒〜数分おいて、もう一度保存してください。"
 
 // 注文の編集の欄の誤りの文（screens.md の SCR-9）。
 const (
@@ -45,7 +45,7 @@ const (
 
 // 「商品は手元にありますか」の答えです（SHOP-INV-84）。保存しません。空は、選んでいないことです。
 const (
-	goodsHere = "here" // ある（手元の数に戻す）
+	goodsHere = "here" // ある（在庫数に戻す）
 	goodsGone = "gone" // ない、または傷んでいて売れない（戻さない）
 )
 
@@ -152,9 +152,9 @@ func (v orderForm) Fields(o orderDetail) map[string]any {
 	out := map[string]any{"Status": status}
 	if o.stockTaken() {
 		out["Goods"] = form.Choices{ID: "order-goods", Name: "goods", Legend: "商品は手元にありますか", Error: v.Errors["goods"], Autofocus: first == "goods",
-			Hint: "キャンセルにするときだけ、選んでください。商品が2つ以上で、一部だけ手元にあるときは、「ある」を選んで保存した後に、手元の数を減らしてください。",
-			Options: []form.Option{{Value: goodsHere, Label: "ある（手元の数に戻す）", Selected: v.Goods == goodsHere},
-				{Value: goodsGone, Label: "ない、または傷んでいて売れない（手元の数に戻さない）", Selected: v.Goods == goodsGone}}}
+			Hint: "キャンセルにするときだけ、選んでください。商品が2つ以上で、一部だけ手元にあるときは、「ある」を選んで保存した後に、在庫数を減らしてください。",
+			Options: []form.Option{{Value: goodsHere, Label: "ある（在庫数に戻す）", Selected: v.Goods == goodsHere},
+				{Value: goodsGone, Label: "ない、または傷んでいて売れない（在庫数に戻さない）", Selected: v.Goods == goodsGone}}}
 	}
 	if !o.NeedsAddress {
 		return out
@@ -189,14 +189,14 @@ func (f *Feature) shipmentNotes(o orderDetail, mail mailState) []string {
 	return []string{"この注文は前にも発送済みにしたので、もう一度発送済みにしても、発送のお知らせは自動では送りません。送るときは、保存した後、注文の詳細から送り直してください。"}
 }
 
-// stockTaken は、手元の数から減らした分のある注文かです（キャンセルにするとき、商品が手元にあるかを聞く）。
+// stockTaken は、在庫数から減らした分のある注文かです（キャンセルにするとき、商品が手元にあるかを聞く）。
 // 不変条件: SHOP-INV-84
 func (o orderDetail) stockTaken() bool {
 	return slices.ContainsFunc(o.Lines, func(l orderLine) bool { return l.StockTaken > 0 })
 }
 
-// stockNotes は、保存すると手元の数がどうなるかの注意です（SCR-9）。在庫を数える商品を含まない注文では空です。
-// 不変条件: SHOP-INV-76、SHOP-INV-77
+// stockNotes は、保存すると在庫数がどうなるかの注意です（SCR-9）。在庫を数える商品を含まない注文では空です。
+// 不変条件: SHOP-INV-76、SHOP-INV-77、SHOP-INV-86
 func stockNotes(o orderDetail) []string {
 	switch {
 	case !slices.ContainsFunc(o.Lines, func(l orderLine) bool { return l.Counted }):
@@ -204,13 +204,18 @@ func stockNotes(o orderDetail) []string {
 	case o.Status == statusCancelled:
 		return []string{"支払い済みか製作中に戻すと、この注文の分がまた売約済みになります。"}
 	case delivered(o.Status):
-		return []string{"支払い済みか製作中に戻すと、減らした分が手元の数に戻ります。返品や荷物の紛失のときは、キャンセルにしてください。"}
+		return []string{"支払い済みか製作中に戻すと、減らした分が在庫数に戻ります。返品や荷物の紛失のときは、キャンセルにしてください。"}
 	}
 	done := statusHandedOver
 	if o.NeedsAddress {
 		done = statusShipped
 	}
-	return []string{orderStatusLabel(done) + "にすると、手元の数が減ります。キャンセルにすると、商品はまた売れるようになります。傷んでいて売れないときは、保存した後に手元の数を減らしてください。"}
+	var out []string
+	if slices.ContainsFunc(o.Lines, func(l orderLine) bool { return l.Counted && l.AfterOrder != whenOutStop }) {
+		// 足さずに渡すと、ほかの注文のために残してある在庫から引かれる（Q-107）
+		out = append(out, "ご注文後に用意した商品は、用意できた数を在庫数に足してから、注文を"+orderStatusLabel(done)+"にしてください。")
+	}
+	return append(out, orderStatusLabel(done)+"にすると、在庫数が減ります。キャンセルにすると、商品はまた売れるようになります。傷んでいて売れないときは、保存した後に在庫数を減らしてください。")
 }
 
 func (f *Feature) editPage(w http.ResponseWriter, r *http.Request, s features.AdminSession, o orderDetail, v orderForm, status int) {
@@ -247,7 +252,7 @@ func (f *Feature) handleEditOrder(w http.ResponseWriter, r *http.Request, s feat
 }
 
 // handleSaveOrder は、注文の状態・運送会社・送り状番号を保存します。出荷の知らせの行も、同じトランザクションで作るか取り消します。
-// 手元の数も同じトランザクションで変えます。
+// 在庫数も同じトランザクションで変えます。
 // 不変条件: SHOP-INV-32、SHOP-INV-41、SHOP-INV-64、SHOP-INV-66、SHOP-INV-77、SHOP-INV-84
 func (f *Feature) handleSaveOrder(w http.ResponseWriter, r *http.Request, s features.AdminSession) {
 	o, ok := f.orderFrom(w, r)
@@ -397,7 +402,7 @@ func (f *Feature) logMail(s features.AdminSession, event, number, kind string) {
 
 func orderPath(id int64) string { return ordersRoot + "/" + strconv.FormatInt(id, 10) }
 
-// logOrder は、注文を変えた操作を1行残します（L-7）。action は何をしたかの語（edit、review）です。stock は手元の数の増減の合計です。運送会社と送り状番号は残しません。
+// logOrder は、注文を変えた操作を1行残します（L-7）。action は何をしたかの語（edit、review）です。stock は在庫数の増減の合計です。運送会社と送り状番号は残しません。
 func (f *Feature) logOrder(s features.AdminSession, action, number, from, to string, parcels, stock int) {
 	f.logger.Info("shop order updated", slog.String("action", action), slog.String("order", number), slog.Int64("account", s.AccountID()), slog.String("from", from), slog.String("to", to), slog.Int("parcels", parcels), slog.Int("stock", stock))
 }

@@ -231,7 +231,7 @@ func TestAdminScreenshots(t *testing.T) {
 	shoot("95-shop-classes", "/admin/shop/classes")
 	shoot("96-shop-class-default", "/admin/shop/classes/1")
 	shoot("97-shop-class-delete", "/admin/shop/classes/2/delete")
-	// 手元の数のある項目の編集と、画面を開いた後に手元の数が変わっていたとき
+	// 在庫数のある項目の編集と、画面を開いた後に在庫数が変わっていたとき
 	if _, err := db.Exec(`INSERT INTO shop_item_terms (item_id, price_yen, on_hand) VALUES (?, 12000, 5) ON CONFLICT(item_id) DO UPDATE SET price_yen = 12000, on_hand = 5`, item); err != nil {
 		t.Fatal(err)
 	}
@@ -331,7 +331,7 @@ func TestAdminScreenshots(t *testing.T) {
 	b.do(t, chromedp.Click(`form[action="/cart/items"] button`), chromedp.WaitVisible(`.alert-error, [role="alert"]`))
 	capture("99l6-shop-add-sold-out")
 	shoot("99l7-shop-detail-sold-out", fmt.Sprintf("/catalog/%d", soldOut))
-	// 手元の数がなくなった後も注文を受ける商品（TASK-28）
+	// 在庫がなくなった後も注文を受ける商品（TASK-28）
 	if _, err := db.Exec(`UPDATE shop_item_terms SET on_hand = 0, made_to_order = 0, lead_time = '入金から3週間以内に発送', when_out = 'make' WHERE item_id = ?`, lastItem); err != nil {
 		t.Fatal(err)
 	}
@@ -433,12 +433,17 @@ func TestAdminScreenshots(t *testing.T) {
 	shoot("99v-shop-order-handover", fmt.Sprintf("/admin/shop/orders/%d", orderIDs["SHOT0003"]))
 	shoot("99x-shop-order-edit", fmt.Sprintf("/admin/shop/orders/%d/edit", orderIDs["SHOT0001"]))
 	shoot("99y-shop-order-edit-handover", fmt.Sprintf("/admin/shop/orders/%d/edit", orderIDs["SHOT0003"]))
-	// 手元の数から減らした分のある、発送済みの注文（「商品は手元にありますか」）
+	// 在庫数から減らした分のある、発送済みの注文（「商品は手元にありますか」）
 	if _, err := db.Exec(`UPDATE shop_order_lines SET item_id = ?2, stock_taken = 1 WHERE order_id = ?1 AND made_to_order = 0;
 		UPDATE shop_item_terms SET on_hand = 4 WHERE item_id = ?2`, shipID, lastItem); err != nil {
 		t.Fatal(err)
 	}
 	shoot("99zh-shop-order-edit-goods", fmt.Sprintf("/admin/shop/orders/%d/edit", shipID))
+	// 在庫の一覧（SCR-22）: 不足、売り切れ、ご注文後に用意する商品、数えていない商品
+	if _, err := db.Exec(`UPDATE shop_order_lines SET item_id = ?1, made_to_order = 0, quantity = 5 WHERE order_id = ?2 AND line_no = 1`, lastItem, orderIDs["SHOT0001"]); err != nil {
+		t.Fatal(err)
+	}
+	shoot("99zi-shop-stock", "/admin/shop/stock")
 	if _, err := db.Exec(`UPDATE shop_item_terms SET on_hand = NULL WHERE item_id = ?`, lastItem); err != nil {
 		t.Fatal(err)
 	}

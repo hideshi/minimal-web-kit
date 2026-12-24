@@ -12,7 +12,7 @@ import (
 	"minimal-web-kit/features/shop"
 )
 
-// 注文の編集と手元の数（docs/plans/shop-stock の TASK-26。TC-309〜TC-319）の試験です。
+// 注文の編集と在庫数（docs/plans/shop-stock の TASK-26。TC-309〜TC-319）の試験です。
 
 const (
 	goodsLegend   = "<legend>商品は手元にありますか</legend>"
@@ -43,7 +43,7 @@ func move(before, to, answer string) url.Values {
 	return v
 }
 
-// TestShopStockOrder_HandingOverTakesOnce は、発送済みか受け渡し済みにすると手元の数が数量だけ1回減り、売れる数は変わらないことを
+// TestShopStockOrder_HandingOverTakesOnce は、発送済みか受け渡し済みにすると在庫数が数量だけ1回減り、売れる数は変わらないことを
 // 確かめます（TC-309）。
 // 不変条件: SHOP-INV-77
 func TestShopStockOrder_HandingOverTakesOnce(t *testing.T) {
@@ -67,7 +67,7 @@ func TestShopStockOrder_HandingOverTakesOnce(t *testing.T) {
 	}
 }
 
-// TestShopStockOrder_ShortStopsAtZero は、手元の数が足りなくても発送でき、0で止まることを確かめます（TC-310）。
+// TestShopStockOrder_ShortStopsAtZero は、在庫数が足りなくても発送でき、0で止まることを確かめます（TC-310）。
 // 不変条件: SHOP-INV-77
 func TestShopStockOrder_ShortStopsAtZero(t *testing.T) {
 	e := newCheckoutShop(t, checkoutOpts{})
@@ -85,7 +85,7 @@ func TestShopStockOrder_ShortStopsAtZero(t *testing.T) {
 	}
 }
 
-// TestShopStockOrder_TwoSavesTakeOnce は、同じ注文を2人が同時に発送済みにしても、手元の数が1回だけ減ることを確かめます（TC-311）。
+// TestShopStockOrder_TwoSavesTakeOnce は、同じ注文を2人が同時に発送済みにしても、在庫数が1回だけ減ることを確かめます（TC-311）。
 // 不変条件: SHOP-INV-77
 func TestShopStockOrder_TwoSavesTakeOnce(t *testing.T) {
 	e := newCheckoutShop(t, checkoutOpts{})
@@ -136,7 +136,7 @@ func TestShopStockOrder_TakingBackReturnsWhatWasTaken(t *testing.T) {
 	if _, err := e.run.db.Exec("UPDATE shop_order_lines SET made_to_order=1 WHERE order_id=?", mto); err != nil {
 		t.Fatal(err)
 	}
-	mustNotContain(t, e.page(admin, editPath(mto)), "手元の数が減ります")
+	mustNotContain(t, e.page(admin, editPath(mto)), "在庫数が減ります")
 	for _, step := range [][2]string{{"paid", "shipped"}, {"shipped", "making"}} {
 		e.savedEdit(admin, mto, move(step[0], step[1], ""))
 		if got := e.onHand(a); got != int64(1) {
@@ -204,7 +204,7 @@ func TestShopStockOrder_CancelBeforeShipping(t *testing.T) {
 	e.wantStock(a, 1, 2, 0)
 }
 
-// TestShopStockOrder_CancelAfterShippingFollowsTheAnswer は、発送や受け渡しの後のキャンセルで、答えのとおりに手元の数が戻るか、
+// TestShopStockOrder_CancelAfterShippingFollowsTheAnswer は、発送や受け渡しの後のキャンセルで、答えのとおりに在庫数が戻るか、
 // 戻らないことを確かめます（TC-315）。
 // 不変条件: SHOP-INV-84
 func TestShopStockOrder_CancelAfterShippingFollowsTheAnswer(t *testing.T) {
@@ -222,7 +222,7 @@ func TestShopStockOrder_CancelAfterShippingFollowsTheAnswer(t *testing.T) {
 				e.savedEdit(admin, id, move("paid", done, ""))
 				page := e.page(admin, editPath(id))
 				mustCount(t, page, goodsLegend, 1)
-				mustContain(t, page, `value="here"> ある（手元の数に戻す）`, `value="gone"> ない、または傷んでいて売れない（手元の数に戻さない）`, `name="status" value="cancelled"`, editRefund)
+				mustContain(t, page, `value="here"> ある（在庫数に戻す）`, `value="gone"> ない、または傷んでいて売れない（在庫数に戻さない）`, `name="status" value="cancelled"`, editRefund)
 				e.savedEdit(admin, id, move(done, "cancelled", answer))
 				e.wantStock(a, left, 0, 0)
 				if got := e.taken(id); got != 0 {
@@ -289,7 +289,7 @@ func TestShopStockOrder_AnswerIsCheckedAtSave(t *testing.T) {
 	mustContain(t, w.Body.String(), goodsLegend, goodsRequired, `value="cancelled" checked`)
 }
 
-// TestShopStockOrder_NoQuestionWithoutTakenStock は、手元の数から減らしていない注文では、欄を出さず、そのままキャンセルに
+// TestShopStockOrder_NoQuestionWithoutTakenStock は、在庫数から減らしていない注文では、欄を出さず、そのままキャンセルに
 // できることを確かめます（TC-317）。
 // 不変条件: SHOP-INV-84
 func TestShopStockOrder_NoQuestionWithoutTakenStock(t *testing.T) {
@@ -328,13 +328,13 @@ func TestShopStockOrder_NoQuestionWithoutTakenStock(t *testing.T) {
 	}
 }
 
-// TestShopStockOrder_Notes は、在庫を数える商品を含む注文の編集画面にだけ、手元の数がどうなるかの注意が出ることを確かめます
+// TestShopStockOrder_Notes は、在庫を数える商品を含む注文の編集画面にだけ、在庫数がどうなるかの注意が出ることを確かめます
 // （TC-344）。
 // 不変条件: SHOP-INV-76、SHOP-INV-77
 func TestShopStockOrder_Notes(t *testing.T) {
 	const (
-		before = "にすると、手元の数が減ります。キャンセルにすると、商品はまた売れるようになります。傷んでいて売れないときは、保存した後に手元の数を減らしてください。"
-		after  = "支払い済みか製作中に戻すと、減らした分が手元の数に戻ります。返品や荷物の紛失のときは、キャンセルにしてください。"
+		before = "にすると、在庫数が減ります。キャンセルにすると、商品はまた売れるようになります。傷んでいて売れないときは、保存した後に在庫数を減らしてください。"
+		after  = "支払い済みか製作中に戻すと、減らした分が在庫数に戻ります。返品や荷物の紛失のときは、キャンセルにしてください。"
 		off    = "支払い済みか製作中に戻すと、この注文の分がまた売約済みになります。"
 	)
 	e := newCheckoutShop(t, checkoutOpts{})
@@ -401,7 +401,7 @@ func TestShopStockOrder_CancelStopsTheShipmentMail(t *testing.T) {
 	})
 }
 
-// TestShopStockOrder_Log は、保存の記録に手元の数の増減が出て、商品の名前が出ないことを確かめます（TC-319）。
+// TestShopStockOrder_Log は、保存の記録に在庫数の増減が出て、商品の名前が出ないことを確かめます（TC-319）。
 func TestShopStockOrder_Log(t *testing.T) {
 	e := newCheckoutShop(t, checkoutOpts{})
 	admin := e.session("admin")
@@ -423,4 +423,39 @@ func TestShopStockOrder_Log(t *testing.T) {
 			t.Errorf("line %d = %q, want stock=%s", i, l, want[i])
 		}
 	}
+}
+
+// TestShopStockOrder_AfterOrderNote は、ご注文後に用意する商品を含む、まだ渡していない注文の編集にだけ、用意できた数を先に足すよう
+// 案内することを確かめます（TC-346。Q-107）。
+// 不変条件: SHOP-INV-77、SHOP-INV-86
+func TestShopStockOrder_AfterOrderNote(t *testing.T) {
+	const note = "ご注文後に用意した商品は、用意できた数を在庫数に足してから、注文を"
+	e := newCheckoutShop(t, checkoutOpts{})
+	admin := e.session("admin")
+	e.setOnHand(e.it.A, 5)
+	for i, c := range []struct{ status, method, item, kind, want string }{
+		{"paid", "", e.it.A, "make", "発送済みにしてください。"}, {"making", "手渡し", e.it.A, "order", "受け渡し済みにしてください。"},
+		{"shipped", "", e.it.A, "make", ""}, {"handed_over", "手渡し", e.it.A, "make", ""}, {"cancelled", "", e.it.A, "make", ""},
+		{"paid", "", e.it.A, "", ""}, {"paid", "", e.it.B, "make", ""}, // 在庫品の行と、数えるのをやめた商品
+	} {
+		id := e.stocked(orderSeed{number: fmt.Sprintf("T-C%d", i), status: c.status, method: c.method}, c.item, 1)
+		if _, err := e.run.db.Exec("UPDATE shop_order_lines SET after_order=? WHERE order_id=?", c.kind, id); err != nil {
+			t.Fatal(err)
+		}
+		body := e.page(admin, editPath(id))
+		if c.want == "" {
+			mustNotContain(t, body, note)
+			continue
+		}
+		mustContain(t, body, "<p>"+note+c.want+"</p>")
+	}
+	// 数える在庫品と、数えるのをやめた、ご注文後に用意する商品の両方を含む注文
+	mixed := e.stocked(orderSeed{number: "T-MIX"}, e.it.A, 1)
+	if _, err := e.run.db.Exec(`INSERT INTO shop_order_lines (order_id, line_no, item_id, name, unit_price_yen, quantity, made_to_order, lead_time, after_order)
+		VALUES (?, 2, ?, '盾', 3000, 1, 0, '3週間以内に発送', 'make')`, mixed, e.it.B); err != nil {
+		t.Fatal(err)
+	}
+	body := e.page(admin, editPath(mixed))
+	mustContain(t, body, "発送済みにすると、在庫数が減ります。")
+	mustNotContain(t, body, note)
 }

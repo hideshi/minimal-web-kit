@@ -421,6 +421,7 @@ func (e *checkoutShop) failedCheckout(w *httptest.ResponseRecorder, wants ...str
 // TestShopCheckout_StartsWithServerAmounts は、作成の要求の明細と送料と合計がカートの表示と同じで、決めた中身と見出しを持ち、
 // 決済待ちの注文を1件保存して決済の画面へ移ることを確かめます（TC-61、TC-64、TC-24、TC-89、TC-83、TC-182 の L-1）。
 // 不変条件: SHOP-INV-20、SHOP-INV-56、SHOP-INV-67
+// ユースケース: UC-SHOP-1
 func TestShopCheckout_StartsWithServerAmounts(t *testing.T) {
 	e := newCheckoutShop(t, checkoutOpts{})
 	b := e.browser()

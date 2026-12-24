@@ -1,6 +1,6 @@
 package test
 
-// 在庫の管理のうち、手元の数を持つ所の試験（TASK-23。TC-280〜TC-289）。
+// 在庫の管理のうち、在庫数を持つ所の試験（TASK-23。TC-280〜TC-289）。
 
 import (
 	"context"
@@ -16,12 +16,12 @@ import (
 )
 
 const (
-	stockRangeText   = "手元の数は、0〜9999の半角数字で入れてください。"
-	stockMTOText     = "受注生産の商品には、手元の数を入れられません。空にするか、「受注生産」の印を外してください。"
-	stockChangedText = "画面を開いた後に、手元の数が%sに変わりました。今の数を確かめて、入れ直してください。"
+	stockRangeText   = "在庫数は、0〜9999の半角数字で入れてください。"
+	stockMTOText     = "受注生産の商品には、在庫数を入れられません。空にするか、「受注生産」の印を外してください。"
+	stockChangedText = "画面を開いた後に、在庫数が%sに変わりました。今の数を確かめて、入れ直してください。"
 )
 
-// onHand は、保存した手元の数です。数えない商品は nil です。
+// onHand は、保存した在庫数です。数えない商品は nil です。
 func (e *shopCatalog) onHand(id string) any {
 	e.t.Helper()
 	var n sql.NullInt64
@@ -34,7 +34,7 @@ func (e *shopCatalog) onHand(id string) any {
 	return n.Int64
 }
 
-// setOnHand は、編集画面の外（発送など）で手元の数が変わったことにします。
+// setOnHand は、編集画面の外（発送など）で在庫数が変わったことにします。
 func (e *shopCatalog) setOnHand(id string, n any) {
 	e.t.Helper()
 	if _, err := e.run.db.Exec("UPDATE shop_item_terms SET on_hand=? WHERE item_id=?", n, id); err != nil {
@@ -98,8 +98,9 @@ func (e *shopCatalog) stockOrder(status, itemID string, quantity, madeToOrder in
 	return id
 }
 
-// TestShopStock_AdminSavesBoundsAndEmpty は、手元の数の両端と空を保存でき、ほかの条件が残ることを確かめます（TC-280）。
+// TestShopStock_AdminSavesBoundsAndEmpty は、在庫数の両端と空を保存でき、ほかの条件が残ることを確かめます（TC-280）。
 // 不変条件: SHOP-INV-73
+// ユースケース: UC-SHOP-3
 func TestShopStock_AdminSavesBoundsAndEmpty(t *testing.T) {
 	e := newShopCatalog(t, true)
 	id := e.item("棒", url.Values{"price": {"3000"}, "max_quantity": {"4"}, "on_hand": {"7"}}, false)
@@ -149,7 +150,7 @@ func TestShopStock_AdminRejectsInvalid(t *testing.T) {
 	}
 }
 
-// TestShopStock_DatabaseRange は、DB が手元の数と、減らした数の違反の値を拒むことを確かめます（TC-282）。
+// TestShopStock_DatabaseRange は、DB が在庫数と、減らした数の違反の値を拒むことを確かめます（TC-282）。
 // 不変条件: SHOP-INV-73、SHOP-INV-74
 func TestShopStock_DatabaseRange(t *testing.T) {
 	e := newShopCatalog(t, true)
@@ -162,7 +163,7 @@ func TestShopStock_DatabaseRange(t *testing.T) {
 	}
 }
 
-// checkStockConstraints は、手元の数と減らした数の列に、違反の値が書けず、正しい値が書けることを確かめます。order は数量2の注文です。
+// checkStockConstraints は、在庫数と減らした数の列に、違反の値が書けず、正しい値が書けることを確かめます。order は数量2の注文です。
 func (e *shopCatalog) checkStockConstraints(stock, mto string, order int64) {
 	t := e.t
 	t.Helper()
@@ -187,7 +188,7 @@ func (e *shopCatalog) checkStockConstraints(stock, mto string, order int64) {
 	}
 }
 
-// TestShopStock_MadeToOrderHasNoStock は、受注生産の商品に手元の数を入れられないことを確かめます（TC-283、TC-325）。
+// TestShopStock_MadeToOrderHasNoStock は、受注生産の商品に在庫数を入れられないことを確かめます（TC-283、TC-325）。
 // 不変条件: SHOP-INV-74
 func TestShopStock_MadeToOrderHasNoStock(t *testing.T) {
 	e := newShopCatalog(t, true)
@@ -209,7 +210,7 @@ func TestShopStock_MadeToOrderHasNoStock(t *testing.T) {
 	if _, mto, _, _ := e.terms(id); mto != 1 || e.onHand(id) != nil {
 		t.Errorf("not saved: %d %v", mto, e.onHand(id))
 	}
-	// 印を外すのと一緒に、手元の数を入れられる
+	// 印を外すのと一緒に、在庫数を入れられる
 	v = e.editForm(id)
 	v.Set("on_hand", "3")
 	if w := e.post("/admin/catalog/"+id, v); w.Code != http.StatusSeeOther {
@@ -220,7 +221,7 @@ func TestShopStock_MadeToOrderHasNoStock(t *testing.T) {
 	}
 }
 
-// TestShopStock_UntouchedFieldKeepsCurrent は、手元の数を直さない保存が、開いた後に変わった数を残すことを確かめます（TC-284）。
+// TestShopStock_UntouchedFieldKeepsCurrent は、在庫数を直さない保存が、開いた後に変わった数を残すことを確かめます（TC-284）。
 // 不変条件: SHOP-INV-81
 func TestShopStock_UntouchedFieldKeepsCurrent(t *testing.T) {
 	e := newShopCatalog(t, true)
@@ -234,7 +235,7 @@ func TestShopStock_UntouchedFieldKeepsCurrent(t *testing.T) {
 	if e.onHand(id) != int64(4) || e.title(id) != "新しい棒" {
 		t.Errorf("on_hand = %v, title = %q", e.onHand(id), e.title(id))
 	}
-	// 手元の数の欄の無い送信（欄が増える前に開いた画面）も、今の数を残す
+	// 在庫数の欄の無い送信（欄が増える前に開いた画面）も、今の数を残す
 	v.Del("on_hand")
 	v.Del("on_hand_shown")
 	if w := e.post("/admin/catalog/"+id, v); w.Code != http.StatusSeeOther {
@@ -430,7 +431,7 @@ func TestShopStock_CatalogWithoutShop(t *testing.T) {
 	e := newShopCatalog(t, false)
 	id := e.item("棒", url.Values{}, false)
 	for _, path := range []string{"/admin/catalog/new", "/admin/catalog/" + id} {
-		if body := e.get(path, true).Body.String(); strings.Contains(body, "on_hand") || strings.Contains(body, "手元の数") {
+		if body := e.get(path, true).Body.String(); strings.Contains(body, "on_hand") || strings.Contains(body, "在庫数") {
 			t.Errorf("%s shows the stock", path)
 		}
 	}

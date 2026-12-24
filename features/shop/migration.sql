@@ -18,8 +18,8 @@ INSERT INTO shop_classes (name, is_default) SELECT '通常', 1 WHERE NOT EXISTS 
 
 -- 項目の販売条件。価格が NULL なら売らない。class_id が NULL なら既定の区分。
 -- 受注生産の印があれば、発送までの目安は空にできない。max_quantity は1回の注文の上限で、NULL なら3（SHOP-INV-6。Q-44）。
--- on_hand は手元の数で、NULL なら在庫を数えない（SHOP-INV-73・74。Q-99）。前の版の DB には migrateStock（stock_store.go）が同じ制約で足す。
--- when_out は手元の数がなくなったときの扱い（空=売り切れにする、make=作って送る、order=取り寄せて送る。SHOP-INV-85。Q-102）。これも migrateStock が足す。
+-- on_hand は在庫数で、NULL なら在庫を数えない（SHOP-INV-73・74。Q-99）。前の版の DB には migrateStock（stock_store.go）が同じ制約で足す。
+-- when_out は在庫がなくなったときの扱い（空=売り切れにする、make=作って送る、order=取り寄せて送る。SHOP-INV-85。Q-102）。これも migrateStock が足す。
 CREATE TABLE IF NOT EXISTS shop_item_terms (
     item_id INTEGER PRIMARY KEY REFERENCES catalog_items(id) ON DELETE CASCADE,
     price_yen INTEGER CHECK (price_yen IS NULL OR price_yen BETWEEN 1 AND 9999999),
@@ -116,7 +116,7 @@ CREATE INDEX IF NOT EXISTS idx_shop_orders_status ON shop_orders(status, updated
 CREATE INDEX IF NOT EXISTS idx_shop_orders_linked ON shop_orders(paid_at) WHERE owner_id IS NOT NULL;
 
 -- 注文の行。決済の作成の時に写す。項目が消えても行は残す（item_id に参照の制約を付けない）。
--- stock_taken は、発送か受け渡しの時に手元の数から減らした数（Q-99）。after_order は、在庫が足りずにご注文後に用意すると約束した行の用意のしかた（空=在庫品か受注生産。SHOP-INV-86。Q-104）。前の版の DB には migrateStock（stock_store.go）が同じ制約で足す。
+-- stock_taken は、発送か受け渡しの時に在庫数から減らした数（Q-99）。after_order は、在庫が足りずにご注文後に用意すると約束した行の用意のしかた（空=在庫品か受注生産。SHOP-INV-86。Q-104）。前の版の DB には migrateStock（stock_store.go）が同じ制約で足す。
 CREATE TABLE IF NOT EXISTS shop_order_lines (
     order_id INTEGER NOT NULL REFERENCES shop_orders(id) ON DELETE CASCADE,
     line_no INTEGER NOT NULL,

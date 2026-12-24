@@ -14,7 +14,7 @@ import (
 
 // 決済の開始と在庫の押さえ（docs/plans/shop-stock の TASK-25。TC-299〜TC-308、TC-327）の試験です。
 
-// wantStock は、編集画面の今の数（売約済み・決済中・売れる数）と、保存した手元の数を確かめます。
+// wantStock は、編集画面の今の数（売約済み・決済中・売れる数）と、保存した在庫数を確かめます。
 func (e *checkoutShop) wantStock(id string, onHand, sold, held int) {
 	e.t.Helper()
 	want := fmt.Sprintf("今は、売約済み%d点、決済中%d点、売れる数%d点です。", sold, held, onHand-sold-held)
@@ -226,7 +226,7 @@ func TestShopStock_UnknownPaymentKeepsTheHold(t *testing.T) {
 	e.wantStock(e.it.A, 3, 0, 2)
 }
 
-// TestShopStock_PaidMovesHeldToSold は、支払い済みになると決済中が売約済みに移り、売れる数と手元の数は変わらず、
+// TestShopStock_PaidMovesHeldToSold は、支払い済みになると決済中が売約済みに移り、売れる数と在庫数は変わらず、
 // 通知が重なっても同じことを確かめます（TC-305）。
 // 不変条件: SHOP-INV-76
 func TestShopStock_PaidMovesHeldToSold(t *testing.T) {
@@ -266,7 +266,7 @@ func TestShopStock_OwnHoldCanStartOver(t *testing.T) {
 	}
 }
 
-// TestShopStock_PaymentIsAcceptedAfterStockEdits は、決済待ちの間に運営者が手元の数を空や0にしても、
+// TestShopStock_PaymentIsAcceptedAfterStockEdits は、決済待ちの間に運営者が在庫数を空や0にしても、
 // 支払いを受け付けることを確かめます（TC-307）。
 // 不変条件: SHOP-INV-76
 func TestShopStock_PaymentIsAcceptedAfterStockEdits(t *testing.T) {

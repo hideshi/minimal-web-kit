@@ -46,7 +46,7 @@ func TestShopNarrow_CartAndAdmin(t *testing.T) {
 	b.do(t, setCookie(f.origin, f.cookie), setCookie(f.origin, admin))
 	for _, path := range []string{"/cart", "/cart?method=1&pref=13", "/cart?method=2", "/shop/thanks?session_id=cs_none", "/catalog/" + fmt.Sprint(long),
 		"/admin/shop/orders", "/admin/shop/orders/1", "/admin/shop/orders/1/edit",
-		"/admin/shop/methods", "/admin/shop/methods/new", "/admin/shop/methods/1", "/admin/shop/classes", "/admin/shop/zones", "/admin/shop/zones/1", "/admin/shop/rates/1", "/admin/shop/zone-presets/eleven"} {
+		"/admin/shop/stock", "/admin/shop/methods", "/admin/shop/methods/new", "/admin/shop/methods/1", "/admin/shop/classes", "/admin/shop/zones", "/admin/shop/zones/1", "/admin/shop/rates/1", "/admin/shop/zone-presets/eleven"} {
 		b.do(t, chromedp.Navigate(f.origin+path))
 		if evaluate[string](t, b, `document.querySelector("h1")?.textContent ?? ""`) == "" {
 			t.Fatalf("%s has no heading", path)

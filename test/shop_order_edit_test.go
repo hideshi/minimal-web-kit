@@ -207,6 +207,7 @@ func TestShopOrderEdit_PendingIsMissing(t *testing.T) {
 
 // TestShopOrderEdit_ShippingFields は、住所の要る注文を発送済みにするのに、運送会社と送り状番号が要ることを確かめます（TC-122、TC-123、TC-127）。
 // 不変条件: SHOP-INV-33、SHOP-INV-66
+// ユースケース: UC-SHOP-6
 func TestShopOrderEdit_ShippingFields(t *testing.T) {
 	e := newCheckoutShop(t, checkoutOpts{})
 	admin := e.session("admin")

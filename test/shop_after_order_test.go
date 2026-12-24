@@ -1,6 +1,6 @@
 package test
 
-// 手元の数がなくなった後も注文を受ける商品の試験（TASK-28。TC-329〜TC-339、TC-341、TC-342）。
+// 在庫がなくなった後も注文を受ける商品の試験（TASK-28。TC-329〜TC-339、TC-341、TC-342）。
 
 import (
 	"context"
@@ -15,15 +15,15 @@ import (
 
 const (
 	makeLead        = "入金から3週間以内に発送"
-	outLeadRequired = "手元の数がなくなっても注文を受ける商品は、発送までの目安を入れてください。"
-	outHandRequired = "手元の数がなくなっても注文を受ける商品は、手元の数を入れてください。お店に無いときは0を入れます。"
+	outLeadRequired = "在庫がなくなっても注文を受ける商品は、発送までの目安を入れてください。"
+	outHandRequired = "在庫がなくなっても注文を受ける商品は、在庫数を入れてください。お店に無いときは0を入れます。"
 	outWithMTO      = "受注生産の商品では「売り切れにする」を選んでください。受注生産は、いつでも注文を受けます。"
-	outUnknown      = "「手元の数がなくなったら」は一覧から選んでください。"
+	outUnknown      = "「在庫がなくなったら」は一覧から選んでください。"
 	noStockMake     = "在庫なし・ご注文後に製作"
 	bundledStock    = "在庫品（ご注文後に用意する商品とまとめて発送）"
 )
 
-// setWhenOut は、項目を、手元の数がなくなっても注文を受ける商品にします。
+// setWhenOut は、項目を、在庫がなくなっても注文を受ける商品にします。
 func (e *shopCatalog) setWhenOut(id, whenOut, lead string, onHand int) {
 	e.t.Helper()
 	if _, err := e.run.db.Exec("UPDATE shop_item_terms SET made_to_order=0, lead_time=?, on_hand=?, when_out=? WHERE item_id=?", lead, onHand, whenOut, id); err != nil {
@@ -66,8 +66,8 @@ func TestShopAfterOrder_AdminChooses(t *testing.T) {
 	e := newShopCatalog(t, true)
 	id := e.item("棒", url.Values{"price": {"3000"}, "on_hand": {"2"}}, false)
 	body := e.get("/admin/catalog/"+id, true).Body.String()
-	mustContain(t, body, "手元の数がなくなったら", "売り切れにする</option>", "注文を受けて、作って送る</option>", "注文を受けて、取り寄せて送る</option>",
-		"注文を受けるときは、「手元の数」と「発送までの目安」も入れてください。")
+	mustContain(t, body, "在庫がなくなったら", "売り切れにする</option>", "注文を受けて、作って送る</option>", "注文を受けて、取り寄せて送る</option>",
+		"注文を受けるときは、「在庫数」と「発送までの目安」も入れてください。")
 	if got := selectedValue(t, body, "when_out"); got != "" || e.whenOut(id) != "" {
 		t.Errorf("default = %q %q, want sold out", got, e.whenOut(id))
 	}
@@ -85,7 +85,7 @@ func TestShopAfterOrder_AdminChooses(t *testing.T) {
 	}
 }
 
-// TestShopAfterOrder_AdminRejects は、目安か手元の数が空、受注生産と両方、選択肢に無い値を拒み、選んだ値を残すことを確かめます（TC-330）。
+// TestShopAfterOrder_AdminRejects は、目安か在庫数が空、受注生産と両方、選択肢に無い値を拒み、選んだ値を残すことを確かめます（TC-330）。
 // 不変条件: SHOP-INV-85
 func TestShopAfterOrder_AdminRejects(t *testing.T) {
 	e := newShopCatalog(t, true)
@@ -120,7 +120,7 @@ func TestShopAfterOrder_AdminRejects(t *testing.T) {
 	}
 }
 
-// TestShopAfterOrder_StockEmptiedMeanwhile は、画面を開いた後に手元の数が空になっていたら、手元の数の欄の誤りで返すことを確かめます（TC-331）。
+// TestShopAfterOrder_StockEmptiedMeanwhile は、画面を開いた後に在庫数が空になっていたら、在庫数の欄の誤りで返すことを確かめます（TC-331）。
 // 不変条件: SHOP-INV-85
 func TestShopAfterOrder_StockEmptiedMeanwhile(t *testing.T) {
 	e := newShopCatalog(t, true)

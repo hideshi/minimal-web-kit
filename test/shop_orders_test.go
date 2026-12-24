@@ -212,6 +212,7 @@ func TestShopOrders_PaidOrderAppears(t *testing.T) {
 
 // TestShopOrders_DetailReadsRecipient は、詳細に注文の値と、開くたびに Stripe から読んだ届け先が出て、何も保存しないことを確かめます（TC-115）。
 // 不変条件: SHOP-INV-29
+// ユースケース: UC-SHOP-5
 func TestShopOrders_DetailReadsRecipient(t *testing.T) {
 	e := newCheckoutShop(t, checkoutOpts{})
 	admin := e.session("admin")

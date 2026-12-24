@@ -22,7 +22,7 @@ const (
 	resendWaiting   = "発送のお知らせは送信中です。"
 	shipmentTakenUp = "保存しました。まだ送っていなかった発送のお知らせは取り消しました。"
 	shipmentNote    = "発送済みにして保存すると、お客さまに発送のお知らせ（運送会社と送り状番号）をメールで送ります。"
-	sendingRefused  = "発送のお知らせを送っている最中のため、状態を戻せませんでした。数秒〜数分おいて、もう一度保存してください。"
+	sendingRefused  = "発送のお知らせを送っている最中のため、状態を変えられませんでした。数秒〜数分おいて、もう一度保存してください。"
 	resendChanged   = "この画面を開いた後に、運送会社か送り状番号が変わりました。今の中身を確かめて、もう一度「送り直す」を押してください。"
 	resendFixed     = "<p>送り状番号を直したときは、発送のお知らせをもう一度送れます。</p>"
 	resendFailed    = "<p>発送のお知らせをもう一度送れます。</p>"
@@ -315,6 +315,7 @@ func TestShopShipment_Message(t *testing.T) {
 // TestShopShipment_ResendConfirm は、送信済み・失敗・手で知らせたの知らせを、宛先と文面を出す確認の画面を経て1通ずつ送り直せ、
 // その画面を残させないことを確かめます（TC-149・TC-207）。
 // 不変条件: SHOP-INV-57
+// ユースケース: UC-SHOP-8
 func TestShopShipment_ResendConfirm(t *testing.T) {
 	e := newShipmentShop(t, nil, nil)
 	admin := e.session("admin")

@@ -3,7 +3,7 @@
 型: 作業の一覧、追跡表（hideshi/agent-skills `dev-task-breakdown`、`d6e697a` の版）。もとにしたもの: [requirements.md](requirements.md)、[test-cases.md](test-cases.md)、[acceptance.md](acceptance.md)、[design.md](design.md)。
 
 - 進め方は [物販の作業の一覧](../shop/tasks.md) の決まりと同じ: 作業ごとに、結んだケースを先に書いて正しい理由で落ちることを確かめ、通し、整え、差分を点検する（`dev-diff-check`）。規則の行（`docs/domain/shop.md`）、保存の一覧（`docs/data-inventory.md`）、画面の一覧（`docs/ui/use-cases.md`）は、それを足す作業の中で一緒に直す。
-- どの作業の終わりでも、サイトは動く形に保つ。ただし、**在庫を売り越さないのは TASK-25 の後、手元の数が発送で減るのは TASK-26 の後**なので、途中の版を公開しない。
+- どの作業の終わりでも、サイトは動く形に保つ。ただし、**在庫を売り越さないのは TASK-25 の後、在庫数が発送で減るのは TASK-26 の後**なので、途中の版を公開しない。
 - `go.mod`、CSS と JS のファイル、外への通信は変えない。外れたら止めて人に聞く。
 
 ## 作業
@@ -11,18 +11,18 @@
 <!-- dev-artifact: 作業 v3 -->
 | 識別子 | 名前 | 対応する受入条件 | 出どころの種類 | 出どころの参照 | 足す・通すテストケース | 先に終わっている必要がある作業 | 状態 | 廃止の印 |
 |---|---|---|---|---|---|---|---|---|
-| TASK-23 | 手元の数を持つ（列・移行・編集画面・AI エージェントの読み取り） | AC-91、AC-92、AC-93、AC-95 | なし | なし | TC-280、TC-281、TC-282、TC-283、TC-284、TC-285、TC-286、TC-287、TC-288、TC-289、TC-290、TC-325 | なし | 終わり | なし |
+| TASK-23 | 在庫数を持つ（列・移行・編集画面・AI エージェントの読み取り） | AC-91、AC-92、AC-93、AC-95 | なし | なし | TC-280、TC-281、TC-282、TC-283、TC-284、TC-285、TC-286、TC-287、TC-288、TC-289、TC-290、TC-325 | なし | 終わり | なし |
 | TASK-24 | 公開の画面とカートの、売り切れと残り | AC-96、AC-97、AC-98、AC-99 | なし | なし | TC-291、TC-292、TC-293、TC-294、TC-295、TC-296、TC-297、TC-298、TC-326 | TASK-23 | 終わり | なし |
-| TASK-28 | 手元の数がなくなった後も注文を受ける商品 | AC-116、AC-117、AC-118、AC-119、AC-120、AC-122 | なし | なし | TC-329、TC-330、TC-331、TC-332、TC-333、TC-334、TC-335、TC-336、TC-337、TC-338、TC-339、TC-341、TC-342 | TASK-24 | 終わり | なし |
+| TASK-28 | 在庫がなくなった後も注文を受ける商品 | AC-116、AC-117、AC-118、AC-119、AC-120、AC-122 | なし | なし | TC-329、TC-330、TC-331、TC-332、TC-333、TC-334、TC-335、TC-336、TC-337、TC-338、TC-339、TC-341、TC-342 | TASK-24 | 終わり | なし |
 | TASK-25 | 決済の開始と、在庫の押さえ | AC-100、AC-101、AC-102、AC-103、AC-104、AC-105、AC-106、AC-107 | なし | なし | TC-299、TC-300、TC-301、TC-302、TC-303、TC-304、TC-305、TC-306、TC-307、TC-308、TC-319、TC-327 | TASK-28 | 終わり | なし |
-| TASK-26 | 注文の編集で、手元の数を減らす・戻す・キャンセルで確かめる | AC-108、AC-109、AC-110、AC-112、AC-113、AC-114、AC-115 | なし | なし | TC-309、TC-310、TC-311、TC-312、TC-313、TC-314、TC-315、TC-316、TC-317、TC-318、TC-319、TC-344、TC-345 | TASK-25 | 終わり | なし |
-| TASK-27 | 在庫の一覧と、通しの確かめ | AC-91、AC-94、AC-96、AC-97、AC-99、AC-103、AC-104、AC-108、AC-109、AC-110、AC-111、AC-112、AC-113、AC-121 | なし | なし | TC-320、TC-321、TC-322、TC-323、TC-324、E2E-13、E2E-14、TC-328、TC-340、TC-343 | TASK-26 | 未着手 | なし |
+| TASK-26 | 注文の編集で、在庫数を減らす・戻す・キャンセルで確かめる | AC-108、AC-109、AC-110、AC-112、AC-113、AC-114、AC-115 | なし | なし | TC-309、TC-310、TC-311、TC-312、TC-313、TC-314、TC-315、TC-316、TC-317、TC-318、TC-319、TC-344、TC-345 | TASK-25 | 終わり | なし |
+| TASK-27 | 在庫の一覧と、通しの確かめ | AC-91、AC-94、AC-96、AC-97、AC-99、AC-103、AC-104、AC-108、AC-109、AC-110、AC-111、AC-112、AC-113、AC-121 | なし | なし | TC-320、TC-321、TC-322、TC-323、TC-324、E2E-13、E2E-14、TC-328、TC-340、TC-343、TC-346 | TASK-26 | 終わり | なし |
 
 ## 成果物と終わりの条件
 
 | 識別子 | 成果物と触る箇所 | 承認境界 | 終わりの条件 | 並べて進められるか | 規模の見積もり |
 |---|---|---|---|---|---|
-| TASK-23 | `features/shop/migration.sql` と起動の時の列の追加（`shop.go`）、`stock.go`（計算）・`stock_store.go`（数の読み取り）、`catalogext.go`・`store.go`（欄、検査、食い違い、MCP の値）、`features/feature.go`・`features/catalog`（隠した値、保存の時の欄のエラー）、`docs/domain/shop.md`・`catalog.md`、`docs/data-inventory.md` | 2（手元の数、発送の時に減らした数。Q-99 で承認） | 結んだケースが通る。列は2つともここで足す | いいえ（ほかの作業の土台） | 中 |
+| TASK-23 | `features/shop/migration.sql` と起動の時の列の追加（`shop.go`）、`stock.go`（計算）・`stock_store.go`（数の読み取り）、`catalogext.go`・`store.go`（欄、検査、食い違い、MCP の値）、`features/feature.go`・`features/catalog`（隠した値、保存の時の欄のエラー）、`docs/domain/shop.md`・`catalog.md`、`docs/data-inventory.md` | 2（在庫数、発送の時に減らした数。Q-99 で承認） | 結んだケースが通る。列は2つともここで足す | いいえ（ほかの作業の土台） | 中 |
 | TASK-24 | `catalogext.go`・`views/item_card.html`・`item_detail.html`・`cart_add.html`・`cart.html`、`cart.go`・`cart_store.go` | なし | 結んだケースが通る。物販の上限のケース（TC-12〜TC-15、TC-216〜TC-222）が通り続ける | いいえ（カートのコードを TASK-25 も使う） | 中 |
 | TASK-28 | `migration.sql`・`stock_store.go`（列2つと移行）、`stock.go`（売り方の判断）、`catalogext.go`・`store.go`（欄と検査）、`cart*.go`・`checkout.go`・`order_store.go`・`order_read.go`・`orders.go`、画面の部品、`docs/domain/shop.md`、`docs/data-inventory.md` | 2（商品の扱い Q-102、注文の行の売り方と隠した値 Q-104 で承認） | 結んだケースが通る | いいえ（カートと決済のコードを TASK-25 も使う） | 中 |
 | TASK-25 | `checkout.go`・`order_store.go`（保存の時の数え直し、期限）、`logging.go`、`docs/deploy.md`（35分と、決済中が残るとき） | なし（期限の値だけ。通信の相手と種類は同じ） | 結んだケースが通る。TC-319 は在庫の不足の行だけ | いいえ | 中 |
@@ -90,6 +90,7 @@
 | TC-338 | 設計の判断: DD-22 | TASK-28 |
 | TC-344 | 設計の判断: DD-16 | TASK-26 |
 | TC-345 | 設計の判断: DD-19 | TASK-26 |
+| TC-346 | 設計の判断: DD-16 | TASK-27 |
 
 ## 変更の事実
 
@@ -99,4 +100,5 @@
 | TASK-24 | `3a1fc5e` | `features/shop/stock.go`・`stock_store.go`・`cart.go`・`cart_store.go`・`checkout.go`・`catalogext.go`、`views/item_card.html`・`item_detail.html`・`cart_add.html`・`cart.html`、`test/shop_stock_cart_test.go`・`features/shop/stock_test.go`・`test/browser/shots_test.go`、`docs/domain/shop.md` | [verification.md](verification.md) の TASK-24 |
 | TASK-28 | `6b5ea79` | `features/shop/migration.sql`・`stock.go`・`stock_store.go`・`store.go`・`catalogext.go`・`cart.go`・`cart_store.go`・`cart_total.go`・`checkout.go`・`order_store.go`・`order_read.go`・`orders.go`・`config.go`・`logging.go`、`views/item_card.html`・`item_detail.html`・`cart.html`・`thanks.html`・`admin_orders.html`、`test/shop_after_order_test.go`・`shop_stock_test.go`・`shop_log_test.go`・`test/browser/shots_test.go`、`docs/domain/shop.md`、`docs/data-inventory.md`、`README.md` | [verification.md](verification.md) の TASK-28 |
 | TASK-25 | `c198f4a` | `features/shop/checkout.go`・`order_store.go`・`cart_store.go`・`stock.go`・`logging.go`、`test/shop_stock_checkout_test.go`・`shop_checkout_test.go`・`shop_after_order_test.go`、`docs/domain/shop.md`、`docs/deploy.md`、`docs/plans/shop/screens.md`・`design.md` | [verification.md](verification.md) の TASK-25 |
-| TASK-26 | この行を足したコミット | `features/shop/stock_store.go`・`order.go`・`order_edit.go`・`order_store.go`・`order_read.go`・`checkout.go`・`views/admin_order_edit.html`、`test/shop_stock_order_test.go`・`shop_stock_checkout_test.go`・`shop_order_edit_test.go`・`shop_log_test.go`・`test/browser/shots_test.go`、`docs/domain/shop.md`、`docs/deploy.md`、`docs/plans/shop/design.md`・`test-cases.md` | [verification.md](verification.md) の TASK-26 |
+| TASK-26 | `6ef3b90` | `features/shop/stock_store.go`・`order.go`・`order_edit.go`・`order_store.go`・`order_read.go`・`checkout.go`・`views/admin_order_edit.html`、`test/shop_stock_order_test.go`・`shop_stock_checkout_test.go`・`shop_order_edit_test.go`・`shop_log_test.go`・`test/browser/shots_test.go`、`docs/domain/shop.md`、`docs/deploy.md`、`docs/plans/shop/design.md`・`test-cases.md` | [verification.md](verification.md) の TASK-26 |
+| TASK-27 | この行を足したコミット | `features/shop/stock_list.go`・`stock.go`・`stock_store.go`・`order_edit.go`・`admin.go`・`shop.go`・`views/admin_stock.html`・`store_test.go`、画面の言葉を「在庫数」に変えたファイル、`test/shop_stock_list_test.go`・`shop_stock_order_test.go`・`admin_ui_test.go`、`test/browser/stock_test.go`・`checkout_test.go`・`shots_test.go`・`shop_narrow_test.go`・`layout_consistency_test.go`、`README.md`、`docs/ui/use-cases.md`、`docs/domain/shop.md`、`docs/plans/shop/real-service-check.md`・`screens.md` | [verification.md](verification.md) の TASK-27 |

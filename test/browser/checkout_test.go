@@ -329,10 +329,10 @@ func TestCheckout_ReturnShowsThanks(t *testing.T) {
 	b.waitFor(t, `document.querySelector("h1").textContent === "ご注文の完了の案内" && !document.querySelector("main").textContent.includes("`+number+`")`)
 }
 
-// notifyPaid は、決済の画面が支払われた通知を、署名を付けてサイトへ送ります。
-func (f cartFixture) notifyPaid(t *testing.T, session string) {
+// notify は、決済の画面の出来事の通知（kind は checkout.session.completed など）を、署名を付けてサイトへ送ります。
+func (f cartFixture) notify(t *testing.T, kind, session string) {
 	t.Helper()
-	event := `{"id":"evt_` + session + `","type":"checkout.session.completed","data":{"object":{"id":"` + session + `"}}}`
+	event := `{"id":"evt_` + session + `","type":"` + kind + `","data":{"object":{"id":"` + session + `"}}}`
 	at := time.Now().Unix()
 	mac := hmac.New(sha256.New, []byte("whsec_cart"))
 	fmt.Fprintf(mac, "%d.%s", at, event)
@@ -343,8 +343,17 @@ func (f cartFixture) notifyPaid(t *testing.T, session string) {
 		t.Fatal(err)
 	}
 	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK || f.orders("paid") != 1 {
-		t.Fatalf("webhook = %d, paid %d", resp.StatusCode, f.orders("paid"))
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("webhook = %d", resp.StatusCode)
+	}
+}
+
+// notifyPaid は、決済の画面が支払われた通知を送り、支払い済みの注文が1件になったことを確かめます。
+func (f cartFixture) notifyPaid(t *testing.T, session string) {
+	t.Helper()
+	f.notify(t, "checkout.session.completed", session)
+	if n := f.orders("paid"); n != 1 {
+		t.Fatalf("paid %d, want 1", n)
 	}
 }
 

@@ -38,7 +38,7 @@ type orderLine struct {
 	MadeToOrder bool
 	LeadTime    string
 	Counted     bool   // 商品が今、在庫を数えていて、受注生産として売れた行でない（注文の詳細を読んだときだけ）
-	StockTaken  int    // 発送済みか受け渡し済みにした時に、手元の数から減らした数（注文の詳細を読んだときだけ）
+	StockTaken  int    // 発送済みか受け渡し済みにした時に、在庫数から減らした数（注文の詳細を読んだときだけ）
 	AfterOrder  string // 在庫が足りず、ご注文後に用意すると約束した行の用意のしかた（whenOutMake・whenOutOrder）。空は在庫品か受注生産
 }
 
@@ -474,7 +474,7 @@ func sharedOrders(ctx context.Context, q queryer, id int64, ch orderChange, now 
 }
 
 // orderSaved は、注文の保存で起きたことです。Queued は待ちにしたメールの種類、Cancelled は出荷の知らせを取り消したか、
-// Stock は手元の数の増減の合計です。
+// Stock は在庫数の増減の合計です。
 type orderSaved struct {
 	Stock     int
 	Changed   bool
@@ -490,7 +490,7 @@ type orderSaved struct {
 // メールの行も同じトランザクションで変えます。キャンセルから戻したら、取り消した承諾等の通知を待ちに戻します。発送済みにしたら、
 // 出荷の知らせを送る設定（shipmentMail）で、同意があり住所の要る注文に、出荷の知らせを作ります。発送済みから戻したら、待ちの出荷の知らせを
 // 取り消します。送っている最中なら errMailSending で、何も書きません。
-// 手元の数も同じトランザクションで変えます。手元の数から減らした分のある注文を、商品が手元にあるかを選ばずにキャンセルにするなら
+// 在庫数も同じトランザクションで変えます。在庫数から減らした分のある注文を、商品が手元にあるかを選ばずにキャンセルにするなら
 // errGoodsUnknown で、何も書きません。
 // 不変条件: SHOP-INV-32、SHOP-INV-40、SHOP-INV-41、SHOP-INV-64、SHOP-INV-65、SHOP-INV-66、SHOP-INV-69、SHOP-INV-77、SHOP-INV-84
 func (s *Store) SaveOrder(ctx context.Context, id int64, ch orderChange, compared []sharedOrder, shipmentMail bool, now int64) (orderSaved, error) {

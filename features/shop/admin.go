@@ -49,7 +49,7 @@ func (f *Feature) result(w http.ResponseWriter, r *http.Request, err error) bool
 	return false
 }
 
-// registerAdmin は、注文の管理と、送料の設定の管理画面（受け取り方・送料区分・地域・地域の見本・送料の表）を登録します。送料の設定はシステム管理者とサイト管理者だけ（SHOP-INV-19）。
+// registerAdmin は、注文の管理と、在庫の一覧と、送料の設定の管理画面（受け取り方・送料区分・地域・地域の見本・送料の表）を登録します。送料の設定はシステム管理者とサイト管理者だけ（SHOP-INV-19）。
 // 経路は文字列のリテラルで書く（管理画面の検査が、ソースに書いた経路と登録された経路を突き合わせる）。
 func (f *Feature) registerAdmin(mux *web.IsolatedMux) {
 	// 注文の管理は、設定（SHOP_ORDER_ROLES）で開くことにした役割だけ（SHOP-INV-31）
@@ -61,6 +61,8 @@ func (f *Feature) registerAdmin(mux *web.IsolatedMux) {
 	mux.HandleFunc("POST /admin/shop/orders/{id}/manual", f.orderAction(f.handleMarkManual))
 	mux.HandleFunc("GET /admin/shop/orders/{id}/resend", f.orderPage(f.handleResendPage))
 	mux.HandleFunc("POST /admin/shop/orders/{id}/resend", f.orderAction(f.handleResend))
+	// 在庫の一覧も、商品を直せる役割（システム管理者とサイト管理者）だけ
+	mux.HandleFunc("GET /admin/shop/stock", f.admin.Page(f.handleStock))
 	mux.HandleFunc("GET /admin/shop/methods", f.admin.Page(f.handleMethods))
 	mux.HandleFunc("GET /admin/shop/methods/new", f.admin.Page(f.handleNewMethod))
 	mux.HandleFunc("POST /admin/shop/methods", f.admin.Form(f.handleSaveMethod))
