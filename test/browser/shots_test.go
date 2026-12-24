@@ -95,9 +95,9 @@ func TestAdminScreenshots(t *testing.T) {
 	}
 	b := newBrowser(t)
 	b.do(t, setCookie(srv.URL, cookie))
-	shoot := func(name, path string) {
+	// capture は、今開いている画面を2つの幅で撮る
+	capture := func(name string) {
 		t.Helper()
-		b.do(t, chromedp.Navigate(srv.URL+path))
 		for _, width := range []int64{1100, 360} {
 			ctx, cancel := context.WithTimeout(b.ctx, 20*time.Second)
 			if _, err := chromedp.Run(ctx, chromedp.EmulateViewport(width, 800)); err != nil {
@@ -133,6 +133,11 @@ func TestAdminScreenshots(t *testing.T) {
 				t.Errorf("%s: 幅%dpxで表が横に動く（%s）", name, width, got)
 			}
 		}
+	}
+	shoot := func(name, path string) {
+		t.Helper()
+		b.do(t, chromedp.Navigate(srv.URL+path))
+		capture(name)
 	}
 
 	// 空の状態
@@ -226,7 +231,17 @@ func TestAdminScreenshots(t *testing.T) {
 	shoot("95-shop-classes", "/admin/shop/classes")
 	shoot("96-shop-class-default", "/admin/shop/classes/1")
 	shoot("97-shop-class-delete", "/admin/shop/classes/2/delete")
+	// 手元の数のある項目の編集と、画面を開いた後に手元の数が変わっていたとき
+	if _, err := db.Exec(`INSERT INTO shop_item_terms (item_id, price_yen, on_hand) VALUES (?, 12000, 5) ON CONFLICT(item_id) DO UPDATE SET price_yen = 12000, on_hand = 5`, item); err != nil {
+		t.Fatal(err)
+	}
 	shoot("98-catalog-form-shop", fmt.Sprintf("/admin/catalog/%d", item))
+	b.do(t, chromedp.Navigate(fmt.Sprintf("%s/admin/catalog/%d", srv.URL, item)), chromedp.SetValue(`#item-on-hand`, "8"))
+	if _, err := db.Exec(`UPDATE shop_item_terms SET on_hand = 4 WHERE item_id = ?`, item); err != nil {
+		t.Fatal(err)
+	}
+	b.do(t, chromedp.Submit(`#item-on-hand`), chromedp.WaitVisible(`#item-on-hand-error`))
+	capture("98b-catalog-form-stock-changed")
 	// 地域2件（関東の2県と沖縄。ほかの県は不足）と、送料の表の額（長物 × 沖縄は空欄）
 	for _, q := range []string{
 		`INSERT INTO shop_zones (name, sort) VALUES ('関東', 1), ('沖縄', 2)`,

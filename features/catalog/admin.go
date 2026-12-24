@@ -274,6 +274,11 @@ func (f *Feature) handleSave(w http.ResponseWriter, r *http.Request, s features.
 	if err == nil {
 		id, err = f.store.Save(r.Context(), id, in)
 	}
+	// 拡張の欄の誤りのうち、保存の時に初めて分かるもの（項目も保存されていない）
+	if errors.As(err, &v.ExtensionError) {
+		f.itemFormPage(w, r, s, item, v, 400)
+		return
+	}
 	if store.Busy(err) {
 		f.itemFormPage(w, r, s, item, v, 503)
 		return

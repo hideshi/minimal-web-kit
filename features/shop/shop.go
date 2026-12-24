@@ -167,6 +167,9 @@ func (f *Feature) Init(db *sql.DB) error {
 	if _, err := db.Exec(migrationSQL); err != nil {
 		return fmt.Errorf("shop migration: %w", err)
 	}
+	if err := migrateStock(db); err != nil {
+		return fmt.Errorf("shop migration: %w", err)
+	}
 	f.cfg = cfg
 	f.store = NewStore(db)
 	timeout := defaultStripeTimeout

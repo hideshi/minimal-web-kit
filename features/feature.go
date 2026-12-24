@@ -476,6 +476,7 @@ type CatalogExtension interface {
 	// 選んだ値が拡張の持つ行（送料区分など）を指すかを読んで確かめるため、ctx を受け取ります。
 	ParseItem(ctx context.Context, posted url.Values) (any, error)
 	// SaveItem は、カタログの項目を書くのと同じトランザクション（c）の中で、拡張の値を書きます。
+	// 保存の時に初めて分かる欄の誤り（開いた後に値が変わったなど）は *CatalogFieldError で返し、項目ごと保存を取りやめます。
 	SaveItem(ctx context.Context, c *sql.Conn, itemID int64, value any) error
 	// ItemViews は、公開の一覧のカードと詳細に足す部分です。表示する値の無い項目は返しません。
 	ItemViews(ctx context.Context, itemIDs []int64) (map[int64]CatalogItemView, error)
@@ -484,7 +485,11 @@ type CatalogExtension interface {
 }
 
 // CatalogFieldError は、拡張の欄の入力の誤りです。Field は欄の name、Message はその欄に出す文です。
-type CatalogFieldError struct{ Field, Message string }
+// Current が nil でなければ、送られた値の代わりに、保存されている今の値としてその欄に出します（開いた後に値が変わっていたとき）。
+type CatalogFieldError struct {
+	Field, Message string
+	Current        *string
+}
 
 func (e *CatalogFieldError) Error() string { return "catalog extension: invalid " + e.Field }
 
@@ -492,7 +497,11 @@ func (e *CatalogFieldError) Error() string { return "catalog extension: invalid 
 type CatalogFieldset struct {
 	Legend string
 	Fields []form.Field
+	Hidden []CatalogHidden
 }
+
+// CatalogHidden は、欄の組と一緒に隠して送る値です（画面を開いた時の値など）。
+type CatalogHidden struct{ Name, Value string }
 
 // CatalogItemView は、公開の画面に足す部分です。拡張が自分のテンプレートで描いた HTML です。
 type CatalogItemView struct {

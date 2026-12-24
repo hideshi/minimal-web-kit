@@ -18,6 +18,7 @@ INSERT INTO shop_classes (name, is_default) SELECT '通常', 1 WHERE NOT EXISTS 
 
 -- 項目の販売条件。価格が NULL なら売らない。class_id が NULL なら既定の区分。
 -- 受注生産の印があれば、発送までの目安は空にできない。max_quantity は1回の注文の上限で、NULL なら3（SHOP-INV-6。Q-44）。
+-- on_hand は手元の数で、NULL なら在庫を数えない（SHOP-INV-73・74。Q-99）。前の版の DB には migrateStock（stock_store.go）が同じ制約で足す。
 CREATE TABLE IF NOT EXISTS shop_item_terms (
     item_id INTEGER PRIMARY KEY REFERENCES catalog_items(id) ON DELETE CASCADE,
     price_yen INTEGER CHECK (price_yen IS NULL OR price_yen BETWEEN 1 AND 9999999),
@@ -25,6 +26,7 @@ CREATE TABLE IF NOT EXISTS shop_item_terms (
     made_to_order INTEGER NOT NULL DEFAULT 0 CHECK (made_to_order IN (0, 1)),
     lead_time TEXT NOT NULL DEFAULT '' CHECK (length(lead_time) <= 200),
     max_quantity INTEGER CHECK (max_quantity IS NULL OR max_quantity BETWEEN 1 AND 10),
+    on_hand INTEGER CHECK (on_hand IS NULL OR (typeof(on_hand) = 'integer' AND on_hand BETWEEN 0 AND 9999 AND made_to_order = 0)),
     CHECK (made_to_order = 0 OR lead_time <> '')
 );
 
@@ -112,6 +114,7 @@ CREATE INDEX IF NOT EXISTS idx_shop_orders_status ON shop_orders(status, updated
 CREATE INDEX IF NOT EXISTS idx_shop_orders_linked ON shop_orders(paid_at) WHERE owner_id IS NOT NULL;
 
 -- 注文の行。決済の作成の時に写す。項目が消えても行は残す（item_id に参照の制約を付けない）。
+-- stock_taken は、発送か受け渡しの時に手元の数から減らした数（Q-99）。前の版の DB には migrateStock（stock_store.go）が同じ制約で足す。
 CREATE TABLE IF NOT EXISTS shop_order_lines (
     order_id INTEGER NOT NULL REFERENCES shop_orders(id) ON DELETE CASCADE,
     line_no INTEGER NOT NULL,
@@ -121,6 +124,7 @@ CREATE TABLE IF NOT EXISTS shop_order_lines (
     quantity INTEGER NOT NULL CHECK (quantity BETWEEN 1 AND 10),
     made_to_order INTEGER NOT NULL,
     lead_time TEXT NOT NULL DEFAULT '',
+    stock_taken INTEGER NOT NULL DEFAULT 0 CHECK (typeof(stock_taken) = 'integer' AND stock_taken BETWEEN 0 AND quantity),
     PRIMARY KEY (order_id, line_no)
 );
 

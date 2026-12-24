@@ -66,8 +66,17 @@ func (s *Store) ItemTermsFor(ctx context.Context, itemIDs []int64) (map[int64]st
 
 // SaveItemTerms は、カタログの保存のトランザクション（c）の中で販売条件と送料区分を書きます。検査の後に区分が消されていたら、
 // 既定の区分（NULL）にします（区分を消したときと同じ。SHOP-INV-17）。
-// 不変条件: SHOP-INV-1、SHOP-INV-5、SHOP-INV-6
+// 手元の数は、画面を開いた時の数と今の数を照らして決めます（newOnHand）。
+// 不変条件: SHOP-INV-1、SHOP-INV-5、SHOP-INV-6、SHOP-INV-74、SHOP-INV-81
 func (s *Store) SaveItemTerms(ctx context.Context, c *sql.Conn, itemID int64, t itemTerms) error {
+	current, err := onHandOf(ctx, c, itemID)
+	if err != nil {
+		return err
+	}
+	onHand, invalid := newOnHand(t, current)
+	if invalid != nil {
+		return invalid
+	}
 	var price any
 	if t.PriceYen > 0 {
 		price = t.PriceYen
@@ -76,9 +85,9 @@ func (s *Store) SaveItemTerms(ctx context.Context, c *sql.Conn, itemID int64, t 
 	if t.MadeToOrder {
 		mto = 1
 	}
-	_, err := c.ExecContext(ctx, `INSERT INTO shop_item_terms (item_id, price_yen, made_to_order, lead_time, class_id, max_quantity) VALUES (?, ?, ?, ?, (SELECT id FROM shop_classes WHERE id = ?), ?)
-		ON CONFLICT(item_id) DO UPDATE SET price_yen = excluded.price_yen, made_to_order = excluded.made_to_order, lead_time = excluded.lead_time, class_id = excluded.class_id, max_quantity = excluded.max_quantity`,
-		itemID, price, mto, t.LeadTime, t.ClassID, nullIfZero(t.MaxQuantity))
+	_, err = c.ExecContext(ctx, `INSERT INTO shop_item_terms (item_id, price_yen, made_to_order, lead_time, class_id, max_quantity, on_hand) VALUES (?, ?, ?, ?, (SELECT id FROM shop_classes WHERE id = ?), ?, ?)
+		ON CONFLICT(item_id) DO UPDATE SET price_yen = excluded.price_yen, made_to_order = excluded.made_to_order, lead_time = excluded.lead_time, class_id = excluded.class_id, max_quantity = excluded.max_quantity, on_hand = excluded.on_hand`,
+		itemID, price, mto, t.LeadTime, t.ClassID, nullIfZero(t.MaxQuantity), onHand)
 	return err
 }
 

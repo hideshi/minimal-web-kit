@@ -27,6 +27,9 @@ const (
 	classMessage         = "送料区分は一覧から選んでください。"
 	maxQuantityMessage   = "1から10までの半角の数字で入れてください。空なら3つまでです。"
 	maxQuantityHint      = "1つのご注文で買える数です。空なら3つまで。1〜10の半角の数字で入れます。"
+	onHandMessage        = "手元の数は、0〜9999の半角数字で入れてください。"
+	onHandMTOMessage     = "受注生産の商品には、手元の数を入れられません。空にするか、「受注生産」の印を外してください。"
+	onHandHint           = "お店にある数。発送を待っている分も含めて数えてください。発送済みか受け渡し済みにすると、自動で減ります。空にすると在庫を数えません。"
 	maxPriceYen          = 9999999
 	maxLeadTimeRunes     = 200
 	madeToOrderHintPlain = "支払いの後に作る商品です。"
@@ -39,7 +42,12 @@ type itemTerms struct {
 	LeadTime    string
 	ClassID     int64 // 0なら既定の区分（class_id は NULL）
 	MaxQuantity int   // 1回の注文の上限。0なら決めていない（上限は defaultMaxQuantity）
+	OnHand      onHandInput
 }
+
+// onHandInput は、編集画面から送られた手元の数です。Posted は欄の値、Shown は画面を開いた時の数で、nil は空（数えない）です。
+// 欄が増える前に開いた画面からは両方とも送られず、どちらも nil なので「直していない」になります。
+type onHandInput struct{ Posted, Shown *int }
 
 // 1回の注文の上限（SHOP-INV-6。Q-44）。決めていない項目は defaultMaxQuantity。
 const (
@@ -72,6 +80,52 @@ func parseMaxQuantity(raw string) (int, *features.CatalogFieldError) {
 	return n, nil
 }
 
+// parseOnHand は、手元の数の欄の値を検査します。空なら nil（在庫を数えない）を返します。
+// 不変条件: SHOP-INV-73
+func parseOnHand(raw string) (*int, *features.CatalogFieldError) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil, nil
+	}
+	invalid := &features.CatalogFieldError{Field: "on_hand", Message: onHandMessage}
+	if strings.TrimLeft(raw, "0123456789") != "" {
+		return nil, invalid
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n > maxOnHand {
+		return nil, invalid
+	}
+	return &n, nil
+}
+
+// onHandText は、手元の数の欄の値です。数えない商品は空です。
+func onHandText(n *int) string {
+	if n == nil {
+		return ""
+	}
+	return strconv.Itoa(*n)
+}
+
+// newOnHand は、送られた値と今の数から、保存する手元の数を決めます。欄を直していなければ今の数のままにし、
+// 直した（または受注生産にした）ときに、今の数が画面を開いた時の数と違えば、今の数を示すエラーを返します。
+// 不変条件: SHOP-INV-74、SHOP-INV-81
+func newOnHand(t itemTerms, current *int) (*int, *features.CatalogFieldError) {
+	now, posted, shown := onHandText(current), onHandText(t.OnHand.Posted), onHandText(t.OnHand.Shown)
+	keeps := posted == shown && !(t.MadeToOrder && current != nil)
+	switch {
+	case keeps:
+		return current, nil
+	case now == shown:
+		return t.OnHand.Posted, nil
+	}
+	changed := now
+	if current == nil {
+		changed = "空"
+	}
+	message := "画面を開いた後に、手元の数が" + changed + "に変わりました。今の数を確かめて、入れ直してください。"
+	return nil, &features.CatalogFieldError{Field: "on_hand", Message: message, Current: &now}
+}
+
 // parsePrice は、価格の欄の値を検査します。空なら0（売らない）を返します。
 // 不変条件: SHOP-INV-1
 func parsePrice(raw string) (int, *features.CatalogFieldError) {
@@ -92,7 +146,7 @@ func parsePrice(raw string) (int, *features.CatalogFieldError) {
 }
 
 // parseItemTerms は、カタログの作成・編集の画面から送られた販売条件を検査します。
-// 不変条件: SHOP-INV-1、SHOP-INV-5、SHOP-INV-6
+// 不変条件: SHOP-INV-1、SHOP-INV-5、SHOP-INV-6、SHOP-INV-73、SHOP-INV-74
 func parseItemTerms(posted url.Values) (itemTerms, *features.CatalogFieldError) {
 	var t itemTerms
 	var invalid *features.CatalogFieldError
@@ -107,6 +161,15 @@ func parseItemTerms(posted url.Values) (itemTerms, *features.CatalogFieldError) 
 	t.LeadTime = strings.TrimSpace(lead) // 全角の空白も除く（unicode.IsSpace）
 	if t.MadeToOrder && t.LeadTime == "" {
 		return t, &features.CatalogFieldError{Field: "lead_time", Message: leadRequiredMessage}
+	}
+	if t.OnHand.Posted, invalid = parseOnHand(posted.Get("on_hand")); invalid != nil {
+		return t, invalid
+	}
+	if t.OnHand.Shown, invalid = parseOnHand(posted.Get("on_hand_shown")); invalid != nil {
+		return t, invalid
+	}
+	if t.MadeToOrder && t.OnHand.Posted != nil {
+		return t, &features.CatalogFieldError{Field: "on_hand", Message: onHandMTOMessage}
 	}
 	if t.MaxQuantity, invalid = parseMaxQuantity(posted.Get("max_quantity")); invalid != nil {
 		return t, invalid
@@ -148,8 +211,25 @@ func (*catalogExtension) ExtensionName() string { return "shop" }
 // ItemFieldset は、作成・編集の画面の「販売」の欄の組です（SCR-6）。送料区分は選択（select）で、既定の区分が先頭です。
 func (e *catalogExtension) ItemFieldset(ctx context.Context, itemID int64, posted url.Values, invalid *features.CatalogFieldError) (features.CatalogFieldset, error) {
 	price, mto, lead, class, maxQty := "", false, "", "", ""
+	onHand, onHandShown, stockHint := "", "", onHandHint
+	if itemID > 0 {
+		stocks, err := stockOf(ctx, e.store.db, []int64{itemID}, "")
+		if err != nil {
+			return features.CatalogFieldset{}, err
+		}
+		if s, ok := stocks[itemID]; ok {
+			onHand = strconv.Itoa(s.OnHand)
+			stockHint += s.summary()
+		}
+		onHandShown = onHand
+	}
 	if posted != nil {
 		price, mto, lead, class, maxQty = posted.Get("price"), posted.Get("made_to_order") == "1", posted.Get("lead_time"), posted.Get("class_id"), posted.Get("max_quantity")
+		// 開いた時の数は、ほかの欄の誤りで出し直すときも持ち越す（次の保存で食い違いに気づけるように）
+		onHand, onHandShown = posted.Get("on_hand"), posted.Get("on_hand_shown")
+		if invalid != nil && invalid.Field == "on_hand" && invalid.Current != nil {
+			onHand, onHandShown = *invalid.Current, *invalid.Current
+		}
 	} else if itemID > 0 {
 		t, err := e.store.ItemTerms(ctx, itemID)
 		if err != nil {
@@ -190,8 +270,9 @@ func (e *catalogExtension) ItemFieldset(ctx context.Context, itemID int64, poste
 		{ID: "item-made-to-order", Name: "made_to_order", Label: "受注生産", Type: "checkbox", Checked: mto, Hint: madeToOrderHintPlain},
 		{ID: "item-lead-time", Name: "lead_time", Label: "発送までの目安（受注生産のとき必須）", Value: lead, MaxLength: maxLeadTimeRunes, Error: fieldError("lead_time"), Hint: "期間か期限で書きます。例: 入金から3週間以内に発送"},
 		{ID: "item-class", Name: "class_id", Label: "送料区分", Options: options, Error: fieldError("class_id"), Hint: "送料の表で、この区分の額を使います。区分は「送料の管理」の「送料区分の管理」で足します。"},
+		{ID: "item-on-hand", Name: "on_hand", Label: "手元の数", Optional: true, Value: onHand, MaxLength: 4, Error: fieldError("on_hand"), Hint: stockHint},
 		{ID: "item-max-quantity", Name: "max_quantity", Label: "1回のご注文の上限", Optional: true, Value: maxQty, MaxLength: 2, Error: fieldError("max_quantity"), Hint: maxQuantityHint},
-	}}, nil
+	}, Hidden: []features.CatalogHidden{{Name: "on_hand_shown", Value: onHandShown}}}, nil
 }
 
 // ParseItem は、販売条件と送料区分を検査します。送料区分は、ある区分の識別子だけを受け付けます（空は既定の区分）。
@@ -280,12 +361,18 @@ func (e *catalogExtension) render(name string, v itemView) (template.HTML, error
 	return template.HTML(b.String()), nil // html/template で描いた値
 }
 
-// ItemFacts は、MCP の読み取りの道具に足す欄です（DD-11）。一覧は価格だけ、詳細は価格・送料区分の名前・受注生産の印・目安・1回の注文の上限。
-// 価格が空なら price_yen を省く。注文と届け先は返さない。
+// ItemFacts は、MCP の読み取りの道具に足す欄です（DD-11）。一覧は価格だけ、詳細は価格・送料区分の名前・受注生産の印・目安・1回の注文の上限と、
+// 在庫を数える商品の手元の数・売れる数。価格が空なら price_yen を、数えない商品なら在庫の欄を省く。注文と届け先は返さない。
 func (e *catalogExtension) ItemFacts(ctx context.Context, itemIDs []int64, detail bool) (map[int64]map[string]any, error) {
 	terms, err := e.store.ItemTermsFor(ctx, itemIDs)
 	if err != nil {
 		return nil, err
+	}
+	stocks := map[int64]stock{}
+	if detail {
+		if stocks, err = stockOf(ctx, e.store.db, itemIDs, ""); err != nil {
+			return nil, err
+		}
 	}
 	out := map[int64]map[string]any{}
 	for id, t := range terms {
@@ -300,6 +387,9 @@ func (e *catalogExtension) ItemFacts(ctx context.Context, itemIDs []int64, detai
 			facts["made_to_order"] = t.MadeToOrder
 			facts["lead_time"] = t.LeadTime
 			facts["max_quantity"] = limitOf(t.MaxQuantity)
+			if s, ok := stocks[id]; ok {
+				facts["on_hand"], facts["sellable"] = s.OnHand, s.sellable()
+			}
 		}
 		if len(facts) > 0 {
 			out[id] = facts

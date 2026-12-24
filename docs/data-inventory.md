@@ -774,6 +774,7 @@ Stripe Link: 既定では、決済の画面に出しません（`SHOP_STRIPE_LIN
 | `made_to_order` | INTEGER | NO | 受注生産の印 | 同上 | 0か1 |
 | `lead_time` | TEXT | NO | 発送までの目安 | 同上 | 200字以内。受注生産なら空にできない |
 | `max_quantity` | INTEGER | YES | 1回の注文の上限 | 同上 | 1〜10。NULL は3（2026-12-20 に依頼者が採った。Q-44） |
+| `on_hand` | INTEGER | YES | 手元の数（在庫の管理） | 同上 | 0〜9999。NULL は在庫を数えない。受注生産なら NULL だけ（2026-12-24 に依頼者が採った。Q-99） |
 
 ### テーブル: `shop_cart_lines`
 
@@ -863,6 +864,7 @@ Stripe Link: 既定では、決済の画面に出しません（`SHOP_STRIPE_LIN
 | `quantity` | INTEGER | NO | 数量 | 同上 | 1〜10。項目ごとの上限（`shop_item_terms.max_quantity`）は処理で守る |
 | `made_to_order` | INTEGER | NO | 受注生産の印の写し | 同上 | 0か1 |
 | `lead_time` | TEXT | NO | 発送までの目安の写し | 同上 | 在庫品は、設定の在庫品の目安（`SHOP_STOCK_LEAD_TIME`）の写し |
+| `stock_taken` | INTEGER | NO | 発送か受け渡しの時に、手元の数から減らした数（取り消した時に戻すため） | 同上 | 0〜数量。既定は0（2026-12-24 に依頼者が採った。Q-99） |
 
 ### テーブル: `shop_parcels`
 

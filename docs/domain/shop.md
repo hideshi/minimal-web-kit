@@ -2,17 +2,21 @@
 
 物販の今の仕様の正本です。業務モデルと採らなかった案は [plans/shop/domain-model.md](../plans/shop/domain-model.md)、設計は [plans/shop/design.md](../plans/shop/design.md)、保存データは [data-inventory.md](../data-inventory.md) の16節、二重の支払い・送信・送り状番号の形式モデルと検査の結果は [models/shop/](models/shop/README.md) にあります。不変条件の番号（`SHOP-INV-n`）は業務モデルの番号をそのまま使い、扱いは `docs/domain/auth.md` と同じです。
 
-物販は作っている途中です。この文書には、実装とテストのある規則だけを載せ、作業（[plans/shop/tasks.md](../plans/shop/tasks.md)）ごとに足します。SHOP-INV-13 はカートに入れられないことを除く部分（カートの作業で足す）です。
+物販は作っている途中です（在庫の管理は [plans/shop-stock/](../plans/shop-stock/README.md)。今は手元の数を持って読めるだけで、売り切れの表示と決済での確かめは後の作業で足します）。この文書には、実装とテストのある規則だけを載せ、作業（[plans/shop/tasks.md](../plans/shop/tasks.md)）ごとに足します。SHOP-INV-13 はカートに入れられないことを除く部分（カートの作業で足す）です。
 
 ## 1. 用語
 
 | 用語 | 英語名 | 意味 |
 |---|---|---|
-| 項目の販売条件 | `shop_item_terms` | カタログの項目に足す、価格・送料区分・受注生産の印・発送までの目安・1回の注文の上限 |
+| 項目の販売条件 | `shop_item_terms` | カタログの項目に足す、価格・送料区分・受注生産の印・発送までの目安・1回の注文の上限・手元の数 |
 | 価格 | `price_yen` | 項目の税込の売値。円の整数。空なら、その項目は売らない |
 | 受注生産の印 | `made_to_order` | 支払いの後に作る項目の印 |
 | 発送までの目安 | `lead_time` | 受注生産の項目の引渡時期。期間か期限の文 |
 | 1回の注文の上限 | `max_quantity` | 1つの注文（とカート）で1つの商品を買える数の上限。1〜10。空なら3 |
+| 手元の数 | `on_hand` | お店にある商品の数。まだ渡していない分も含む。0〜9999。空なら、その商品は在庫を数えない |
+| 売約済み | `Sold` | 支払い済みか製作中の注文の数量の合計。受注生産として売れた行は数えない。保存しない |
+| 決済中 | `Held` | 決済待ちの注文の数量の合計。受注生産として売れた行は数えない。保存しない |
+| 売れる数 | `sellable` | 手元の数 − 売約済み − 決済中。足りなければ負の数。保存しない |
 | カート | `shop_cart_lines` | 匿名の所有者ごとの、決済の前に選んだ商品と数量の一覧 |
 | ヘッダーのリンク | `HeaderLinks` | 公開の画面のヘッダーで、メニューの外に置く「カート」のリンク。個数と中身を出さない |
 | 受け取り方 | `shop_methods` | お客さんが商品を受け取る方法（例: 宅配便、手渡し）。住所が要るかどうかと説明を持つ |
@@ -41,7 +45,7 @@
 | SHOP-INV-1 | 価格は円の整数で 1〜9,999,999。空は「売らない」 | `shop_item_terms`・`parsePrice` |
 | SHOP-INV-2 | 価格は税込の総額で持ち、公開の画面で「（税込）」と示す | `price_yen`・`ItemViews` |
 | SHOP-INV-3 | 価格が空か非公開の項目は、公開の画面に価格と「カートに入れる」を出さず、直接の要求でもカートに入れない | `ItemViews`・`purchasable` |
-| SHOP-INV-4 | AI エージェント（MCP）からは、価格・送料区分・受注生産の印・発送までの目安・1回の注文の上限を変えられない（読むことはできる） | `ItemFacts`・`MCPDecode` |
+| SHOP-INV-4 | AI エージェント（MCP）からは、価格・送料区分・受注生産の印・発送までの目安・1回の注文の上限・手元の数を変えられない（読むことはできる） | `ItemFacts`・`MCPDecode` |
 | SHOP-INV-5 | 受注生産の印のある項目は、発送までの目安（期間か期限の文）が要る | `shop_item_terms`・`parseItemTerms` |
 | SHOP-INV-6 | カートの1つの商品の数量は1以上、その商品の1回の注文の上限以下。上限は項目ごとに1〜10で、空なら3。足して上限を超える入れ方と、範囲の外の数量は何も変えずに拒み、今カートにある数と上限を示す。上限が1の商品の詳細には数量の欄を出さない | `shop_item_terms`・`shop_cart_lines`（1〜10）・`parseMaxQuantity`・`purchasable`・`AddToCart`・`UpdateCart`・`detailQuantity` |
 | SHOP-INV-7 | カートは匿名の所有者ごとに持ち、ほかの所有者のカートは見えず、変えられない。所有者は入力から取らず、セッションから取る | `CartLines`・`AddToCart`・`UpdateCart`（どれも所有者で絞る） |
@@ -89,6 +93,10 @@
 | SHOP-INV-70 | 運営者が上限を下げても、カートにある数量は変えない。上限より多い行には、上限と直し方を示し、数量を増やせない（今の数のままは送れる）。上限より多い行のままでは決済へ進めない | `buildCart`（`overLimitNote`）・`UpdateCart`・`checkoutFailures` |
 | SHOP-INV-71 | 合計が Stripe の最低額（円で50円）に届かない注文は、決済を始めない。カートの画面に、届かないことを示す | `checkoutFailures`（`stripeMinimumYen`） |
 | SHOP-INV-72 | 決済の画面に出す文は、Stripe の上限の1200文字に収める。超えるときは、お届けの時期を「商品ごとに異なります。カートの画面の各商品の目安をご確認ください」に置き換える | `submitText` |
+| SHOP-INV-73 | 手元の数は0〜9999の整数。空なら在庫を数えない | `shop_item_terms`（`migrateStock`）・`parseOnHand` |
+| SHOP-INV-74 | 受注生産の印のある項目は、手元の数を持てない | `shop_item_terms`（`migrateStock`）・`parseItemTerms`・`newOnHand` |
+| SHOP-INV-76 | 売約済み・決済中・売れる数は、保存せずに注文から計算する。支払われずに消えた注文とキャンセルにした注文の分は、計算から外れる | `stockOf`・`sellable` |
+| SHOP-INV-81 | 運営者が手元の数を直して保存するとき、画面を開いた時の数と今の数が違えば、項目を保存せず、今の数を示す。直さずに保存したときは、今の数のままにする | `SaveItemTerms`（`newOnHand`） |
 | SHOP-INV-23 | 決済へ進むボタンの前に、ご注文の条件（商品・数量・価格、送料、お支払いの方法と時期、発送の時期、返品・キャンセル）を示す。申込みの期間は持たないので出さない。特定商取引法に基づく表記のページのパスは設定に持ち、同じサイトのパスでなければ起動しない | `buildTotals`・`views/cart.html`・`loadCartSettings`・`sitePath` |
 | SHOP-INV-37 | 承諾等の通知を送る範囲は、設定が「全注文」ならすべて、「受注生産だけ」なら受注生産の印のある項目を含む注文、「送らない」なら無い。通知は、支払いが確かめられた時の設定でこの範囲に入り、同意のある注文だけに作る | `buildTotals`・`loadCartSettings`・`sendsAcceptance`・`MarkPaid` |
 | SHOP-INV-38 | 承諾等の通知を送る注文では、同意の欄を必須で出し、方法（電子メール）・送り元・形式（テキスト）を示す。同意が無ければ決済へ進めず、同意の有無と時刻を注文に残す | `buildTotals`（`Consent`）・`checkoutFailures`・`SavePendingOrder` |

@@ -8,20 +8,20 @@
 
 ## 作業
 
-<!-- dev-artifact: 作業 v2 -->
-| 識別子 | 名前 | 対応する受入条件 | 出どころ | 足す・通すテストケース | 先に終わっている必要がある作業 | 状態 | 廃止の印 |
-|---|---|---|---|---|---|---|---|
-| TASK-23 | 手元の数を持つ（列・移行・編集画面・AI エージェントの読み取り） | AC-91、AC-92、AC-93、AC-95 | なし | TC-280、TC-281、TC-282、TC-283、TC-284、TC-285、TC-286、TC-287、TC-288、TC-289、TC-290、TC-325 | なし | 未着手 | なし |
-| TASK-24 | 公開の画面とカートの、売り切れと残り | AC-96、AC-97、AC-98、AC-99 | なし | TC-291、TC-292、TC-293、TC-294、TC-295、TC-296、TC-297、TC-298、TC-326 | TASK-23 | 未着手 | なし |
-| TASK-25 | 決済の開始と、在庫の押さえ | AC-100、AC-101、AC-102、AC-103、AC-104、AC-105、AC-106、AC-107 | なし | TC-299、TC-300、TC-301、TC-302、TC-303、TC-304、TC-305、TC-306、TC-307、TC-308、TC-319、TC-327 | TASK-24 | 未着手 | なし |
-| TASK-26 | 注文の編集で、手元の数を減らす・戻す・キャンセルで確かめる | AC-108、AC-109、AC-110、AC-112、AC-113、AC-114、AC-115 | なし | TC-309、TC-310、TC-311、TC-312、TC-313、TC-314、TC-315、TC-316、TC-317、TC-318、TC-319 | TASK-25 | 未着手 | なし |
-| TASK-27 | 在庫の一覧と、通しの確かめ | AC-91、AC-94、AC-96、AC-97、AC-99、AC-103、AC-104、AC-108、AC-109、AC-110、AC-111、AC-112、AC-113 | なし | TC-320、TC-321、TC-322、TC-323、TC-324、E2E-13、E2E-14、TC-328 | TASK-26 | 未着手 | なし |
+<!-- dev-artifact: 作業 v3 -->
+| 識別子 | 名前 | 対応する受入条件 | 出どころの種類 | 出どころの参照 | 足す・通すテストケース | 先に終わっている必要がある作業 | 状態 | 廃止の印 |
+|---|---|---|---|---|---|---|---|---|
+| TASK-23 | 手元の数を持つ（列・移行・編集画面・AI エージェントの読み取り） | AC-91、AC-92、AC-93、AC-95 | なし | なし | TC-280、TC-281、TC-282、TC-283、TC-284、TC-285、TC-286、TC-287、TC-288、TC-289、TC-290、TC-325 | なし | 終わり | なし |
+| TASK-24 | 公開の画面とカートの、売り切れと残り | AC-96、AC-97、AC-98、AC-99 | なし | なし | TC-291、TC-292、TC-293、TC-294、TC-295、TC-296、TC-297、TC-298、TC-326 | TASK-23 | 未着手 | なし |
+| TASK-25 | 決済の開始と、在庫の押さえ | AC-100、AC-101、AC-102、AC-103、AC-104、AC-105、AC-106、AC-107 | なし | なし | TC-299、TC-300、TC-301、TC-302、TC-303、TC-304、TC-305、TC-306、TC-307、TC-308、TC-319、TC-327 | TASK-24 | 未着手 | なし |
+| TASK-26 | 注文の編集で、手元の数を減らす・戻す・キャンセルで確かめる | AC-108、AC-109、AC-110、AC-112、AC-113、AC-114、AC-115 | なし | なし | TC-309、TC-310、TC-311、TC-312、TC-313、TC-314、TC-315、TC-316、TC-317、TC-318、TC-319 | TASK-25 | 未着手 | なし |
+| TASK-27 | 在庫の一覧と、通しの確かめ | AC-91、AC-94、AC-96、AC-97、AC-99、AC-103、AC-104、AC-108、AC-109、AC-110、AC-111、AC-112、AC-113 | なし | なし | TC-320、TC-321、TC-322、TC-323、TC-324、E2E-13、E2E-14、TC-328 | TASK-26 | 未着手 | なし |
 
 ## 成果物と終わりの条件
 
 | 識別子 | 成果物と触る箇所 | 承認境界 | 終わりの条件 | 並べて進められるか | 規模の見積もり |
 |---|---|---|---|---|---|
-| TASK-23 | `features/shop/migration.sql` と起動の時の列の追加（`shop.go`）、`stock.go`（数の読み取りと計算）、`catalogext.go`・`store.go`（欄、検査、食い違い、MCP の値）、`features/feature.go`・`features/catalog`（隠した値、保存の時の欄のエラー）、`docs/domain/shop.md`・`catalog.md`・`mcp.md`、`docs/data-inventory.md` | 2（手元の数、発送の時に減らした数。Q-99 で承認） | 結んだケースが通る。列は2つともここで足す | いいえ（ほかの作業の土台） | 中 |
+| TASK-23 | `features/shop/migration.sql` と起動の時の列の追加（`shop.go`）、`stock.go`（計算）・`stock_store.go`（数の読み取り）、`catalogext.go`・`store.go`（欄、検査、食い違い、MCP の値）、`features/feature.go`・`features/catalog`（隠した値、保存の時の欄のエラー）、`docs/domain/shop.md`・`catalog.md`、`docs/data-inventory.md` | 2（手元の数、発送の時に減らした数。Q-99 で承認） | 結んだケースが通る。列は2つともここで足す | いいえ（ほかの作業の土台） | 中 |
 | TASK-24 | `catalogext.go`・`views/item_card.html`・`item_detail.html`・`cart_add.html`・`cart.html`、`cart.go`・`cart_store.go` | なし | 結んだケースが通る。物販の上限のケース（TC-12〜TC-15、TC-216〜TC-222）が通り続ける | いいえ（カートのコードを TASK-25 も使う） | 中 |
 | TASK-25 | `checkout.go`・`order_store.go`（保存の時の数え直し、期限）、`logging.go`、`docs/deploy.md`（35分と、決済中が残るとき） | なし（期限の値だけ。通信の相手と種類は同じ） | 結んだケースが通る。TC-319 は在庫の不足の行だけ | いいえ | 中 |
 | TASK-26 | `order.go`（TR-24）、`order_edit.go`・`order_store.go`・`views/admin_order_edit.html`、`docs/domain/shop.md`（遷移の規則）、物販の TC-117・TC-118 と状態×操作の表 | なし（答えは保存しない） | 結んだケースが通る。直した TC-117・TC-118 が通る。TC-319 の残り | いいえ | 中 |
@@ -76,3 +76,9 @@
 | TC-319 | 設計の判断: DD-21 | TASK-25、TASK-26 |
 | TC-323 | 設計の判断: DD-14 | TASK-27 |
 | TC-324 | 設計の判断: DD-16 | TASK-27 |
+
+## 変更の事実
+
+| 作業 | コミット | 触ったファイル | 検証の記録 |
+|---|---|---|---|
+| TASK-23 | この行を足したコミット | `features/feature.go`（隠した値、今の値つきの欄の誤り）、`features/catalog/admin.go`・`views/admin_form.html`、`features/shop/migration.sql`・`shop.go`・`store.go`・`catalogext.go`・`stock.go`・`stock_store.go`、`test/shop_stock_test.go`・`features/shop/stock_test.go`・`test/shop_test.go`・`test/browser/shots_test.go`、`docs/domain/shop.md`・`catalog.md`、`docs/data-inventory.md` | [verification.md](verification.md) の TASK-23 |
