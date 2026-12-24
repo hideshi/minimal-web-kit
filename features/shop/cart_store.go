@@ -8,11 +8,18 @@ import (
 	"minimal-web-kit/internal/store"
 )
 
+// errSoldOut は、在庫を数える項目が売り切れのときのエラーです（自分の決済待ちの分は売れる数に数える）。
+var errSoldOut = errors.New("shop item_sold_out")
+
 // errUnavailable は、公開中で価格のある項目ではないときのエラーです（DD-5 の item_unavailable）。
 var errUnavailable = errors.New("shop item_unavailable")
 
 // limitError は、上限を超えるときのエラーです（DD-5 の quantity_limit）。InCart は今カートにある数、Limit はその項目の上限です。
-type limitError struct{ InCart, Limit int }
+// ByStock は、上限が1回の注文の上限でなく、売れる数で決まったことです（SHOP-INV-80）。
+type limitError struct {
+	InCart, Limit int
+	ByStock       bool
+}
 
 func (*limitError) Error() string { return "shop quantity_limit" }
 
@@ -22,7 +29,7 @@ type cartLimitError map[int64]limitError
 func (cartLimitError) Error() string { return "shop quantity_limit" }
 
 // cartLine は、カートの1行と、今の項目の状態です。
-// 項目が削除されていれば Exists が false、公開中で価格があれば Buyable が true です。
+// 項目が削除されていれば Exists が false、公開中で価格があり、売り切れでなければ Buyable が true です。
 type cartLine struct {
 	ItemID      int64
 	Quantity    int
@@ -34,12 +41,14 @@ type cartLine struct {
 	MadeToOrder bool
 	LeadTime    string
 	Buyable     bool
-	Limit       int   // 今の項目の1回の注文の上限（決めていなければ3）
+	SoldOut     bool  // 公開中で価格はあるが、本人に売れる数が無い
+	Limit       int   // 今の項目の1回の注文の上限（決めていなければ3）と、本人に売れる数の、小さい方
+	ByStock     bool  // Limit が売れる数で決まった
 	ClassID     int64 // 今の項目の送料区分（空や消した区分なら既定の区分。SHOP-INV-17）
 }
 
 // CartLines は、所有者のカートの行を、入れた順に読みます。所有者で必ず絞ります（SHOP-INV-7）。
-// 不変条件: SHOP-INV-7、SHOP-INV-11
+// 不変条件: SHOP-INV-7、SHOP-INV-11、SHOP-INV-80
 func (s *Store) CartLines(ctx context.Context, owner string, now int64) ([]cartLine, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT l.item_id, l.quantity, l.seen_price_yen,
 			i.id IS NOT NULL,
@@ -67,24 +76,60 @@ func (s *Store) CartLines(ctx context.Context, owner string, now int64) ([]cartL
 		l.Limit = limitOf(l.Limit)
 		out = append(out, l)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	ids := make([]int64, len(out))
+	for i := range out {
+		ids[i] = out[i].ItemID
+	}
+	stocks, err := stockOf(ctx, s.db, ids, owner)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		l := &out[i]
+		l.Limit, l.ByStock = quantityLimit(l.Limit, stocks[l.ItemID])
+		l.SoldOut = l.Buyable && l.Limit == 0
+		l.Buyable = l.Buyable && !l.SoldOut
+	}
+	return out, nil
 }
 
-// rowQuerier は、1行を読む口です（*sql.DB と *sql.Conn）。
-type rowQuerier interface {
+// querier は、読む口です（*sql.DB と *sql.Conn）。
+type querier interface {
+	rowsQuerier
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }
 
-// purchasable は、公開中で価格のある項目の価格と1回の注文の上限を読みます。そうでなければ errUnavailable です。
-// 不変条件: SHOP-INV-3、SHOP-INV-6
-func purchasable(ctx context.Context, q rowQuerier, itemID, now int64) (price, limit int, err error) {
+// saleItem は、買える項目の価格と、本人が選べる数の上限です。ByStock は、上限が売れる数で決まったことです。
+type saleItem struct {
+	Price, Limit int
+	ByStock      bool
+}
+
+// purchasable は、公開中で価格のある項目の価格と、owner（空なら所有者なし）が選べる数の上限を読みます。
+// 公開中で価格のある項目でなければ errUnavailable、売り切れなら errSoldOut です。
+// 不変条件: SHOP-INV-3、SHOP-INV-6、SHOP-INV-80
+func purchasable(ctx context.Context, q querier, itemID int64, owner string, now int64) (item saleItem, err error) {
+	var limit int
 	err = q.QueryRowContext(ctx, `SELECT t.price_yen, COALESCE(t.max_quantity, 0) FROM catalog_items i JOIN shop_item_terms t ON t.item_id = i.id
 		WHERE i.id = ? AND i.status = 'published' AND (i.publish_at IS NULL OR i.publish_at <= ?) AND t.price_yen IS NOT NULL AND t.price_yen > 0`,
-		itemID, now).Scan(&price, &limit)
+		itemID, now).Scan(&item.Price, &limit)
 	if errors.Is(err, sql.ErrNoRows) {
-		return 0, 0, errUnavailable
+		return item, errUnavailable
 	}
-	return price, limitOf(limit), err
+	if err != nil {
+		return item, err
+	}
+	stocks, err := stockOf(ctx, q, []int64{itemID}, owner)
+	if err != nil {
+		return item, err
+	}
+	if item.Limit, item.ByStock = quantityLimit(limitOf(limit), stocks[itemID]); item.Limit == 0 {
+		return item, errSoldOut
+	}
+	return item, nil
 }
 
 // CartQuantity は、所有者のカートにある項目の数です。無ければ0です。
@@ -97,12 +142,13 @@ func (s *Store) CartQuantity(ctx context.Context, owner string, itemID int64) (i
 	return n, err
 }
 
-// AddToCart は、所有者のカートに項目を qty 個足します。足して上限を超えるなら何も変えず limitError を返します。
+// AddToCart は、所有者のカートに項目を qty 個足します。足して上限（1回の注文の上限か売れる数の小さい方）を超えるなら
+// 何も変えず limitError を返します。
 // 行の単価は、今の価格（この要求で見せた価格）にそろえます。
-// 不変条件: SHOP-INV-3、SHOP-INV-6、SHOP-INV-7、SHOP-INV-10
+// 不変条件: SHOP-INV-3、SHOP-INV-6、SHOP-INV-7、SHOP-INV-10、SHOP-INV-80
 func (s *Store) AddToCart(ctx context.Context, owner string, itemID int64, qty int, now int64) error {
 	return store.Atomic(ctx, s.db, func(c *sql.Conn) error {
-		price, limit, err := purchasable(ctx, c, itemID, now)
+		item, err := purchasable(ctx, c, itemID, owner, now)
 		if err != nil {
 			return err
 		}
@@ -111,13 +157,13 @@ func (s *Store) AddToCart(ctx context.Context, owner string, itemID int64, qty i
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
-		if inCart+qty > limit {
-			return &limitError{InCart: inCart, Limit: limit}
+		if inCart+qty > item.Limit {
+			return &limitError{InCart: inCart, Limit: item.Limit, ByStock: item.ByStock}
 		}
 		_, err = c.ExecContext(ctx, `INSERT INTO shop_cart_lines (owner_id, item_id, quantity, seen_price_yen, added_at, updated_at)
 			VALUES (?, ?, ?, ?, ?, ?)
 			ON CONFLICT (owner_id, item_id) DO UPDATE SET quantity = quantity + excluded.quantity, seen_price_yen = excluded.seen_price_yen, updated_at = excluded.updated_at`,
-			owner, itemID, qty, price, now, now)
+			owner, itemID, qty, item.Price, now, now)
 		return err
 	})
 }
@@ -130,14 +176,22 @@ type cartChange struct {
 }
 
 // UpdateCart は、所有者のカートにある行だけを変えます（無い項目は足さない）。数量0の行は外します。
-// 行を、今の数より多く、かつその項目の上限より多くする要求があれば、何も変えず cartLimitError を返します
+// 行を、今の数より多く、かつその項目の上限より多くする要求があれば、何も変えず cartLimitError を返します。上限は、売れる数の方が小さければ売れる数です
 // （上限を下げた後の行は、今の数のままなら送れる。SHOP-INV-70）。
 // 送られた単価が今の価格と同じときだけ、行の単価を今の価格にそろえます（前の価格の画面から送られたときは、そろえない）。
-// 不変条件: SHOP-INV-6、SHOP-INV-7、SHOP-INV-10、SHOP-INV-70
+// 不変条件: SHOP-INV-6、SHOP-INV-7、SHOP-INV-10、SHOP-INV-70、SHOP-INV-80
 func (s *Store) UpdateCart(ctx context.Context, owner string, changes []cartChange, now int64) error {
 	return store.Atomic(ctx, s.db, func(c *sql.Conn) error {
 		over := cartLimitError{}
 		fixed := map[int64]bool{}
+		ids := make([]int64, len(changes))
+		for i, ch := range changes {
+			ids[i] = ch.ItemID
+		}
+		stocks, err := stockOf(ctx, c, ids, owner)
+		if err != nil {
+			return err
+		}
 		for _, ch := range changes {
 			var inCart, limit int
 			err := c.QueryRowContext(ctx, `SELECT l.quantity, COALESCE(t.max_quantity, 0) FROM shop_cart_lines l
@@ -149,17 +203,17 @@ func (s *Store) UpdateCart(ctx context.Context, owner string, changes []cartChan
 			if err != nil {
 				return err
 			}
-			// 買えない行は、今の数か0だけを受ける。ほかの数は変えずに残す（SCR-3 の選択肢。CR-5）
+			// 買えない行（売り切れを含む）は、今の数か0だけを受ける。ほかの数は変えずに残す（SCR-3 の選択肢。CR-5）
 			if ch.Quantity != 0 && ch.Quantity != inCart {
-				if _, _, perr := purchasable(ctx, c, ch.ItemID, now); errors.Is(perr, errUnavailable) {
+				if _, perr := purchasable(ctx, c, ch.ItemID, owner, now); errors.Is(perr, errUnavailable) || errors.Is(perr, errSoldOut) {
 					fixed[ch.ItemID] = true
 					continue
 				} else if perr != nil {
 					return perr
 				}
 			}
-			if limit = limitOf(limit); ch.Quantity > limit && ch.Quantity > inCart {
-				over[ch.ItemID] = limitError{InCart: inCart, Limit: limit}
+			if limit, byStock := quantityLimit(limitOf(limit), stocks[ch.ItemID]); ch.Quantity > limit && ch.Quantity > inCart {
+				over[ch.ItemID] = limitError{InCart: inCart, Limit: limit, ByStock: byStock}
 			}
 		}
 		if len(over) > 0 {

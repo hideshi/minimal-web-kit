@@ -38,7 +38,7 @@ type rowsQuerier interface {
 // stockOf は、在庫を数える商品の手元の数・売約済み・決済中を読みます。数えない商品は返しません。
 // owner は、決済中のうち本人の分を分けるための匿名の所有者です（空なら分けない）。受注生産として売れた行は数えません。
 // 不変条件: SHOP-INV-76
-func stockOf(ctx context.Context, q rowsQuerier, itemIDs []int64, owner string) (map[int64]stock, error) {
+func stockOf(ctx context.Context, q rowsQuerier, itemIDs []int64, owner string) (map[int64]*stock, error) {
 	ids, err := json.Marshal(itemIDs)
 	if err != nil {
 		return nil, err
@@ -59,14 +59,14 @@ func stockOf(ctx context.Context, q rowsQuerier, itemIDs []int64, owner string) 
 		return nil, err
 	}
 	defer rows.Close()
-	out := map[int64]stock{}
+	out := map[int64]*stock{}
 	for rows.Next() {
 		var id int64
 		var s stock
 		if err := rows.Scan(&id, &s.OnHand, &s.Sold, &s.Held, &s.OwnHeld); err != nil {
 			return nil, err
 		}
-		out[id] = s
+		out[id] = &s
 	}
 	return out, rows.Err()
 }

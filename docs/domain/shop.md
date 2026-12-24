@@ -96,6 +96,8 @@
 | SHOP-INV-73 | 手元の数は0〜9999の整数。空なら在庫を数えない | `shop_item_terms`（`migrateStock`）・`parseOnHand` |
 | SHOP-INV-74 | 受注生産の印のある項目は、手元の数を持てない | `shop_item_terms`（`migrateStock`）・`parseItemTerms`・`newOnHand` |
 | SHOP-INV-76 | 売約済み・決済中・売れる数は、保存せずに注文から計算する。支払われずに消えた注文とキャンセルにした注文の分は、計算から外れる | `stockOf`・`sellable` |
+| SHOP-INV-79 | 公開の画面で、売れる数が0以下の商品は「売り切れ」と示し、「カートに入れる」を出さない（価格は出す）。1〜3なら「残り」と数を示し、4以上では数を示さない（残りより多く入れようとした人への案内を除く）。在庫を数えない商品には、どちらも出さない | `shownLeft`・`ItemViews` |
+| SHOP-INV-80 | 売れる数より多い数はカートに入れられない。カートに入れた後で売れる数が足りなくなった行は、数量を変えずに案内を出し、直すまで決済へ進めない。その人の決済待ちの注文の分は、その人のカートでは売れる数に数える | `quantityLimit`・`AddToCart`・`UpdateCart`・`buildCart`・`checkoutFailures` |
 | SHOP-INV-81 | 運営者が手元の数を直して保存するとき、画面を開いた時の数と今の数が違えば、項目を保存せず、今の数を示す。直さずに保存したときは、今の数のままにする | `SaveItemTerms`（`newOnHand`） |
 | SHOP-INV-23 | 決済へ進むボタンの前に、ご注文の条件（商品・数量・価格、送料、お支払いの方法と時期、発送の時期、返品・キャンセル）を示す。申込みの期間は持たないので出さない。特定商取引法に基づく表記のページのパスは設定に持ち、同じサイトのパスでなければ起動しない | `buildTotals`・`views/cart.html`・`loadCartSettings`・`sitePath` |
 | SHOP-INV-37 | 承諾等の通知を送る範囲は、設定が「全注文」ならすべて、「受注生産だけ」なら受注生産の印のある項目を含む注文、「送らない」なら無い。通知は、支払いが確かめられた時の設定でこの範囲に入り、同意のある注文だけに作る | `buildTotals`・`loadCartSettings`・`sendsAcceptance`・`MarkPaid` |

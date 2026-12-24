@@ -306,6 +306,31 @@ func TestAdminScreenshots(t *testing.T) {
 	// 受け取り方と都道府県を選んだ後（計算し直した後に移る URL と同じ形）
 	shoot("99k-shop-cart-delivery", "/cart?method=1&pref=13")
 	shoot("99l-shop-cart-handover", "/cart?method=2")
+	// 在庫（TASK-24）: 売り切れ・残り3点の一覧と詳細、売り切れた行と足りない行のあるカート、入れられなかったとき
+	if _, err := db.Exec(`UPDATE shop_item_terms SET on_hand = CASE (SELECT title FROM catalog_items WHERE id = item_id) WHEN 'ロングポンプ（青）' THEN 0 WHEN '盾（上限を2に下げた見本）' THEN 1 ELSE on_hand END`); err != nil {
+		t.Fatal(err)
+	}
+	var soldOut int64
+	if err := db.QueryRow(`SELECT id FROM catalog_items WHERE title = 'ロングポンプ（青）'`).Scan(&soldOut); err != nil {
+		t.Fatal(err)
+	}
+	shoot("99l2-shop-cart-stock", "/cart?method=1&pref=13")
+	if _, err := db.Exec(`UPDATE shop_item_terms SET on_hand = 3, max_quantity = NULL WHERE item_id = ?`, lastItem); err != nil {
+		t.Fatal(err)
+	}
+	shoot("99l3-shop-list-stock", "/catalog")
+	shoot("99l4-shop-detail-left", fmt.Sprintf("/catalog/%d", lastItem))
+	if _, err := db.Exec(`UPDATE shop_item_terms SET on_hand = 2 WHERE item_id = ?`, lastItem); err != nil {
+		t.Fatal(err)
+	}
+	b.do(t, chromedp.Click(`form[action="/cart/items"] button`), chromedp.WaitVisible(`#cart-qty-error`))
+	capture("99l5-shop-add-short")
+	if _, err := db.Exec(`UPDATE shop_item_terms SET on_hand = 0 WHERE item_id = ?`, lastItem); err != nil {
+		t.Fatal(err)
+	}
+	b.do(t, chromedp.Click(`form[action="/cart/items"] button`), chromedp.WaitVisible(`.alert-error, [role="alert"]`))
+	capture("99l6-shop-add-sold-out")
+	shoot("99l7-shop-detail-sold-out", fmt.Sprintf("/catalog/%d", soldOut))
 	// 完了の案内（SCR-4）: 支払い済み（宅配便・受注生産）、支払い済み（手渡し）、確認中、番号を出せない
 	for i, o := range []struct {
 		status, method, desc string

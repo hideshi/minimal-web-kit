@@ -260,17 +260,24 @@ func checkoutFailures(lines []cartLine, t cartTotals, notes map[int64]string, ov
 			title = goneItemTitle
 		}
 		switch {
+		case l.SoldOut:
+			out = append(out, checkoutFailure{Text: title + "は" + lineSoldOutNote, Href: href})
 		case !l.Buyable:
 			out = append(out, checkoutFailure{Text: title + "は、" + lineUnavailableNote, Href: href})
 		case notes[l.ItemID] != "":
 			out = append(out, checkoutFailure{Text: title + "は、" + notes[l.ItemID], Href: href})
 		}
-		limit := l.Limit
-		if e, ok := over[l.ItemID]; ok {
-			limit = e.Limit
+		limit, byStock := l.Limit, l.ByStock
+		e, isOver := over[l.ItemID]
+		if isOver {
+			limit, byStock = e.Limit, e.ByStock
 		}
-		if l.Buyable && (l.Quantity > l.Limit || over[l.ItemID] != (limitError{})) {
-			out = append(out, checkoutFailure{Text: title + "は1回のご注文で" + strconv.Itoa(limit) + "つまでです。数量を" + strconv.Itoa(limit) + "以下にしてください。", Href: href})
+		if l.Buyable && (l.Quantity > l.Limit || isOver) {
+			text := "1回のご注文で" + strconv.Itoa(limit) + "つまでです。数量を" + strconv.Itoa(limit) + "以下にしてください。"
+			if byStock {
+				text = shortNote(limit)
+			}
+			out = append(out, checkoutFailure{Text: title + "は" + text, Href: href})
 		}
 	}
 	if t.ConsentRequired && !choice.Consent {

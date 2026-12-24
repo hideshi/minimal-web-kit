@@ -43,7 +43,7 @@
 <input type="hidden" name="price-{{.ItemID}}" value="{{.PriceInput}}">{{end}}
 <div id="{{.NoteID}}">{{if .Buyable}}{{with .OldPrice}}<p>価格が変わりました（前: {{.}}）</p>{{end}}
 {{if .ShipNote}}<p class="field-error">{{.ShipNote}}</p>{{end}}
-{{if .OverNote}}<p>{{.OverNote}}</p>{{end}}{{else}}<p>今はお求めいただけません。「カートから外す」を押してください。</p>{{end}}</div>
+{{if .OverNote}}<p>{{.OverNote}}</p>{{end}}{{else}}<p>{{.OverNote}}</p>{{end}}</div>
 </div>
 <div class="cart-line-qty qty-select" id="line-{{.ItemID}}-qty"{{if $.WriteBackQty}} hx-swap-oob="true"{{end}}><p class="cart-line-label" aria-hidden="true">数量</p>{{template "field" .Quantity}}
 <button type="submit" form="cart-remove" name="qty-{{.ItemID}}" value="0" class="btn btn-secondary">カートから外す<span class="visually-hidden">（{{.Title}}）</span></button></div>

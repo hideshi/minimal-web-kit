@@ -315,6 +315,8 @@ type itemView struct {
 	LeadTime    string
 	StockLead   string
 	Quantity    form.Field // 上限が1なら選択肢が無く、詳細は数量1を隠して送る
+	SoldOut     bool       // 売り切れ。価格と「売り切れ」だけを出す
+	Left        int        // 残りの数（1〜3のときだけ。それより多いか数えなければ0。SHOP-INV-79）
 }
 
 // detailQuantity は、詳細の数量の選択（1〜上限）です。上限が1なら選択肢を持ちません（数量の欄を出さない。Q-44）。
@@ -326,10 +328,14 @@ func detailQuantity(limit, selected int) form.Field {
 	return f
 }
 
-// ItemViews は、価格のある項目にだけ、カードの価格と詳細の「購入」の節を返します（SHOP-INV-2・3）。
+// ItemViews は、価格のある項目にだけ、カードの価格と詳細の「購入」の節を返します（SHOP-INV-2・3・79）。
 // 公開中かどうかはカタログが決める（カタログは公開中の項目だけを渡す）。
 func (e *catalogExtension) ItemViews(ctx context.Context, itemIDs []int64) (map[int64]features.CatalogItemView, error) {
 	terms, err := e.store.ItemTermsFor(ctx, itemIDs)
+	if err != nil {
+		return nil, err
+	}
+	stocks, err := stockOf(ctx, e.store.db, itemIDs, "")
 	if err != nil {
 		return nil, err
 	}
@@ -338,8 +344,16 @@ func (e *catalogExtension) ItemViews(ctx context.Context, itemIDs []int64) (map[
 		if t.PriceYen <= 0 {
 			continue
 		}
-		v := itemView{ItemID: id, Price: yen(t.PriceYen), MadeToOrder: t.MadeToOrder, LeadTime: t.LeadTime, StockLead: e.stockLead,
-			Quantity: detailQuantity(limitOf(t.MaxQuantity), 1)}
+		v := itemView{ItemID: id, Price: yen(t.PriceYen), MadeToOrder: t.MadeToOrder, LeadTime: t.LeadTime, StockLead: e.stockLead}
+		limit := limitOf(t.MaxQuantity)
+		if s := stocks[id]; s != nil {
+			v.Left, v.SoldOut = s.shownLeft(), s.sellable() <= 0
+			if v.Left > 0 {
+				// 残りが4以上なら、選べる数からも残りが読めないように、1回の注文の上限のままにする（超えたら、入れるときに断る）
+				limit = min(limit, v.Left)
+			}
+		}
+		v.Quantity = detailQuantity(limit, 1)
 		card, err := e.render("item_card", v)
 		if err != nil {
 			return nil, err
@@ -368,7 +382,7 @@ func (e *catalogExtension) ItemFacts(ctx context.Context, itemIDs []int64, detai
 	if err != nil {
 		return nil, err
 	}
-	stocks := map[int64]stock{}
+	var stocks map[int64]*stock
 	if detail {
 		if stocks, err = stockOf(ctx, e.store.db, itemIDs, ""); err != nil {
 			return nil, err

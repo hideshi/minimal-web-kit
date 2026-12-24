@@ -9,12 +9,14 @@ func TestStock_Sellable(t *testing.T) {
 		s                       *stock
 		max                     int
 		sellable, own, quantity int
+		byStock                 bool
 	}{
-		{&stock{OnHand: 5, Sold: 2, Held: 1}, 3, 2, 2, 2},
-		{&stock{OnHand: 3, Sold: 3}, 3, 0, 0, 0},
-		{&stock{OnHand: 1, Sold: 2}, 3, -1, -1, 0},
-		{&stock{OnHand: 1, Held: 1, OwnHeld: 1}, 3, 0, 1, 1},
-		{&stock{OnHand: 9999}, 10, 9999, 9999, 10},
+		{&stock{OnHand: 5, Sold: 2, Held: 1}, 3, 2, 2, 2, true},
+		{&stock{OnHand: 3, Sold: 3}, 3, 0, 0, 0, true},
+		{&stock{OnHand: 1, Sold: 2}, 3, -1, -1, 0, true},
+		{&stock{OnHand: 1, Held: 1, OwnHeld: 1}, 3, 0, 1, 1, true},
+		{&stock{OnHand: 9999}, 10, 9999, 9999, 10, false},
+		{&stock{OnHand: 3}, 3, 3, 3, 3, false},
 	} {
 		if got := c.s.sellable(); got != c.sellable {
 			t.Errorf("%+v: sellable = %d, want %d", *c.s, got, c.sellable)
@@ -22,11 +24,11 @@ func TestStock_Sellable(t *testing.T) {
 		if got := c.s.sellableToOwner(); got != c.own {
 			t.Errorf("%+v: sellableToOwner = %d, want %d", *c.s, got, c.own)
 		}
-		if got := quantityLimit(c.max, c.s); got != c.quantity {
-			t.Errorf("%+v: quantityLimit = %d, want %d", *c.s, got, c.quantity)
+		if got, by := quantityLimit(c.max, c.s); got != c.quantity || by != c.byStock {
+			t.Errorf("%+v: quantityLimit = %d %v, want %d %v", *c.s, got, by, c.quantity, c.byStock)
 		}
 	}
-	if got := quantityLimit(3, nil); got != 3 {
+	if got, by := quantityLimit(3, nil); got != 3 || by {
 		t.Errorf("uncounted: quantityLimit = %d, want 3", got)
 	}
 }
