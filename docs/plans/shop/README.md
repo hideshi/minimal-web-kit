@@ -22,6 +22,7 @@
 | ドメインモデル、業務規則の一覧 | 続けて使う | `docs/domain/shop.md`（新しく作る）、`docs/domain/catalog.md` |
 | 個人情報の台帳 | 続けて使う | `docs/data-inventory.md` |
 | 本番の手順、シークレットの目録 | 続けて使う | `docs/deploy.md` |
+| 本物のサービスでの確認の手順（監査の残りの条件） | 今回だけ | [real-service-check.md](real-service-check.md) |
 
 ## 工程の進み
 

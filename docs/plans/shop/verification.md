@@ -2574,3 +2574,11 @@ Fable の再レビュー（[review-brief-31.md](review-brief-31.md)、読んだ�
 - RED: 文の試験が、前の文のまま出て落ちた。GREEN: `go vet ./...` は通り、全体の試験は `TestFetch_RealDialerBlocks` だけ落ちた（前から）。ブラウザの `TestShop｜TestCheckout｜TestCartHTMX｜TestLayout｜TestAdminScreenshots｜TestPublicScreens｜TestMedia｜TestRecords｜TestPublicMenu` は通った。
 - 独立したレビューには出していない（依頼者の決定。文だけの変更）。アクセシビリティの自動の点検は `05f11af` のもの（その後の変更は、この1文だけ）。
 - 監査の判定: **条件付き** のまま。前の節の手順1は閉じ、人の決定待ちは無い。残るのは手順2（先の作業の、人による Stripe のテスト環境と本物の送信サービスでの確認）だけ。その後に監査をやり直す。
+
+### 本物のサービスでの確認の手順書（2026-12-24）
+
+監査で残る手順2（人による、Stripe のテスト環境と本物の送信サービスでの確認）を、作業ごとの記録から集めて、[real-service-check.md](real-service-check.md) に1つにまとめた（A-1〜A-15、B-1〜B-5）。
+
+- 流して確かめたこと: 準備のコマンド（写しで `make add-shop`、鍵のファイル、設定、`start.sh`、登録の URL）を、見本の鍵で流して起動した。Stripe へは要求を送っていない。
+- 公式の文書だけで確かめたこと: Stripe CLI の `listen`・`events resend`、テスト用のカード、権限を絞った鍵の作り方。実際の画面とコマンドでは確かめていない。
+- 人の結果を受け取ったら、項目ごとに記録し、TASK-8〜TASK-20 の監査をやり直す。
