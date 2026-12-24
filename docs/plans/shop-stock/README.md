@@ -1,6 +1,6 @@
 # 在庫の管理（features/shop への追加）の作業の記録
 
-状態: 要件と画面の設計は人が採った（2026-12-24。Q-91〜Q-98）。設計も人が採った（Q-99、Q-104）。TASK-23〜TASK-28 の実装が終わり、別の担当（Fable のセッション）のレビュー（[review-brief-35.md](review-brief-35.md)）は「直さずに進めてよい」。低の指摘を直した。次は画面の点検、その後に監査。
+状態: 要件と画面の設計は人が採った（2026-12-24。Q-91〜Q-98）。設計も人が採った（Q-99、Q-104）。TASK-23〜TASK-28 の実装が終わり、別の担当（Fable のセッション）のレビュー（[review-brief-35.md](review-brief-35.md)）は「直さずに進めてよい」。低の指摘を直した。画面の点検も終えた。見つかった7点を直すかの確認が残る（Q-110）。その後に監査。
 
 作り置きの商品（在庫品）を、在庫の数より多く売らないようにする。物販の機能（[shop/README.md](../shop/README.md)）への追加で、進め方もレビューのしかたも同じ。hideshi/agent-skills は、要件と画面で `f06cb5e`、設計で `d6e697a` の版を読んだ。
 
@@ -17,6 +17,7 @@
 | テストケース | [test-cases.md](test-cases.md) |
 | 作業の一覧と追跡表 | [tasks.md](tasks.md) |
 | 検証の記録 | [verification.md](verification.md) |
+| 画面の点検 | [ux-review.md](ux-review.md)、[ux-walk-reports.md](ux-walk-reports.md)、[a11y-check.md](a11y-check.md) |
 | 画面の設計とワイヤー | [screens.md](screens.md)、[wireframe.md](wireframe.md) |
 
 ## 物販の確認との関係
