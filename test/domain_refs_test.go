@@ -69,7 +69,54 @@ func inCode(source, name string) bool {
 			word = name
 		}
 	}
-	return regexp.MustCompile(`\b` + regexp.QuoteMeta(word) + `\b`).MatchString(source)
+	return hasWord(source, word)
+}
+
+// hasWord は、word が前後を英数字と _ に続けずに source にあるかを返します（正規表現の \b と同じ区切り）。
+// コードの全体を識別子の数だけ読むので、正規表現を使わない（-race で数分かかり、テスト全体が時間切れになる）。
+func hasWord(source, word string) bool {
+	if word == "" {
+		return false
+	}
+	for from := 0; ; {
+		i := strings.Index(source[from:], word)
+		if i < 0 {
+			return false
+		}
+		start, end := from+i, from+i+len(word)
+		if (start == 0 || !wordByte(source[start-1])) && (end == len(source) || !wordByte(source[end])) {
+			return true
+		}
+		from = start + 1
+	}
+}
+
+func wordByte(b byte) bool {
+	return b == '_' || '0' <= b && b <= '9' || 'a' <= b && b <= 'z' || 'A' <= b && b <= 'Z'
+}
+
+// TestDomain_HasWord は、名前の一部だけの一致を、あるとしないことを検証します。
+func TestDomain_HasWord(t *testing.T) {
+	for _, c := range []struct {
+		source, word string
+		want         bool
+	}{
+		{"func Save() {}", "Save", true},
+		{"Save", "Save", true},
+		{"SaveAll s_Save Save2", "Save", false},
+		{"SaveAll, x.Save(", "Save", true},
+		{"保存Save保存", "Save", true},
+		{"store.go", "store.go", true},
+		{"storeXgo", "store.go", false},
+		{"", "Save", false},
+	} {
+		if got := hasWord(c.source, c.word); got != c.want {
+			t.Errorf("hasWord(%q, %q) = %v", c.source, c.word, got)
+		}
+		if re := regexp.MustCompile(`\b` + regexp.QuoteMeta(c.word) + `\b`).MatchString(c.source); re != c.want {
+			t.Errorf("regexp(%q, %q) = %v", c.source, c.word, re)
+		}
+	}
 }
 
 // codeSource は、テスト以外のコードとファイル名をつないで返します。
