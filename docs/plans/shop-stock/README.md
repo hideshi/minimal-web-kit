@@ -1,6 +1,6 @@
 # 在庫の管理（features/shop への追加）の作業の記録
 
-状態: 要件と画面の設計は人が採った（2026-12-24。Q-91〜Q-98）。設計は担当の案で、人が採るのを待っている（Q-99）。対象の時点は `2b271a5`。
+状態: 要件と画面の設計は人が採った（2026-12-24。Q-91〜Q-98）。設計も人が採った（Q-99）。次は実装（TASK-23 から）。対象の時点は `2b271a5`。
 
 作り置きの商品（在庫品）を、在庫の数より多く売らないようにする。物販の機能（[shop/README.md](../shop/README.md)）への追加で、進め方もレビューのしかたも同じ。hideshi/agent-skills は、要件と画面で `f06cb5e`、設計で `d6e697a` の版を読んだ。
 
@@ -14,6 +14,8 @@
 | 完了条件の一覧 | [requirements.md](requirements.md) |
 | 受入の試験 | [acceptance.md](acceptance.md) |
 | 設計の判断 | [design.md](design.md) |
+| テストケース | [test-cases.md](test-cases.md) |
+| 作業の一覧と追跡表 | [tasks.md](tasks.md) |
 | 画面の設計とワイヤー | [screens.md](screens.md)、[wireframe.md](wireframe.md) |
 
 ## 物販の確認との関係
