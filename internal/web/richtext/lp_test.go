@@ -1,9 +1,11 @@
 package richtext
 
 import (
+	"errors"
 	"strings"
 	"testing"
-	"time"
+
+	"minimal-web-kit/internal/lineartime"
 )
 
 // lpDump は、LPの部品を含む本文の構造を、1ブロック1行の文字にします。
@@ -131,19 +133,34 @@ func TestParse_LPLinesStayParagraphs(t *testing.T) {
 
 // TestParseForPages_LinearTime は、LPの部品の行の、長い1行と多数の短い行で、読む時間が入力の長さに比例することを確かめる。
 func TestParseForPages_LinearTime(t *testing.T) {
-	for name, body := range map[string]string{
-		"button brackets": "ボタン: " + strings.Repeat("[", 50000),
-		"card pipes":      "カード: " + strings.Repeat("|", 50000),
-		"buttons":         repeatLines("ボタン: [a](/a)", 5000),
-		"cards":           repeatLines("カード: a | b", 5000),
-		"card links":      repeatLines("カード: [a](/a | b", 5000),
-	} {
-		start := time.Now()
-		if _, err := ParseForPages(body); err != nil {
-			t.Fatalf("%s: %v", name, err)
-		}
-		if d := time.Since(start); d > time.Second {
-			t.Errorf("%s took %v", name, d)
-		}
+	checkLinear(t, ParseForPages, map[string]growing{
+		"button brackets": {50000, repeated("ボタン: ", "[", "")},
+		"card pipes":      {50000, repeated("カード: ", "|", "")},
+		"buttons":         {5000, repeated("", "ボタン: [a](/a)\n", "")},
+		"cards":           {5000, repeated("", "カード: a | b\n", "")},
+		"card links":      {5000, repeated("", "カード: [a](/a | b\n", "")},
+	})
+}
+
+// growing は、長さを変えて作れる入力です。n は最も長いときの繰り返しの数です。
+type growing struct {
+	n     int
+	build func(n int) string
+}
+
+// repeated は、unit を n 回繰り返し、前後に文字を付けた入力の作り方を返します。
+func repeated(before, unit, after string) func(n int) string {
+	return func(n int) string { return before + strings.Repeat(unit, n) + after }
+}
+
+// checkLinear は、どの入力でも、parse の時間が入力の長さに比例することを確かめます。上限のエラー（ErrLimit）で終わる入力も計ります。
+func checkLinear(t *testing.T, parse func(string) (Doc, error), cases map[string]growing) {
+	t.Helper()
+	for name, c := range cases {
+		lineartime.Check(t, name, c.n, c.build, func(in string) {
+			if _, err := parse(in); err != nil && !errors.Is(err, ErrLimit) {
+				t.Fatalf("%s: %v", name, err)
+			}
+		})
 	}
 }

@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 	"unicode"
 	"unicode/utf8"
 )
@@ -188,25 +187,17 @@ func TestParse_Limits(t *testing.T) {
 
 // TestParse_LinearTime は、閉じる記号が多い・失敗する入力でも、読む時間が長さに比例することを確かめる。
 func TestParse_LinearTime(t *testing.T) {
-	for name, in := range map[string]string{
-		"brackets":     strings.Repeat("[", 50000) + "]",
-		"open links":   strings.Repeat("[a](x", 10000),
-		"space urls":   strings.Repeat("[a](x ", 10000) + ")",
-		"stars":        strings.Repeat("**", 25000),
-		"long url":     strings.Repeat("[a](/"+strings.Repeat("x", 3000), 15) + ")",
-		"pipes":        strings.Repeat("|", 50000),
-		"table rows":   "| a | b |\n|---|---|" + strings.Repeat("\n|", 150),
-		"shared paren": strings.Repeat(strings.Repeat("[](", 680)+")", 24),
-		"https shared": strings.Repeat("[a](https://x", 4000) + ")",
-	} {
-		start := time.Now()
-		if _, err := Parse(in); err != nil && !errors.Is(err, ErrLimit) {
-			t.Fatalf("%s: %v", name, err)
-		}
-		if d := time.Since(start); d > 500*time.Millisecond {
-			t.Errorf("%s took %v", name, d)
-		}
-	}
+	checkLinear(t, Parse, map[string]growing{
+		"brackets":     {50000, repeated("", "[", "]")},
+		"open links":   {10000, repeated("", "[a](x", "")},
+		"space urls":   {10000, repeated("", "[a](x ", ")")},
+		"stars":        {25000, repeated("", "**", "")},
+		"long url":     {16, repeated("", "[a](/"+strings.Repeat("x", 3000), ")")},
+		"pipes":        {50000, repeated("", "|", "")},
+		"table rows":   {150, repeated("| a | b |\n|---|---|", "\n|", "")},
+		"shared paren": {680, sharedParen},
+		"https shared": {4000, repeated("", "[a](https://x", ")")},
+	})
 }
 
 func TestAllowedURL(t *testing.T) {

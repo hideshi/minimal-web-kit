@@ -4,7 +4,6 @@ import (
 	"errors"
 	"strings"
 	"testing"
-	"time"
 	"unicode/utf8"
 
 	"minimal-web-kit/internal/web/form"
@@ -103,21 +102,13 @@ func TestParseWithImages_Limit(t *testing.T) {
 // 形に当たらない長い行でも、読む時間は長さに比例する。
 func TestParseWithImages_LinearTime(t *testing.T) {
 	const size = 50000
-	start := time.Now()
-	for _, body := range []string{
-		"![" + strings.Repeat("[", size),
-		"![" + strings.Repeat("]", size),
-		"![a](" + strings.Repeat("(", size),
-		strings.Repeat("![a](x)", size/7),
-		strings.Repeat("![\n", size/3),
-	} {
-		if _, err := ParseWithImages(body); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if d := time.Since(start); d > 2*time.Second {
-		t.Fatalf("too slow: %v", d)
-	}
+	checkLinear(t, ParseWithImages, map[string]growing{
+		"open brackets":  {size, repeated("![", "[", "")},
+		"close brackets": {size, repeated("![", "]", "")},
+		"parens":         {size, repeated("![a](", "(", "")},
+		"bad urls":       {size / 7, repeated("", "![a](x)", "")},
+		"short lines":    {size / 3, repeated("", "![\n", "")},
+	})
 }
 
 func TestDoc_ImagesAndResolve(t *testing.T) {

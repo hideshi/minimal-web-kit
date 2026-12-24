@@ -3,7 +3,6 @@ package richtext
 import (
 	"strings"
 	"testing"
-	"time"
 	"unicode/utf8"
 )
 
@@ -80,21 +79,25 @@ func TestLinkPlain(t *testing.T) {
 
 // TestLinkLine_LinearTime は、TestParse_LinearTime と同じ意地悪な入力で、読む時間が長さに比例することを確かめる。
 func TestLinkLine_LinearTime(t *testing.T) {
-	for name, in := range map[string]string{
-		"brackets":     strings.Repeat("[", 50000) + "]",
-		"open links":   strings.Repeat("[a](x", 10000),
-		"space urls":   strings.Repeat("[a](x ", 10000) + ")",
-		"long url":     strings.Repeat("[a](/"+strings.Repeat("x", 3000), 15) + ")",
-		"shared paren": strings.Repeat(strings.Repeat("[](", 680)+")", 24),
-		"https shared": strings.Repeat("[a](https://x", 4000) + ")",
-		"escapes":      strings.Repeat(`\[`, 25000),
-	} {
-		start := time.Now()
+	parse := func(in string) (Doc, error) {
 		LinkLine(in)
-		if d := time.Since(start); d > 500*time.Millisecond {
-			t.Errorf("%s took %v", name, d)
-		}
+		return Doc{}, nil
 	}
+	checkLinear(t, parse, map[string]growing{
+		"brackets":     {50000, repeated("", "[", "]")},
+		"open links":   {10000, repeated("", "[a](x", "")},
+		"space urls":   {10000, repeated("", "[a](x ", ")")},
+		"long url":     {16, repeated("", "[a](/"+strings.Repeat("x", 3000), ")")},
+		"shared paren": {680, sharedParen},
+		"https shared": {4000, repeated("", "[a](https://x", ")")},
+		"escapes":      {25000, repeated("", `\[`, "")},
+	})
+}
+
+// sharedParen は、n 個の "[](" が1つの ")" を分け合う並びを、24個つなげます。
+// 並びの長さはURLの上限（2,048文字）で頭打ちになるので、並びの数ではなく、並びの長さを変えて比べます。
+func sharedParen(n int) string {
+	return strings.Repeat(strings.Repeat("[](", n)+")", 24)
 }
 
 // FuzzLinkLine は、どんな行でも、出るのは文字と許可したリンクだけで、入力の字を落とさないことを確かめる。

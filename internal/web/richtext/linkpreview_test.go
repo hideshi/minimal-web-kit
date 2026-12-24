@@ -5,7 +5,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 )
 
 // linkDump は、リンクのプレビューの並び（docs/richtext.md 2.5節）を "links(URL,URL)" にし、ほかは homeDump と同じ形にします。
@@ -176,24 +175,16 @@ func TestParse_LinkLinesAreText(t *testing.T) {
 	}
 }
 
-// TestParseForPages_LinkLinearTime は、リンクの行の多い本文と、長い行を、決まった時間（1秒）の中で読めることを確かめる
-// （処理の時間の回帰の検査。比例することは BenchmarkParseForPages_Links で見る）。
+// TestParseForPages_LinkLinearTime は、リンクの行の多い本文と、長い行で、読む時間が長さに比例することを確かめる
+// （処理の時間の回帰の検査。時間そのものは BenchmarkParseForPages_Links で見る）。
 func TestParseForPages_LinkLinearTime(t *testing.T) {
-	for name, body := range map[string]string{
-		"lines": repeatLines("リンク: https://example.com", 10000),
-		"long":  "リンク: " + strings.Repeat("a", 50000),
-		"url":   "リンク: https://example.com/" + strings.Repeat("a", 49000),
-		"desc":  "リンク: https://example.com | " + strings.Repeat("あ", 50000),
-		"descs": repeatLines("リンク: https://example.com | "+strings.Repeat("あ", 200), 2000),
-	} {
-		start := time.Now()
-		if _, err := ParseForPages(body); err != nil {
-			t.Fatalf("%s: %v", name, err)
-		}
-		if d := time.Since(start); d > time.Second {
-			t.Errorf("%s took %v", name, d)
-		}
-	}
+	checkLinear(t, ParseForPages, map[string]growing{
+		"lines": {10000, repeated("", "リンク: https://example.com\n", "")},
+		"long":  {50000, repeated("リンク: ", "a", "")},
+		"url":   {49000, repeated("リンク: https://example.com/", "a", "")},
+		"desc":  {50000, repeated("リンク: https://example.com | ", "あ", "")},
+		"descs": {2000, repeated("", "リンク: https://example.com | "+strings.Repeat("あ", 200)+"\n", "")},
+	})
 }
 
 // BenchmarkParseForPages_Links は、リンクの行の多い本文を、大きさを変えて読みます（4倍でおよそ4倍の時間かを見る）。

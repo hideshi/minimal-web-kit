@@ -561,6 +561,7 @@ OwnerIDはブラウザ単位の無記名の識別子で、セッション発行�
 ├── internal/
 │   ├── app/               # 設定・サーバー管理
 │   ├── federation/        # 共通認証の照会の契約と通信の守り
+│   ├── lineartime/        # テスト用の部品: 処理の時間が入力の長さに比例することの確認
 │   ├── notify/            # 運営者への通知（Slack・Discord の Webhook）
 │   ├── store/             # メモリ・SQLite・Coreマイグレーション
 │   └── web/               # SSR・セッション・CSRF・ログ・CSS

@@ -4,7 +4,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 )
 
 // homeDump は、トップページ等の部品（docs/richtext.md 2.3節・2.4節）を含む本文の構造を、1ブロック1行の文字にします。
@@ -189,27 +188,19 @@ func TestParse_HomePartsAreText(t *testing.T) {
 	}
 }
 
-// TestParseForPages_HomeLinearTime は、部品・飛び先・目次の多い長い本文を、決まった時間（1秒）の中で読めることを確かめる
-// （処理の時間の回帰の検査。比例することそのものは BenchmarkParseForPages_Home の大きさ別の結果で見る）。
+// TestParseForPages_HomeLinearTime は、部品・飛び先・目次の多い長い本文で、読む時間が長さに比例することを確かめる
+// （処理の時間の回帰の検査。時間そのものは BenchmarkParseForPages_Home の大きさ別の結果で見る）。
 func TestParseForPages_HomeLinearTime(t *testing.T) {
-	for name, body := range map[string]string{
-		"faq":         repeatLines("質問: a\n答え: b", 10000),
-		"anchors":     repeatLines("## a {#b-c}", 10000),
-		"tocs":        repeatLines("目次: x", 10000),
-		"anchors+toc": "目次: x\n" + repeatLines("## a {#b-c}\n## d {#e-f}", 5000),
-		"questions":   repeatLines("質問: a", 20000),
-		"steps":       repeatLines("手順: a | b", 10000),
-		"cta pipes":   "帯: " + strings.Repeat("|", 50000),
-		"heading":     "## " + strings.Repeat("{#", 25000),
-	} {
-		start := time.Now()
-		if _, err := ParseForPages(body); err != nil {
-			t.Fatalf("%s: %v", name, err)
-		}
-		if d := time.Since(start); d > time.Second {
-			t.Errorf("%s took %v", name, d)
-		}
-	}
+	checkLinear(t, ParseForPages, map[string]growing{
+		"faq":         {10000, repeated("", "質問: a\n答え: b\n", "")},
+		"anchors":     {10000, repeated("", "## a {#b-c}\n", "")},
+		"tocs":        {10000, repeated("", "目次: x\n", "")},
+		"anchors+toc": {5000, repeated("目次: x\n", "## a {#b-c}\n## d {#e-f}\n", "")},
+		"questions":   {20000, repeated("", "質問: a\n", "")},
+		"steps":       {10000, repeated("", "手順: a | b\n", "")},
+		"cta pipes":   {50000, repeated("帯: ", "|", "")},
+		"heading":     {25000, repeated("## ", "{#", "")},
+	})
 }
 
 // BenchmarkParseForPages_Home は、部品・飛び先・目次の多い本文を、大きさを変えて読みます。
