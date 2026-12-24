@@ -734,7 +734,7 @@ func TestShopMail_SettingsRefuseToStart(t *testing.T) {
 			for k, v := range scope {
 				env[k] = v
 			}
-			_, err, logs := startShop(t, shopStart{env: env})
+			_, logs, err := startShop(t, shopStart{env: env})
 			if err == nil || !strings.Contains(err.Error(), "config_invalid: "+c.setting+" ") {
 				t.Errorf("%s=%q: err = %v", c.setting, c.value, err)
 				continue
@@ -749,10 +749,10 @@ func TestShopMail_SettingsRefuseToStart(t *testing.T) {
 	for _, name := range []string{"MAIL_PROVIDER", "MAIL_API_KEY_FILE", "MAIL_CLOUDFLARE_ACCOUNT_ID", "SHOP_MAIL_API_BASE", "SHOP_MAIL_FROM", "SHOP_SELLER_NAME", "SHOP_SELLER_ADDRESS", "SHOP_SELLER_PHONE"} {
 		off[name] = ""
 	}
-	if _, err, _ := startShop(t, shopStart{env: off}); err != nil {
+	if _, _, err := startShop(t, shopStart{env: off}); err != nil {
 		t.Errorf("no mail: %v", err)
 	}
-	if _, err, _ := startShop(t, shopStart{env: map[string]string{"SHOP_ACCEPTANCE_MAIL": "all", "SHOP_MAIL_API_BASE": ""}}); err != nil {
+	if _, _, err := startShop(t, shopStart{env: map[string]string{"SHOP_ACCEPTANCE_MAIL": "all", "SHOP_MAIL_API_BASE": ""}}); err != nil {
 		t.Errorf("default API: %v", err)
 	}
 }

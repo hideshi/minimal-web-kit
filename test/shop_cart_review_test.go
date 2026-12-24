@@ -166,29 +166,29 @@ func TestShopCartReview_StaleTokenAsksToReopen(t *testing.T) {
 
 // TestShopCartReview_OriginMustMatchSite は、AUTH_ORIGIN を SITE_URL と違うオリジンにすると起動せず、書かずに違うときは起動の記録で知らせることを確かめます（CR-11、RR-6、TC-234）。
 func TestShopCartReview_OriginMustMatchSite(t *testing.T) {
-	_, err, _ := startShop(t, shopStart{env: map[string]string{"AUTH_ORIGIN": "http://localhost:8081"}})
+	_, _, err := startShop(t, shopStart{env: map[string]string{"AUTH_ORIGIN": "http://localhost:8081"}})
 	if err == nil || !strings.Contains(err.Error(), "shop config_invalid: AUTH_ORIGIN") {
 		t.Errorf("err = %v, want a config error naming AUTH_ORIGIN", err)
 	}
 	site := "https://shop.example.test"
-	if _, err, _ := startShop(t, shopStart{siteURL: &site, env: map[string]string{"AUTH_ORIGIN": "https://shop.example.test", "AUTH_RP_ID": "shop.example.test", "SECURE_COOKIE": "true"}}); err != nil {
+	if _, _, err := startShop(t, shopStart{siteURL: &site, env: map[string]string{"AUTH_ORIGIN": "https://shop.example.test", "AUTH_RP_ID": "shop.example.test", "SECURE_COOKIE": "true"}}); err != nil {
 		t.Errorf("same origin: %v", err)
 	}
 	// 既定のポートを書いても同じオリジン（RR-6）
-	if _, err, _ := startShop(t, shopStart{siteURL: &site, env: map[string]string{"AUTH_ORIGIN": "https://shop.example.test:443", "AUTH_RP_ID": "shop.example.test", "SECURE_COOKIE": "true"}}); err != nil {
+	if _, _, err := startShop(t, shopStart{siteURL: &site, env: map[string]string{"AUTH_ORIGIN": "https://shop.example.test:443", "AUTH_RP_ID": "shop.example.test", "SECURE_COOKIE": "true"}}); err != nil {
 		t.Errorf("same origin with the default port: %v", err)
 	}
 	portSite := "https://shop.example.test:443"
-	if _, err, _ := startShop(t, shopStart{siteURL: &portSite, env: map[string]string{"AUTH_ORIGIN": "https://shop.example.test", "AUTH_RP_ID": "shop.example.test", "SECURE_COOKIE": "true"}}); err != nil {
+	if _, _, err := startShop(t, shopStart{siteURL: &portSite, env: map[string]string{"AUTH_ORIGIN": "https://shop.example.test", "AUTH_RP_ID": "shop.example.test", "SECURE_COOKIE": "true"}}); err != nil {
 		t.Errorf("SITE_URL with the default port: %v", err)
 	}
 	// 書かないときは起動するが、開発用の既定が SITE_URL と違えば記録で知らせる（RR-6）
-	_, err, logs := startShop(t, shopStart{env: map[string]string{"AUTH_ORIGIN": ""}})
+	_, logs, err := startShop(t, shopStart{env: map[string]string{"AUTH_ORIGIN": ""}})
 	if err != nil || !strings.Contains(logs, "shop config_warning") || !strings.Contains(logs, "setting=AUTH_ORIGIN") || strings.Contains(logs, "shop.example.test") {
 		t.Errorf("unset AUTH_ORIGIN: err %v, logs %q", err, logs)
 	}
 	local := "http://localhost:8080"
-	if _, err, logs := startShop(t, shopStart{siteURL: &local, env: map[string]string{"AUTH_ORIGIN": ""}}); err != nil || strings.Contains(logs, "setting=AUTH_ORIGIN") {
+	if _, logs, err := startShop(t, shopStart{siteURL: &local, env: map[string]string{"AUTH_ORIGIN": ""}}); err != nil || strings.Contains(logs, "setting=AUTH_ORIGIN") {
 		t.Errorf("local site: err %v, logs %q", err, logs)
 	}
 }
@@ -265,12 +265,12 @@ func TestShopCartReview_MailSenderIsRequired(t *testing.T) {
 			for k, v := range scope {
 				env[k] = v
 			}
-			if _, err, _ := startShop(t, shopStart{env: env}); err == nil || !strings.Contains(err.Error(), name) {
+			if _, _, err := startShop(t, shopStart{env: env}); err == nil || !strings.Contains(err.Error(), name) {
 				t.Errorf("%v: err = %v, want a config error naming %s", env, err, name)
 			}
 		}
 	}
-	if _, err, _ := startShop(t, shopStart{env: map[string]string{"SHOP_ACCEPTANCE_MAIL": "none", "SHOP_SHIPMENT_MAIL": "off", "SHOP_MAIL_FROM": "", "SHOP_SELLER_NAME": ""}}); err != nil {
+	if _, _, err := startShop(t, shopStart{env: map[string]string{"SHOP_ACCEPTANCE_MAIL": "none", "SHOP_SHIPMENT_MAIL": "off", "SHOP_MAIL_FROM": "", "SHOP_SELLER_NAME": ""}}); err != nil {
 		t.Errorf("no mail: %v", err)
 	}
 }

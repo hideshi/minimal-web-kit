@@ -443,7 +443,7 @@ func TestShopOrders_Roles(t *testing.T) {
 // 不変条件: SHOP-INV-31
 func TestShopOrders_RolesSetting(t *testing.T) {
 	for _, v := range []string{"site_admin", "user", "admin,user", "admin, site_admin", "all", "ADMIN"} {
-		_, err, _ := startShop(t, shopStart{env: map[string]string{"SHOP_ORDER_ROLES": v}})
+		_, _, err := startShop(t, shopStart{env: map[string]string{"SHOP_ORDER_ROLES": v}})
 		if err == nil || !strings.Contains(err.Error(), "SHOP_ORDER_ROLES") {
 			t.Errorf("SHOP_ORDER_ROLES=%q: %v, want a config error naming the setting", v, err)
 		}

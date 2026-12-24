@@ -555,7 +555,7 @@ func (f *Feature) handleUpdate(w http.ResponseWriter, r *http.Request) {
 	if q := choice.query(); q != "" {
 		target += "&" + q
 	}
-	http.Redirect(w, r, target+at, http.StatusSeeOther)
+	http.Redirect(w, r, target+at, http.StatusSeeOther) // #nosec G710 -- 行き先は自サイトの固定のパス（/cart）で、入力は符号化したクエリにだけ入る
 }
 
 // sameLineSet は、送られた行の項目の集まりが、カートの行の項目の集まりと同じかです。

@@ -71,11 +71,12 @@ func (f *Feature) withFacts(ctx context.Context, items []mcpItem, detail bool) (
 			return nil, err
 		}
 		for i := range items {
-			for key, value := range facts[items[i].ID] {
-				if items[i].facts == nil {
-					items[i].facts = map[string]any{}
+			item := &items[i]
+			for key, value := range facts[item.ID] {
+				if item.facts == nil {
+					item.facts = map[string]any{}
 				}
-				items[i].facts[key] = value
+				item.facts[key] = value
 			}
 		}
 	}

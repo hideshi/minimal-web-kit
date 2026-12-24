@@ -122,7 +122,7 @@ func TestShopPrivacy_TableHeadings(t *testing.T) {
 // TC-269: テスト用の Stripe の鍵で起動すると、記録に警告を1行出し、鍵の値は出さない。本番の鍵では出さない。
 func TestShop_WarnsAboutATestKey(t *testing.T) {
 	for key, warns := range map[string]bool{"sk_test_canary123": true, "rk_test_canary123": true, "sk_live_canary123": false, "rk_live_canary123": false} {
-		_, err, logs := startShop(t, shopStart{secretKeyFile: writeShopKey(t, t.TempDir(), "k", key, 0o600)})
+		_, logs, err := startShop(t, shopStart{secretKeyFile: writeShopKey(t, t.TempDir(), "k", key, 0o600)})
 		if err != nil {
 			t.Fatal(err)
 		}
