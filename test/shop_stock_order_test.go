@@ -468,7 +468,7 @@ func TestShopStockOrder_AfterOrderNote(t *testing.T) {
 	mustNotContain(t, body, note)
 }
 
-// 発送の後に数え直した在庫数へ、減らした分が足されることと、その前の案内（Q-109。R30-2）。
+// 発送の後に数え直した在庫数へ、減らした分が足されることと、その前の案内（TC-347。Q-109。R30-2）。
 func TestShopStockOrder_RecountedAfterShipping(t *testing.T) {
 	const note = "<p>支払い済みか製作中に戻すと、発送のときに減らした分だけ、在庫数が自動で増えます。発送の後に在庫数を自分で入れ直していたら、増えた後の数が実際の数と合っているか確かめてください。</p>"
 	e := newCheckoutShop(t, checkoutOpts{})
