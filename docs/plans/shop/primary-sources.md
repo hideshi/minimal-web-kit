@@ -77,6 +77,7 @@
 | PS-45 | Stripe | Stripe API Reference「Create a Checkout Session」の `custom_text` の `submit` の `message`。`https://docs.stripe.com/api/checkout/sessions/create`。取得日 2026-12-21 | 「Text can be up to 1200 characters in length.」 | 確認済み |
 | PS-46 | Stripe | Stripe Docs「Supported currencies」の「Minimum and maximum charge amounts」。`https://docs.stripe.com/currencies`。取得日 2026-12-21 | 「Stripe enforces a minimum payment amount for all charges to make sure the Stripe fee doesn’t exceed your charge.」「The minimum amount you can charge depends on the payout bank account settlement currency.」最低額の表に「50 JPY」 | 確認済み |
 | PS-47 | Stripe | Stripe の OpenAPI の仕様（`https://github.com/stripe/openapi` の `spec3.json`。版 `2026-09-30.endive`）の `checkout.session`。取得日 2026-12-21 | `collected_information`・`shipping_details`・`address.state` はどの段も null がありうる。最上位の `shipping_details` は無い。`state` の説明は ISO 3166-2 に触れるだけで、日本の都道府県の書き方は書かれていない。`payment_status` は `paid`・`unpaid`・`no_payment_required`、`payment_intent` は展開しなければ文字列の識別子か null | 確認済み（日本の `state` の書き方は未確認） |
+| PS-48 | Stripe | Stripe Docs「API keys」の「Access policies」。`https://docs.stripe.com/keys`。取得日 2026-12-24 | 「Configure access policies on all live-mode keys.」「If someone attempts a request using a key they can’t access, Stripe blocks the request and notifies you.」種類は IP addresses（IPv4 か CIDR）と Advanced（ASN、国、遮る出どころ） | 確認済み |
 
 ## 抽出と縛る判断
 
@@ -129,6 +130,7 @@
 | PS-45 | `custom_text.submit` の文は1200文字まで | 決済の画面に出す文の長さ（DD-13。Q-51） | Stripe API の版の更新、半年ごと |
 | PS-46 | 支払いには最低額がある。精算の口座の通貨が円なら50円 | 合計が最低額に届かない注文の扱い（Q-52）。人が Stripe のテスト環境で確かめる項目 | 最低額の表の更新、半年ごと |
 | PS-47 | 届け先の都道府県は `collected_information.shipping_details.address.state`。日本の書き方は仕様に無い | 要確認の印（AC-36）。日本語・ローマ字・ISO の番号を読む。人が Stripe のテスト環境で確かめる項目 | Stripe API の版の更新 |
+| PS-48 | 鍵を使える場所を、IPv4 アドレスか、事業者（ASN）と国で絞れる | 本番の手順書の鍵の準備（漏れた鍵をほかの場所から使わせない） | 同上 |
 
 ## 利用規約との照らし合わせ
 
