@@ -644,6 +644,7 @@ SQLite。`PRAGMA foreign_keys = ON` を前提にする（Core の前提と同じ
 - 明細（`line_items`）: 注文の行ごとに、`price_data`（`currency=jpy`、`unit_amount` = サーバーの今の価格、`product_data.name` = 商品名）と数量。送料は `shipping_options` に1つだけ（`fixed_amount` = サーバーの計算の送料、表示名 = 受け取り方の名前）。合計は Stripe が明細と送料から出す。サーバーの合計と違えば作らない（作成の前に R-1 で計算し、Stripe の応答の `amount_total` を比べ、違えば作った画面を終わらせて `checkout_unavailable`）。
 - 住所の要る受け取り方は `shipping_address_collection.allowed_countries = ["JP"]`。要らない受け取り方は届け先を集めない。
 - 支払い方法: `allowed_payment_method_types = ["card"]`。S-3 が `off` なら `wallet_options.link.display = never`（SHOP-INV-67、PS-39・PS-40）。
+- 通貨: `adaptive_pricing.enabled = false`。円の合計のまま払ってもらい、Stripe の管理画面の設定に任せない（有効だと、海外からの購入者に、2〜4%の換算の手数料を含む現地の通貨の額が出る。PS-49）。
 - メールアドレスは Stripe の画面で入れてもらう（承諾等の通知と出荷の知らせの宛先）。
 - `custom_text.submit`（支払いのボタンの近く）に引渡時期（住所の要らない受け取り方では受け取り方の説明。SHOP-INV-58）と、撤回・返品の条件のページ（S-13）への案内を入れる（screens.md の「上流へ返すもの」の答え。文は DD-13 の「Stripe の決済の画面に出す文」）。
 - `success_url` は `{SITE_URL}/shop/thanks?session_id={CHECKOUT_SESSION_ID}`、`cancel_url` は `{SITE_URL}/cart`（S-14）。

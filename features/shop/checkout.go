@@ -514,6 +514,7 @@ func (f *Feature) checkoutForm(o newOrder) url.Values {
 	if !f.cfg.StripeLink {
 		v.Set("wallet_options[link][display]", "never") // SHOP-INV-67
 	}
+	v.Set("adaptive_pricing[enabled]", "false") // 円の合計のまま払ってもらう。省くと Stripe の管理画面の設定に従う（PS-49）
 	v.Set("phone_number_collection[enabled]", "true")
 	v.Set("custom_text[submit][message]", f.submitText(o))
 	return v
