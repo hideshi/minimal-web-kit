@@ -81,7 +81,7 @@ func TestShopNarrow_CartAndAdmin(t *testing.T) {
 func TestShopCartRemove_ButtonAndEnter(t *testing.T) {
 	f := newCartFixture(t, "SHOP_STRIPE_API_BASE", newCheckoutStripe(t).srv.URL)
 	b := newBrowser(t)
-	b.do(t, setCookie(f.origin, f.cookie), chromedp.Navigate(f.origin+"/cart"))
+	b.do(t, chromedp.EmulateViewport(390, 740), setCookie(f.origin, f.cookie), chromedp.Navigate(f.origin+"/cart"))
 	readyToPay(t, b)
 	b.do(t, chromedp.Focus(`input[name="method"][value="1"]`))
 	b.press(t, "Enter")
@@ -93,7 +93,13 @@ func TestShopCartRemove_ButtonAndEnter(t *testing.T) {
 	readyToPay(t, b)
 	b.do(t, chromedp.Click(fmt.Sprintf(`button[form="cart-remove"][name="qty-%d"]`, f.glove)))
 	b.waitFor(t, `document.querySelectorAll(".cart-line").length === 1 && document.querySelector('input[name="method"][value="1"]').checked && document.getElementById("cart-pref").value === "13" && document.activeElement.id === "cart-lines"`)
-	if f.qty(f.glove) != 0 || f.qty(f.stick) != 1 {
+	// 狭い幅でも、外したことが移った先の画面の中に見える（Q-89。UX-13）
+	if !evaluate[bool](t, b, `(() => { const n = document.querySelector("#cart-removed [role=status]"), r = n && n.getBoundingClientRect(); return !!r && r.top >= 0 && r.bottom <= innerHeight })()`) {
+		t.Error("the notice of the removal is not in view")
+	}
+	_ = evaluate[any](t, b, `{ const q = document.querySelector(".cart-line select"); q.value = "2"; q.dispatchEvent(new Event("change", {bubbles: true})) }`)
+	b.waitFor(t, `document.getElementById("cart-removed").textContent === ""`)
+	if f.qty(f.glove) != 0 || f.qty(f.stick) != 2 {
 		t.Errorf("after the removal: glove %d, stick %d", f.qty(f.glove), f.qty(f.stick))
 	}
 	// ブラウザの入力の検査を外して送る（サーバーの誤りの画面を見る）

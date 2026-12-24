@@ -31,6 +31,7 @@
      JavaScript なしではボタンで送る */}}
 <div id="cart-fields" hx-post="/cart" hx-trigger="change" hx-swap="none" hx-sync="this:queue last">
 <h2 id="cart-lines" tabindex="-1">カートの中身（価格は税込）</h2>
+<div id="cart-removed"{{if $.Live}} hx-swap-oob="true"{{end}}>{{template "notice" $.Removed}}</div>
 <ul class="cart-lines" role="list">
 {{range .Rows}}<li class="card cart-line">
 <div class="cart-line-info" id="line-{{.ItemID}}-info"{{if $.Live}} hx-swap-oob="true"{{end}}>

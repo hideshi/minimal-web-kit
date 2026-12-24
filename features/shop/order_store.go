@@ -221,6 +221,7 @@ type ownOrder struct {
 	MethodName        string
 	MethodDescription string
 	NeedsAddress      bool
+	Pref              int // お届け先の都道府県（住所の要らない注文は0）
 	Consent           bool
 	ShippingYen       int
 	TotalYen          int
@@ -233,11 +234,11 @@ type ownOrder struct {
 // 不変条件: SHOP-INV-59
 func (s *Store) OwnOrder(ctx context.Context, owner, sessionID string, paidAfter int64) (o ownOrder, found bool, err error) {
 	var id int64
-	err = s.db.QueryRowContext(ctx, `SELECT id, number, status, method_name, method_description, needs_address, consent, shipping_yen, total_yen,
+	err = s.db.QueryRowContext(ctx, `SELECT id, number, status, method_name, method_description, needs_address, COALESCE(pref_code, 0), consent, shipping_yen, total_yen,
 			EXISTS (SELECT 1 FROM shop_mails m WHERE m.order_id = shop_orders.id AND m.kind = 'acceptance' AND m.status IN ('waiting', 'sent'))
 		FROM shop_orders
 		WHERE stripe_session_id = ? AND owner_id = ? AND (paid_at IS NULL OR paid_at > ?)`, sessionID, owner, paidAfter).
-		Scan(&id, &o.Number, &o.Status, &o.MethodName, &o.MethodDescription, &o.NeedsAddress, &o.Consent, &o.ShippingYen, &o.TotalYen, &o.AcceptanceMail)
+		Scan(&id, &o.Number, &o.Status, &o.MethodName, &o.MethodDescription, &o.NeedsAddress, &o.Pref, &o.Consent, &o.ShippingYen, &o.TotalYen, &o.AcceptanceMail)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ownOrder{}, false, nil
 	}

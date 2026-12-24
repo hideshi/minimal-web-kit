@@ -50,6 +50,19 @@ func TestShopCart_RemoveButton(t *testing.T) {
 		t.Errorf("remove = %d %q", w.Code, to)
 	}
 	mustContain(t, b.get("/cart").Body.String(), `<h2 id="cart-lines" tabindex="-1">カートの中身（価格は税込）</h2>`)
+	// 外したことは、移った先の見出しのすぐ下で伝える（Q-89。UX-13）
+	removed := `<p class="alert alert-info" role="status">商品をカートから外しました。</p>`
+	at := w.Header().Get("Location")
+	page := b.get(strings.Split(at, "#")[0]).Body.String()
+	if !regexp.MustCompile(`<h2 id="cart-lines"[^>]*>[^<]*</h2>\s*<div id="cart-removed">` + removed + `</div>`).MatchString(page) {
+		t.Error("the page does not say, under the heading, that the item was removed")
+	}
+	if n := strings.Count(page, `role="status">商品を`); n != 1 || strings.Contains(page, "カートを更新しました。") {
+		t.Errorf("the notice is shown %d times, or the old one is there", n)
+	}
+	mustContain(t, page, "ご住所は、決済の画面で入力します。")
+	// 欄を変えたときの差し替えで、前の知らせを消す
+	mustContain(t, b.hxUpdate(url.Values{"qty-" + e.it.B: {"1"}}).Body.String(), `<div id="cart-removed" hx-swap-oob="true"></div>`)
 	// 「計算し直す」で0にしたときは、前と同じく合計へ
 	b.add(e.it.A, "1")
 	if to := b.update(url.Values{"qty-" + e.it.A: {"0"}, "qty-" + e.it.B: {"1"}}).Header().Get("Location"); !strings.HasSuffix(to, "#cart-total") {
@@ -144,9 +157,37 @@ func TestShopThanks_ShowsWhatWasBought(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustContain(t, b.thanks("cs_test_1"), "<h2>ご注文の内容</h2>", "<li>"+e.title(e.it.A)+" × 2</li>",
-		"合計: "+comma(total)+"（税込。送料 "+comma(shipping)+" を含みます）", "準備ができしだい発送します。")
+		"合計: "+comma(total)+"（税込。送料 "+comma(shipping)+" を含みます）", "準備ができしだい発送します。", "<p>受け取り方: 宅配便（東京都）</p>")
+	e.sql(`UPDATE shop_orders SET status = 'shipped'`)
+	mustContain(t, b.thanks("cs_test_1"), "<p>受け取り方: 宅配便（東京都）</p>")
 	e.sql(`UPDATE shop_orders SET status = 'cancelled'`)
 	mustNotContain(t, b.thanks("cs_test_1"), "ご注文の内容")
+}
+
+// TestShopCart_RemoveTheLastItem は、最後の1つを外したとき、空のカートの一番上で伝えることを確かめます（Q-89。UX-13）。
+func TestShopCart_RemoveTheLastItem(t *testing.T) {
+	e := newCheckoutShop(t, checkoutOpts{})
+	b := e.browser()
+	b.add(e.it.A, "1")
+	at := b.update(url.Values{"qty-" + e.it.A: {"0"}}).Header().Get("Location")
+	page := b.get(strings.Split(at, "#")[0]).Body.String()
+	mustContain(t, page, "カートに商品はありません。", `<p class="alert alert-info" role="status">商品をカートから外しました。</p>`)
+	mustNotContain(t, page, "カートを更新しました。", `id="cart-removed"`)
+}
+
+// TestShopOrderEdit_HandoverSendsNoMail は、手渡しの注文の編集だけに、受け渡し済みにしてもメールを送らないことを書くことを確かめます（Q-89。UX-16）。
+func TestShopOrderEdit_HandoverSendsNoMail(t *testing.T) {
+	const note = "<p>受け渡し済みにしても、お客さまにメールは送りません。</p>"
+	e := newCheckoutShop(t, checkoutOpts{env: map[string]string{"SHOP_SHIPMENT_MAIL": "on"}})
+	admin := e.session("admin")
+	id := e.seedOrder(orderSeed{number: "T-HANDOVER"})
+	mustNotContain(t, e.page(admin, editPath(id)), note)
+	e.sql(`UPDATE shop_orders SET needs_address = 0, pref_code = NULL`)
+	mustContain(t, e.page(admin, editPath(id)), note)
+	for _, status := range []string{"handed_over", "cancelled"} {
+		e.sql(`UPDATE shop_orders SET status = '` + status + `'`)
+		mustNotContain(t, e.page(admin, editPath(id)), note)
+	}
 }
 
 // TestShopThanks_FreeShipping は、送料が0円の注文では「送料 ¥0」と書かず、送料無料と書くことを確かめます（Q-88）。
@@ -162,6 +203,7 @@ func TestShopThanks_FreeShipping(t *testing.T) {
 	e.completed("evt_1", "cs_test_1", http.StatusOK)
 	body := b.thanks("cs_test_1")
 	mustContain(t, body, "合計: ¥6,000（税込・送料無料）")
+	mustContain(t, body, "<p>受け取り方: 手渡し</p>")
 	mustNotContain(t, body, "送料 ¥0")
 }
 

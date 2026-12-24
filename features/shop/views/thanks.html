@@ -9,12 +9,12 @@
 <p>合計: {{.Total}}{{if .ShippingYen}}（税込。送料 {{.Shipping}} を含みます）{{else}}（税込・送料無料）{{end}}</p>
 {{end}}{{if eq .Status "pending"}}<p>お支払いがお済みの場合、確認には少し時間がかかることがあります。少し待ってから、この画面を開き直してください。</p>
 {{else if eq .Status "cancelled"}}<p>このご注文はキャンセルになりました。</p>
-{{else if eq .Status "shipped"}}<p>受け取り方: {{.MethodName}}</p>
+{{else if eq .Status "shipped"}}<p>受け取り方: {{.Method}}</p>
 <p>ご注文の商品は発送しました。</p>
-{{else if eq .Status "handed_over"}}<p>受け取り方: {{.MethodName}}</p>
+{{else if eq .Status "handed_over"}}<p>受け取り方: {{.Method}}</p>
 <p>ご注文の商品はお渡ししました。</p>
 {{else}}<h2>この後の流れ</h2>
-<p>受け取り方: {{.MethodName}}</p>
+<p>受け取り方: {{.Method}}</p>
 {{with .MethodDescription}}<p>{{.}}</p>{{end}}
 {{if .NeedsAddress}}<p>準備ができしだい発送します。{{if .ShipmentMail}}発送したら、運送会社と送り状番号をメールでお知らせします。{{end}}</p>
 {{range .Lines}}{{if .MadeToOrder}}<p>発送までの目安: {{.Name}}は{{.LeadTime}}</p>{{end}}{{end}}{{end}}

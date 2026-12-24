@@ -36,7 +36,10 @@ const (
 )
 
 // cartMessages は、カートの完了の案内です。
-var cartMessages = notice.Messages{"added": "カートに入れました。", "updated": "カートを更新しました。"}
+var cartMessages = notice.Messages{"added": "カートに入れました。", "updated": "カートを更新しました。", cartRemoved: "商品をカートから外しました。"}
+
+// cartRemoved は、商品を1つ外したときの案内の名前です。
+const cartRemoved = "removed"
 
 // limitIntro は、上限の案内の最初の文です（SCR-1。数はその商品の上限。Q-44）。
 func limitIntro(limit int) string {
@@ -400,7 +403,12 @@ func (f *Feature) renderCart(w http.ResponseWriter, r *http.Request, p cartPage)
 	if askText != "" {
 		ask = f.contactAsk(askText)
 	}
-	data := map[string]any{"Title": "カート", "Cart": v, "Notice": p.notice, "FormError": p.formError, "Failures": p.failures, "HideCheckout": p.previousPaid, "Ask": ask, "Live": live, "Scripts": len(v.Rows) > 0}
+	// 外した案内は、移った先から見えるように商品の並びの見出しの下に出す（Q-89）。空のカートでは一番上のまま
+	removed := ""
+	if len(lines) > 0 && p.notice == cartMessages[cartRemoved] {
+		removed, p.notice = p.notice, ""
+	}
+	data := map[string]any{"Title": "カート", "Cart": v, "Notice": p.notice, "Removed": removed, "FormError": p.formError, "Failures": p.failures, "HideCheckout": p.previousPaid, "Ask": ask, "Live": live, "Scripts": len(v.Rows) > 0}
 	if live {
 		// 欄を変えたときの自動の計算し直しでは、入力の欄をサーバーから書き戻さない（送信中に変えた値と同意の印を消さない。Q-46 の案A）。
 		// 数量の欄を書き戻すのは、何も変えなかった応答（上限・形の誤り）だけ。保存したカートの数量を見せる
@@ -528,14 +536,13 @@ func (f *Feature) handleUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// 選んだ受け取り方・都道府県は保存せず、移る先の URL で運ぶ（保存データを増やさない。同意は運ばない。Q-45）
-	target := notice.URL("/cart", "updated")
-	if q := choice.query(); q != "" {
-		target += "&" + q
-	}
-	at := "#cart-total"
+	target, at := updatedCartURL(), "#cart-total"
 	if len(changes) == 1 && changes[0].Quantity == 0 {
 		// 「カートから外す」。続けて外せるように、残りの商品の並びへ移す（Q-88）
-		at = "#cart-lines"
+		target, at = notice.URL("/cart", cartRemoved), "#cart-lines"
+	}
+	if q := choice.query(); q != "" {
+		target += "&" + q
 	}
 	http.Redirect(w, r, target+at, http.StatusSeeOther)
 }

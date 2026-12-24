@@ -193,7 +193,7 @@ func buildTotals(cfg Config, lines []cartLine, set shippingSettings, choice cart
 		}
 		t.Methods.Options = append(t.Methods.Options, form.Option{Value: strconv.FormatInt(m.ID, 10), Label: methodLabel(m), Selected: selected})
 	}
-	t.Pref = form.Field{ID: "cart-pref", Name: "pref", Label: "お届け先の都道府県", Hint: "住所の要る受け取り方（宅配便など）のときだけ使います。",
+	t.Pref = form.Field{ID: "cart-pref", Name: "pref", Label: "お届け先の都道府県", Hint: "住所の要る受け取り方（宅配便など）のときだけ使います。ご住所は、決済の画面で入力します。",
 		Options: []form.Option{{Value: "", Label: "選んでください", Selected: choice.Pref == 0}}}
 	for _, p := range prefectures {
 		t.Pref.Options = append(t.Pref.Options, form.Option{Value: strconv.Itoa(p.Code), Label: p.Name, Selected: p.Code == choice.Pref})

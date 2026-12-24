@@ -156,10 +156,12 @@ func (v orderForm) Fields(o orderDetail) map[string]any {
 	return out
 }
 
-// shipmentNotes は、保存すると出荷の知らせがどうなるかの注意です（SCR-9）。出荷の知らせを送らない注文では空です。
+// shipmentNotes は、保存すると出荷の知らせがどうなるかの注意です（SCR-9）。手渡しの注文では、メールを送らないことを書きます（Q-89）。ほかの、出荷の知らせを送らない注文では空です。
 // 不変条件: SHOP-INV-41、SHOP-INV-64
 func (f *Feature) shipmentNotes(o orderDetail, mail mailState) []string {
 	switch {
+	case !o.NeedsAddress && checkMove(o.Status, statusHandedOver, false) == moveAllowed && o.Status != statusHandedOver:
+		return []string{"受け渡し済みにしても、お客さまにメールは送りません。"}
 	case !f.sendsShipment(o) || o.Status == statusCancelled:
 		return nil
 	case o.Status == statusShipped:
