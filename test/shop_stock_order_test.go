@@ -333,20 +333,22 @@ func TestShopStockOrder_NoQuestionWithoutTakenStock(t *testing.T) {
 // 不変条件: SHOP-INV-76、SHOP-INV-77
 func TestShopStockOrder_Notes(t *testing.T) {
 	const (
-		before = "にすると、在庫数が減ります。キャンセルにすると、商品はまた売れるようになります。傷んでいて売れないときは、保存した後に在庫数を減らしてください。"
-		after  = "支払い済みか製作中に戻すと、減らした分が在庫数に戻ります。返品や荷物の紛失のときは、キャンセルにしてください。発送やお渡しの後に在庫数を数え直しているときは、保存した後に在庫数を確かめてください。"
-		off    = "支払い済みか製作中に戻すと、この注文の分がまた売約済みになります。"
+		before   = "にすると、在庫数が減ります。キャンセルにすると、商品はまた売れるようになります。傷んでいて売れないときは、保存した後に在庫数を減らしてください。"
+		shipped  = "支払い済みか製作中に戻すと、発送のときに減らした分だけ、在庫数が自動で増えます。発送の後に在庫数を自分で入れ直していたら、増えた後の数が実際の数と合っているか確かめてください。"
+		handed   = "支払い済みか製作中に戻すと、お渡しのときに減らした分だけ、在庫数が自動で増えます。お渡しの後に在庫数を自分で入れ直していたら、増えた後の数が実際の数と合っているか確かめてください。"
+		returned = "<p>返品や荷物の紛失のときは、戻さずにキャンセルにしてください。</p>"
+		off      = "支払い済みか製作中に戻すと、この注文の分がまた売約済みになります。"
 	)
 	e := newCheckoutShop(t, checkoutOpts{})
 	admin := e.session("admin")
 	e.setOnHand(e.it.A, 5)
 	for i, c := range []struct{ status, method, want string }{
 		{"paid", "", "<p>発送済み" + before}, {"making", "", "<p>発送済み" + before}, {"paid", "手渡し", "<p>受け渡し済み" + before},
-		{"shipped", "", after}, {"handed_over", "手渡し", after}, {"cancelled", "", off},
+		{"shipped", "", shipped}, {"handed_over", "手渡し", handed}, {"cancelled", "", off},
 	} {
 		counted := e.page(admin, editPath(e.stocked(orderSeed{number: fmt.Sprintf("T-A%d", i), status: c.status, method: c.method}, e.it.A, 1)))
 		free := e.page(admin, editPath(e.stocked(orderSeed{number: fmt.Sprintf("T-B%d", i), status: c.status, method: c.method}, e.it.B, 1)))
-		for _, note := range []string{before, after, off} {
+		for _, note := range []string{before, shipped, handed, off} {
 			n := 0
 			if strings.HasSuffix(c.want, note) {
 				n = 1
@@ -355,6 +357,12 @@ func TestShopStockOrder_Notes(t *testing.T) {
 			mustNotContain(t, free, note)
 		}
 		mustContain(t, counted, c.want)
+		isDone := 0
+		if c.status == "shipped" || c.status == "handed_over" {
+			isDone = 1
+		}
+		mustCount(t, counted, returned, isDone)
+		mustNotContain(t, free, returned)
 	}
 }
 
@@ -462,12 +470,12 @@ func TestShopStockOrder_AfterOrderNote(t *testing.T) {
 
 // 発送の後に数え直した在庫数へ、減らした分が足されることと、その前の案内（Q-109。R30-2）。
 func TestShopStockOrder_RecountedAfterShipping(t *testing.T) {
-	const note = "<p>支払い済みか製作中に戻すと、減らした分が在庫数に戻ります。返品や荷物の紛失のときは、キャンセルにしてください。発送やお渡しの後に在庫数を数え直しているときは、保存した後に在庫数を確かめてください。</p>"
+	const note = "<p>支払い済みか製作中に戻すと、発送のときに減らした分だけ、在庫数が自動で増えます。発送の後に在庫数を自分で入れ直していたら、増えた後の数が実際の数と合っているか確かめてください。</p>"
 	e := newCheckoutShop(t, checkoutOpts{})
 	admin, a := e.session("admin"), e.it.A
 	e.setOnHand(a, 5)
 	id := e.stocked(orderSeed{number: "T-RECOUNT"}, a, 2)
-	mustNotContain(t, e.page(admin, editPath(id)), "数え直しているときは")
+	mustNotContain(t, e.page(admin, editPath(id)), "入れ直していたら")
 	e.savedEdit(admin, id, move("paid", "shipped", ""))
 	mustContain(t, e.page(admin, editPath(id)), note)
 

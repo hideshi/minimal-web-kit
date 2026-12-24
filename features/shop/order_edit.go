@@ -204,7 +204,14 @@ func stockNotes(o orderDetail) []string {
 	case o.Status == statusCancelled:
 		return []string{"支払い済みか製作中に戻すと、この注文の分がまた売約済みになります。"}
 	case delivered(o.Status):
-		return []string{"支払い済みか製作中に戻すと、減らした分が在庫数に戻ります。返品や荷物の紛失のときは、キャンセルにしてください。発送やお渡しの後に在庫数を数え直しているときは、保存した後に在庫数を確かめてください。"}
+		done := "発送"
+		if o.Status == statusHandedOver {
+			done = "お渡し"
+		}
+		return []string{
+			"支払い済みか製作中に戻すと、" + done + "のときに減らした分だけ、在庫数が自動で増えます。" + done + "の後に在庫数を自分で入れ直していたら、増えた後の数が実際の数と合っているか確かめてください。",
+			"返品や荷物の紛失のときは、戻さずにキャンセルにしてください。",
+		}
 	}
 	done := statusHandedOver
 	if o.NeedsAddress {
