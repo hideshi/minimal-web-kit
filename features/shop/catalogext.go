@@ -416,7 +416,7 @@ func (e *catalogExtension) render(name string, v itemView) (template.HTML, error
 	if err := e.views.ExecuteTemplate(&b, name, v); err != nil {
 		return "", err
 	}
-	return template.HTML(b.String()), nil // html/template で描いた値
+	return template.HTML(b.String()), nil // #nosec G203 -- html/template で描いた（エスケープ済みの）値
 }
 
 // ItemFacts は、MCP の読み取りの道具に足す欄です（DD-11）。一覧は価格だけ、詳細は価格・送料区分の名前・受注生産の印・目安・1回の注文の上限と、

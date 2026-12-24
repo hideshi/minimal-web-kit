@@ -79,11 +79,11 @@ func setShopTestEnv(t *testing.T, over map[string]string) {
 }
 
 // startShop は、管理者認証・カタログ・物販を登録して、起動と同じ順で Init と BuildRoutes を呼びます。
-// 起動に失敗したときのエラーと、ログに出た文を返します。
-func startShop(t *testing.T, s shopStart) (*sql.DB, error, string) {
+// ログに出た文と、起動に失敗したときのエラーを返します。
+func startShop(t *testing.T, s shopStart) (*sql.DB, string, error) {
 	t.Helper()
 	run := bootShop(t, s, true)
-	return run.db, run.err, run.logs.String()
+	return run.db, run.logs.String(), run.err
 }
 
 // shopRun は、起動した構成です。
@@ -208,7 +208,7 @@ func TestShop_KeyFilesMustBePrivate(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			_, err, logs := startShop(t, c.start)
+			_, logs, err := startShop(t, c.start)
 			if err == nil {
 				t.Fatal("started with an invalid key file")
 			}
@@ -227,7 +227,7 @@ func TestShop_KeyFilesMustBePrivate(t *testing.T) {
 // TestShop_StartsWithPrivateKeyFiles は、所有者だけが読める鍵のファイルで起動し、ログに鍵の値もパスも出さないことを確かめます（TC-173）。
 // 不変条件: SHOP-INV-47
 func TestShop_StartsWithPrivateKeyFiles(t *testing.T) {
-	db, err, logs := startShop(t, shopStart{})
+	db, logs, err := startShop(t, shopStart{})
 	if err != nil {
 		t.Fatalf("did not start: %v", err)
 	}
@@ -262,7 +262,7 @@ func TestShop_PrerequisitesRequired(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			_, err, logs := startShop(t, c.start)
+			_, logs, err := startShop(t, c.start)
 			if err == nil {
 				t.Fatal("started without a prerequisite")
 			}
@@ -279,7 +279,7 @@ func TestShop_PrerequisitesRequired(t *testing.T) {
 // TestShop_DatabaseRejectsInvalidRows は、ハンドラーの検査を通らない書き込みでも、DB の制約が誤った行を入れないことを確かめます（TC-204）。
 // 不変条件: SHOP-INV-1, SHOP-INV-5, SHOP-INV-6, SHOP-INV-55, SHOP-INV-66
 func TestShop_DatabaseRejectsInvalidRows(t *testing.T) {
-	db, err, _ := startShop(t, shopStart{})
+	db, _, err := startShop(t, shopStart{})
 	if err != nil {
 		t.Fatalf("did not start: %v", err)
 	}

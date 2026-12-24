@@ -171,7 +171,7 @@ func TestShopRetention_OffByDefault(t *testing.T) {
 // 不変条件: SHOP-INV-49
 func TestShopRetention_InvalidDaysDoNotStart(t *testing.T) {
 	for _, v := range []string{"0", "-1", "abc", "1.5", "+5", " 30", "30d", "36501", "106751991167301", "99999999999999999999"} {
-		_, err, logs := startShop(t, shopStart{env: map[string]string{"SHOP_ORDER_RETENTION_DAYS": v}})
+		_, logs, err := startShop(t, shopStart{env: map[string]string{"SHOP_ORDER_RETENTION_DAYS": v}})
 		// 起動した人が見るのはログだけなので、どの設定かをログにも出す
 		if !strings.Contains(logs, "shop config invalid") || !strings.Contains(logs, "SHOP_ORDER_RETENTION_DAYS") {
 			t.Errorf("%q: the log does not name the setting:\n%s", v, logs)
@@ -181,7 +181,7 @@ func TestShopRetention_InvalidDaysDoNotStart(t *testing.T) {
 		}
 	}
 	for _, v := range []string{"", "1", "36500"} {
-		if _, err, _ := startShop(t, shopStart{env: map[string]string{"SHOP_ORDER_RETENTION_DAYS": v}}); err != nil {
+		if _, _, err := startShop(t, shopStart{env: map[string]string{"SHOP_ORDER_RETENTION_DAYS": v}}); err != nil {
 			t.Errorf("%q did not start: %v", v, err)
 		}
 	}

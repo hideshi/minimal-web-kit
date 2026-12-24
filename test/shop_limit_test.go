@@ -274,7 +274,7 @@ func TestShopLimit_MCPReadsButCannotWriteLimit(t *testing.T) {
 
 // TestShopLimit_DatabaseRange は、DB が上限の列と行の数量を 1〜10 の外で拒み、10 は受けることを確かめます（TC-224）。
 func TestShopLimit_DatabaseRange(t *testing.T) {
-	db, err, _ := startShop(t, shopStart{})
+	db, _, err := startShop(t, shopStart{})
 	if err != nil {
 		t.Fatalf("did not start: %v", err)
 	}

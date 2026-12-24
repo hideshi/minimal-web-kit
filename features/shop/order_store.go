@@ -340,12 +340,12 @@ func (s *Store) SavePendingOrder(ctx context.Context, o newOrder, now int64) err
 			var id int64
 			var q int
 			if err := rows.Scan(&id, &q); err != nil {
-				rows.Close()
+				_ = rows.Close()
 				return err
 			}
 			inCart[id] = q
 		}
-		rows.Close()
+		_ = rows.Close()
 		if err := rows.Err(); err != nil {
 			return err
 		}

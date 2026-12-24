@@ -398,7 +398,7 @@ func TestShopCartTotal_StartNeedsSettings(t *testing.T) {
 		{"SHOP_STRIPE_CHECKOUT_HOSTS", "checkout.stripe.com/x"},
 	} {
 		t.Run(c.name+"="+c.value, func(t *testing.T) {
-			_, err, _ := startShop(t, shopStart{env: map[string]string{c.name: c.value}})
+			_, _, err := startShop(t, shopStart{env: map[string]string{c.name: c.value}})
 			if err == nil || !strings.Contains(err.Error(), c.name) {
 				t.Errorf("err = %v, want a config error naming %s", err, c.name)
 			}
