@@ -2,6 +2,7 @@ package shop
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"database/sql"
 	"embed"
@@ -30,6 +31,11 @@ const (
 	onHandMessage        = "手元の数は、0〜9999の半角数字で入れてください。"
 	onHandMTOMessage     = "受注生産の商品には、手元の数を入れられません。空にするか、「受注生産」の印を外してください。"
 	onHandHint           = "お店にある数。発送を待っている分も含めて数えてください。発送済みか受け渡し済みにすると、自動で減ります。空にすると在庫を数えません。"
+	whenOutHint          = "注文を受けるときは、「手元の数」と「発送までの目安」も入れてください。"
+	whenOutLeadMessage   = "手元の数がなくなっても注文を受ける商品は、発送までの目安を入れてください。"
+	whenOutOnHandMessage = "手元の数がなくなっても注文を受ける商品は、手元の数を入れてください。お店に無いときは0を入れます。"
+	whenOutMTOMessage    = "受注生産の商品では「売り切れにする」を選んでください。受注生産は、いつでも注文を受けます。"
+	whenOutMessage       = "「手元の数がなくなったら」は一覧から選んでください。"
 	maxPriceYen          = 9999999
 	maxLeadTimeRunes     = 200
 	madeToOrderHintPlain = "支払いの後に作る商品です。"
@@ -43,6 +49,33 @@ type itemTerms struct {
 	ClassID     int64 // 0なら既定の区分（class_id は NULL）
 	MaxQuantity int   // 1回の注文の上限。0なら決めていない（上限は defaultMaxQuantity）
 	OnHand      onHandInput
+	WhenOut     string // 手元の数がなくなったときの扱い（whenOutStop・whenOutMake・whenOutOrder）
+}
+
+// whenOutOptions は、手元の数がなくなったときの扱いの選択肢です（SCR-6）。
+func whenOutOptions(selected string) []form.Option {
+	return []form.Option{
+		{Value: whenOutStop, Label: "売り切れにする", Selected: selected == whenOutStop},
+		{Value: whenOutMake, Label: "注文を受けて、作って送る", Selected: selected == whenOutMake},
+		{Value: whenOutOrder, Label: "注文を受けて、取り寄せて送る", Selected: selected == whenOutOrder},
+	}
+}
+
+// checkWhenOut は、手元の数がなくなった後も注文を受ける商品に、発送までの目安があることを確かめます。
+// 手元の数は、今の数と照らして決めた後に SaveItemTerms が確かめます。
+// 不変条件: SHOP-INV-85
+func checkWhenOut(t itemTerms) *features.CatalogFieldError {
+	switch {
+	case t.WhenOut == whenOutStop:
+		return nil
+	case t.WhenOut != whenOutMake && t.WhenOut != whenOutOrder:
+		return &features.CatalogFieldError{Field: "when_out", Message: whenOutMessage}
+	case t.MadeToOrder:
+		return &features.CatalogFieldError{Field: "when_out", Message: whenOutMTOMessage}
+	case t.LeadTime == "":
+		return &features.CatalogFieldError{Field: "lead_time", Message: whenOutLeadMessage}
+	}
+	return nil
 }
 
 // onHandInput は、編集画面から送られた手元の数です。Posted は欄の値、Shown は画面を開いた時の数で、nil は空（数えない）です。
@@ -146,7 +179,7 @@ func parsePrice(raw string) (int, *features.CatalogFieldError) {
 }
 
 // parseItemTerms は、カタログの作成・編集の画面から送られた販売条件を検査します。
-// 不変条件: SHOP-INV-1、SHOP-INV-5、SHOP-INV-6、SHOP-INV-73、SHOP-INV-74
+// 不変条件: SHOP-INV-1、SHOP-INV-5、SHOP-INV-6、SHOP-INV-73、SHOP-INV-74、SHOP-INV-85
 func parseItemTerms(posted url.Values) (itemTerms, *features.CatalogFieldError) {
 	var t itemTerms
 	var invalid *features.CatalogFieldError
@@ -170,6 +203,10 @@ func parseItemTerms(posted url.Values) (itemTerms, *features.CatalogFieldError) 
 	}
 	if t.MadeToOrder && t.OnHand.Posted != nil {
 		return t, &features.CatalogFieldError{Field: "on_hand", Message: onHandMTOMessage}
+	}
+	t.WhenOut = posted.Get("when_out")
+	if invalid = checkWhenOut(t); invalid != nil {
+		return t, invalid
 	}
 	if t.MaxQuantity, invalid = parseMaxQuantity(posted.Get("max_quantity")); invalid != nil {
 		return t, invalid
@@ -211,7 +248,7 @@ func (*catalogExtension) ExtensionName() string { return "shop" }
 // ItemFieldset は、作成・編集の画面の「販売」の欄の組です（SCR-6）。送料区分は選択（select）で、既定の区分が先頭です。
 func (e *catalogExtension) ItemFieldset(ctx context.Context, itemID int64, posted url.Values, invalid *features.CatalogFieldError) (features.CatalogFieldset, error) {
 	price, mto, lead, class, maxQty := "", false, "", "", ""
-	onHand, onHandShown, stockHint := "", "", onHandHint
+	onHand, onHandShown, stockHint, whenOut := "", "", onHandHint, whenOutStop
 	if itemID > 0 {
 		stocks, err := stockOf(ctx, e.store.db, []int64{itemID}, "")
 		if err != nil {
@@ -225,6 +262,7 @@ func (e *catalogExtension) ItemFieldset(ctx context.Context, itemID int64, poste
 	}
 	if posted != nil {
 		price, mto, lead, class, maxQty = posted.Get("price"), posted.Get("made_to_order") == "1", posted.Get("lead_time"), posted.Get("class_id"), posted.Get("max_quantity")
+		whenOut = posted.Get("when_out")
 		// 開いた時の数は、ほかの欄の誤りで出し直すときも持ち越す（次の保存で食い違いに気づけるように）
 		onHand, onHandShown = posted.Get("on_hand"), posted.Get("on_hand_shown")
 		if invalid != nil && invalid.Field == "on_hand" && invalid.Current != nil {
@@ -238,7 +276,7 @@ func (e *catalogExtension) ItemFieldset(ctx context.Context, itemID int64, poste
 		if t.PriceYen > 0 {
 			price = strconv.Itoa(t.PriceYen)
 		}
-		mto, lead = t.MadeToOrder, t.LeadTime
+		mto, lead, whenOut = t.MadeToOrder, t.LeadTime, t.WhenOut
 		if t.ClassID > 0 {
 			class = strconv.FormatInt(t.ClassID, 10)
 		}
@@ -268,9 +306,10 @@ func (e *catalogExtension) ItemFieldset(ctx context.Context, itemID int64, poste
 	return features.CatalogFieldset{Legend: "販売", Fields: []form.Field{
 		{ID: "item-price", Name: "price", Label: "価格", Optional: true, Value: price, MaxLength: 7, Error: fieldError("price"), Hint: "税込の円。空にすると販売しません。"},
 		{ID: "item-made-to-order", Name: "made_to_order", Label: "受注生産", Type: "checkbox", Checked: mto, Hint: madeToOrderHintPlain},
-		{ID: "item-lead-time", Name: "lead_time", Label: "発送までの目安（受注生産のとき必須）", Value: lead, MaxLength: maxLeadTimeRunes, Error: fieldError("lead_time"), Hint: "期間か期限で書きます。例: 入金から3週間以内に発送"},
+		{ID: "item-lead-time", Name: "lead_time", Label: "発送までの目安", Value: lead, MaxLength: maxLeadTimeRunes, Error: fieldError("lead_time"), Hint: "受注生産の商品と、手元の数がなくなっても注文を受ける商品では必須です。期間か期限で書きます。例: 入金から3週間以内に発送"},
 		{ID: "item-class", Name: "class_id", Label: "送料区分", Options: options, Error: fieldError("class_id"), Hint: "送料の表で、この区分の額を使います。区分は「送料の管理」の「送料区分の管理」で足します。"},
 		{ID: "item-on-hand", Name: "on_hand", Label: "手元の数", Optional: true, Value: onHand, MaxLength: 4, Error: fieldError("on_hand"), Hint: stockHint},
+		{ID: "item-when-out", Name: "when_out", Label: "手元の数がなくなったら", Options: whenOutOptions(whenOut), Error: fieldError("when_out"), Hint: whenOutHint},
 		{ID: "item-max-quantity", Name: "max_quantity", Label: "1回のご注文の上限", Optional: true, Value: maxQty, MaxLength: 2, Error: fieldError("max_quantity"), Hint: maxQuantityHint},
 	}, Hidden: []features.CatalogHidden{{Name: "on_hand_shown", Value: onHandShown}}}, nil
 }
@@ -316,6 +355,8 @@ type itemView struct {
 	StockLead   string
 	Quantity    form.Field // 上限が1なら選択肢が無く、詳細は数量1を隠して送る
 	SoldOut     bool       // 売り切れ。価格と「売り切れ」だけを出す
+	AfterOrder  string     // 手元の数がなくなった後も注文を受ける商品の、用意のしかたの語（製作・お取り寄せ）。ほかは空
+	OutOfStock  bool       // AfterOrder のある商品で、今は在庫が無い
 	Left        int        // 残りの数（1〜3のときだけ。それより多いか数えなければ0。SHOP-INV-79）
 }
 
@@ -328,7 +369,7 @@ func detailQuantity(limit, selected int) form.Field {
 	return f
 }
 
-// ItemViews は、価格のある項目にだけ、カードの価格と詳細の「購入」の節を返します（SHOP-INV-2・3・79）。
+// ItemViews は、価格のある項目にだけ、カードの価格と詳細の「購入」の節を返します（SHOP-INV-2・3・79・86）。
 // 公開中かどうかはカタログが決める（カタログは公開中の項目だけを渡す）。
 func (e *catalogExtension) ItemViews(ctx context.Context, itemIDs []int64) (map[int64]features.CatalogItemView, error) {
 	terms, err := e.store.ItemTermsFor(ctx, itemIDs)
@@ -348,7 +389,10 @@ func (e *catalogExtension) ItemViews(ctx context.Context, itemIDs []int64) (map[
 		limit := limitOf(t.MaxQuantity)
 		if s := stocks[id]; s != nil {
 			v.Left, v.SoldOut = s.shownLeft(), s.sellable() <= 0
-			if v.Left > 0 {
+			if s.WhenOut != whenOutStop {
+				v.AfterOrder, v.OutOfStock, v.SoldOut = afterOrderWord(s.WhenOut), v.SoldOut, false
+				v.LeadTime = strings.TrimSuffix(t.LeadTime, "。") // 文の途中（かっこの中）に出すため
+			} else if v.Left > 0 {
 				// 残りが4以上なら、選べる数からも残りが読めないように、1回の注文の上限のままにする（超えたら、入れるときに断る）
 				limit = min(limit, v.Left)
 			}
@@ -376,7 +420,7 @@ func (e *catalogExtension) render(name string, v itemView) (template.HTML, error
 }
 
 // ItemFacts は、MCP の読み取りの道具に足す欄です（DD-11）。一覧は価格だけ、詳細は価格・送料区分の名前・受注生産の印・目安・1回の注文の上限と、
-// 在庫を数える商品の手元の数・売れる数。価格が空なら price_yen を、数えない商品なら在庫の欄を省く。注文と届け先は返さない。
+// 在庫を数える商品の手元の数・売れる数・手元の数がなくなったときの扱い（stop・make・order）。価格が空なら price_yen を、数えない商品なら在庫の欄を省く。注文と届け先は返さない。
 func (e *catalogExtension) ItemFacts(ctx context.Context, itemIDs []int64, detail bool) (map[int64]map[string]any, error) {
 	terms, err := e.store.ItemTermsFor(ctx, itemIDs)
 	if err != nil {
@@ -403,6 +447,7 @@ func (e *catalogExtension) ItemFacts(ctx context.Context, itemIDs []int64, detai
 			facts["max_quantity"] = limitOf(t.MaxQuantity)
 			if s, ok := stocks[id]; ok {
 				facts["on_hand"], facts["sellable"] = s.OnHand, s.sellable()
+				facts["when_out"] = cmp.Or(s.WhenOut, "stop")
 			}
 		}
 		if len(facts) > 0 {

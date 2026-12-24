@@ -8,11 +8,14 @@ import (
 )
 
 // migrateStock は、在庫の列が無ければ足します。前の版の DB の行はそのまま残り、どの商品も「在庫を数えない」、どの注文も「減らしていない」で始まります。
-// 不変条件: SHOP-INV-73、SHOP-INV-74
+// 手元の数がなくなったときの扱いは「売り切れにする」、注文の行の売り方は「在庫品か受注生産」で始まります。
+// 不変条件: SHOP-INV-73、SHOP-INV-74、SHOP-INV-85
 func migrateStock(db *sql.DB) error {
-	var hasOnHand, hasTaken int
+	var hasOnHand, hasTaken, hasWhenOut, hasAfterOrder int
 	if err := db.QueryRow(`SELECT (SELECT COUNT(*) FROM pragma_table_info('shop_item_terms') WHERE name = 'on_hand'),
-		(SELECT COUNT(*) FROM pragma_table_info('shop_order_lines') WHERE name = 'stock_taken')`).Scan(&hasOnHand, &hasTaken); err != nil {
+		(SELECT COUNT(*) FROM pragma_table_info('shop_order_lines') WHERE name = 'stock_taken'),
+		(SELECT COUNT(*) FROM pragma_table_info('shop_item_terms') WHERE name = 'when_out'),
+		(SELECT COUNT(*) FROM pragma_table_info('shop_order_lines') WHERE name = 'after_order')`).Scan(&hasOnHand, &hasTaken, &hasWhenOut, &hasAfterOrder); err != nil {
 		return err
 	}
 	if hasOnHand == 0 {
@@ -27,6 +30,18 @@ func migrateStock(db *sql.DB) error {
 			return err
 		}
 	}
+	if hasWhenOut == 0 { // 手元の数の列を照らすので、その後に足す
+		if _, err := db.Exec(`ALTER TABLE shop_item_terms ADD COLUMN when_out TEXT NOT NULL DEFAULT ''
+			CHECK (when_out = '' OR (when_out IN ('make', 'order') AND on_hand IS NOT NULL AND lead_time <> ''))`); err != nil {
+			return err
+		}
+	}
+	if hasAfterOrder == 0 {
+		if _, err := db.Exec(`ALTER TABLE shop_order_lines ADD COLUMN after_order TEXT NOT NULL DEFAULT ''
+			CHECK (after_order IN ('', 'make', 'order'))`); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -36,14 +51,15 @@ type rowsQuerier interface {
 }
 
 // stockOf は、在庫を数える商品の手元の数・売約済み・決済中を読みます。数えない商品は返しません。
-// owner は、決済中のうち本人の分を分けるための匿名の所有者です（空なら分けない）。受注生産として売れた行は数えません。
-// 不変条件: SHOP-INV-76
+// owner は、決済中のうち本人の分を分けるための匿名の所有者です（空なら分けない）。受注生産として売れた行は数えず、
+// ご注文後に用意する行は数えます（売れる数の負の分が、これから用意する数になる）。
+// 不変条件: SHOP-INV-76、SHOP-INV-86
 func stockOf(ctx context.Context, q rowsQuerier, itemIDs []int64, owner string) (map[int64]*stock, error) {
 	ids, err := json.Marshal(itemIDs)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := q.QueryContext(ctx, `SELECT t.item_id, t.on_hand, COALESCE(u.sold, 0), COALESCE(u.held, 0), COALESCE(u.own, 0)
+	rows, err := q.QueryContext(ctx, `SELECT t.item_id, t.on_hand, t.when_out, COALESCE(u.sold, 0), COALESCE(u.held, 0), COALESCE(u.own, 0)
 		FROM shop_item_terms t
 		LEFT JOIN (
 			SELECT l.item_id,
@@ -63,7 +79,7 @@ func stockOf(ctx context.Context, q rowsQuerier, itemIDs []int64, owner string) 
 	for rows.Next() {
 		var id int64
 		var s stock
-		if err := rows.Scan(&id, &s.OnHand, &s.Sold, &s.Held, &s.OwnHeld); err != nil {
+		if err := rows.Scan(&id, &s.OnHand, &s.WhenOut, &s.Sold, &s.Held, &s.OwnHeld); err != nil {
 			return nil, err
 		}
 		out[id] = &s

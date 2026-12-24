@@ -405,7 +405,7 @@ func TestShopStock_MigrationKeepsRows(t *testing.T) {
 	mto := e.item("盾", url.Values{"price": {"3000"}, "made_to_order": {"1"}, "lead_time": {"3週間以内"}}, false)
 	order := e.stockOrder("shipped", id, 2, 0)
 	e.stockOrder("paid", id, 1, 0)
-	for _, q := range []string{"ALTER TABLE shop_item_terms DROP COLUMN on_hand", "ALTER TABLE shop_order_lines DROP COLUMN stock_taken"} {
+	for _, q := range []string{"ALTER TABLE shop_item_terms DROP COLUMN when_out", "ALTER TABLE shop_item_terms DROP COLUMN on_hand", "ALTER TABLE shop_order_lines DROP COLUMN stock_taken"} {
 		if _, err := e.run.db.Exec(q); err != nil {
 			t.Fatal(err)
 		}

@@ -331,6 +331,24 @@ func TestAdminScreenshots(t *testing.T) {
 	b.do(t, chromedp.Click(`form[action="/cart/items"] button`), chromedp.WaitVisible(`.alert-error, [role="alert"]`))
 	capture("99l6-shop-add-sold-out")
 	shoot("99l7-shop-detail-sold-out", fmt.Sprintf("/catalog/%d", soldOut))
+	// 手元の数がなくなった後も注文を受ける商品（TASK-28）
+	if _, err := db.Exec(`UPDATE shop_item_terms SET on_hand = 0, made_to_order = 0, lead_time = '入金から3週間以内に発送', when_out = 'make' WHERE item_id = ?`, lastItem); err != nil {
+		t.Fatal(err)
+	}
+	shoot("99l8-shop-list-after-order", "/catalog")
+	shoot("99l9-shop-detail-out", fmt.Sprintf("/catalog/%d", lastItem))
+	if _, err := db.Exec(`UPDATE shop_item_terms SET on_hand = 1 WHERE item_id = ?`, lastItem); err != nil {
+		t.Fatal(err)
+	}
+	shoot("99m1-shop-detail-one-left", fmt.Sprintf("/catalog/%d", lastItem))
+	if _, err := db.Exec(`UPDATE shop_cart_lines SET quantity = 2 WHERE item_id = ?`, lastItem); err != nil {
+		t.Fatal(err)
+	}
+	shoot("99m2-shop-cart-after-order", "/cart?method=1&pref=13")
+	shoot("99m3-shop-item-when-out", fmt.Sprintf("/admin/catalog/%d", lastItem))
+	if _, err := db.Exec(`UPDATE shop_item_terms SET on_hand = NULL, lead_time = '', when_out = '' WHERE item_id = ?`, lastItem); err != nil {
+		t.Fatal(err)
+	}
 	// 完了の案内（SCR-4）: 支払い済み（宅配便・受注生産）、支払い済み（手渡し）、確認中、番号を出せない
 	for i, o := range []struct {
 		status, method, desc string

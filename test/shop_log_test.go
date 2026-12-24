@@ -24,7 +24,7 @@ const (
 	logBool    = `true|false`
 	logStatus  = `[1-5]\d\d`
 	logCode    = `[a-z_]{1,64}`
-	logKind    = `network|timeout|rate_limited|auth|server|rejected|unexpected|conflict|db|internal|already_complete`
+	logKind    = `network|timeout|rate_limited|auth|server|rejected|unexpected|conflict|out_of_stock|db|internal|already_complete`
 	logMail    = `acceptance|shipment`
 	logState   = `paid|making|shipped|handed_over|cancelled`
 	logRequest = `[0-9a-f]+`

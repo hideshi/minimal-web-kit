@@ -31,6 +31,7 @@ type orderRow struct {
 	FirstItem    string
 	Lines        int
 	MadeToOrder  bool // 受注生産の行がある
+	AfterOrder   bool // ご注文後に用意する行がある
 }
 
 // Orders は、注文を支払いの新しい順に返します。
@@ -43,7 +44,8 @@ func (s *Store) Orders(ctx context.Context, filter orderFilter, limit, offset in
 	rows, err := s.db.QueryContext(ctx, `SELECT id, number, status, needs_review, mail_failed, method_name, needs_address, COALESCE(pref_code, 0), total_yen, COALESCE(paid_at, 0),
 			COALESCE((SELECT l.name FROM shop_order_lines l WHERE l.order_id = o.id ORDER BY l.line_no LIMIT 1), ''),
 			(SELECT count(*) FROM shop_order_lines l WHERE l.order_id = o.id),
-			EXISTS (SELECT 1 FROM shop_order_lines l WHERE l.order_id = o.id AND l.made_to_order = 1)
+			EXISTS (SELECT 1 FROM shop_order_lines l WHERE l.order_id = o.id AND l.made_to_order = 1),
+			EXISTS (SELECT 1 FROM shop_order_lines l WHERE l.order_id = o.id AND l.after_order <> '')
 		FROM (SELECT *, EXISTS (SELECT 1 FROM shop_mails m WHERE m.order_id = shop_orders.id AND m.status = 'failed'
 			AND CASE m.kind WHEN 'shipment' THEN shop_orders.status = 'shipped' ELSE shop_orders.status <> 'cancelled' END) AS mail_failed FROM shop_orders) o
 		WHERE status <> 'pending' AND (status IN (SELECT value FROM json_each(?)) OR (? AND (needs_review = 1 OR mail_failed = 1)))
@@ -57,7 +59,7 @@ func (s *Store) Orders(ctx context.Context, filter orderFilter, limit, offset in
 		var o orderRow
 		var paid int64
 		if err := rows.Scan(&o.ID, &o.Number, &o.Status, &o.NeedsReview, &o.MailFailed, &o.MethodName, &o.NeedsAddress, &o.Pref, &o.TotalYen, &paid,
-			&o.FirstItem, &o.Lines, &o.MadeToOrder); err != nil {
+			&o.FirstItem, &o.Lines, &o.MadeToOrder, &o.AfterOrder); err != nil {
 			return nil, err
 		}
 		o.PaidAt = time.Unix(paid, 0)
@@ -125,7 +127,7 @@ func (s *Store) Order(ctx context.Context, id int64) (orderDetail, error) {
 }
 
 func (s *Store) orderLines(ctx context.Context, id int64) ([]orderLine, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT name, unit_price_yen, quantity, made_to_order, lead_time FROM shop_order_lines WHERE order_id = ? ORDER BY line_no`, id)
+	rows, err := s.db.QueryContext(ctx, `SELECT name, unit_price_yen, quantity, made_to_order, lead_time, after_order FROM shop_order_lines WHERE order_id = ? ORDER BY line_no`, id)
 	if err != nil {
 		return nil, err
 	}
@@ -133,7 +135,7 @@ func (s *Store) orderLines(ctx context.Context, id int64) ([]orderLine, error) {
 	var out []orderLine
 	for rows.Next() {
 		var l orderLine
-		if err := rows.Scan(&l.Name, &l.UnitPrice, &l.Quantity, &l.MadeToOrder, &l.LeadTime); err != nil {
+		if err := rows.Scan(&l.Name, &l.UnitPrice, &l.Quantity, &l.MadeToOrder, &l.LeadTime, &l.AfterOrder); err != nil {
 			return nil, err
 		}
 		out = append(out, l)

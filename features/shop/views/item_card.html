@@ -1,2 +1,2 @@
-{{define "item_card"}}{{template "item_price" .}}{{end}}
+{{define "item_card"}}{{template "item_price" .}}{{if .OutOfStock}}<p>在庫なし・ご注文後に{{.AfterOrder}}</p>{{end}}{{end}}
 {{define "item_price"}}<p class="price">{{.Price}}（税込）</p>{{if .SoldOut}}<p><strong>売り切れ</strong></p>{{else if .Left}}<p>残り{{.Left}}点</p>{{end}}{{end}}

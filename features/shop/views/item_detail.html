@@ -1,7 +1,9 @@
 {{define "item_detail"}}<section aria-labelledby="buy-heading"><h2 id="buy-heading">購入</h2>
 {{template "item_price" .}}
 {{if .SoldOut}}<p><a href="/cart">カートを見る</a></p>
-{{else}}{{if .MadeToOrder}}<p>受注生産: {{.LeadTime}}</p>{{else}}<p>発送の目安: {{.StockLead}}</p>{{end}}
+{{else}}{{if .MadeToOrder}}<p>受注生産: {{.LeadTime}}</p>{{else if .OutOfStock}}<p><strong>在庫なし</strong></p>
+<p>ご注文後に{{.AfterOrder}}: {{.LeadTime}}</p>{{else}}<p>発送の目安: {{.StockLead}}</p>{{if .AfterOrder}}
+<p>在庫より多くご注文のときは、まとめてご注文後に{{.AfterOrder}}します（{{.LeadTime}}）。</p>{{end}}{{end}}
 <p>送料は、カートで受け取り方とお届け先の都道府県を選ぶと計算します。<a href="/cart">カートを見る</a></p>
 <form method="post" action="/cart/items" class="card">
 <input type="hidden" name="item_id" value="{{.ItemID}}">

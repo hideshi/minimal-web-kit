@@ -7,6 +7,7 @@ import (
 	"errors"
 	"strings"
 
+	"minimal-web-kit/features"
 	"minimal-web-kit/internal/store"
 )
 
@@ -41,7 +42,7 @@ func (s *Store) ItemTermsFor(ctx context.Context, itemIDs []int64) (map[int64]st
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT t.item_id, COALESCE(t.price_yen, 0), t.made_to_order, t.lead_time, COALESCE(c.name, d.name, ''), COALESCE(t.class_id, 0), COALESCE(t.max_quantity, 0)
+	rows, err := s.db.QueryContext(ctx, `SELECT t.item_id, COALESCE(t.price_yen, 0), t.made_to_order, t.lead_time, COALESCE(c.name, d.name, ''), COALESCE(t.class_id, 0), COALESCE(t.max_quantity, 0), t.when_out
 		FROM shop_item_terms t
 		LEFT JOIN shop_classes c ON c.id = t.class_id
 		LEFT JOIN shop_classes d ON d.is_default = 1
@@ -55,7 +56,7 @@ func (s *Store) ItemTermsFor(ctx context.Context, itemIDs []int64) (map[int64]st
 		var id int64
 		var t storedTerms
 		var mto int
-		if err := rows.Scan(&id, &t.PriceYen, &mto, &t.LeadTime, &t.ClassName, &t.ClassID, &t.MaxQuantity); err != nil {
+		if err := rows.Scan(&id, &t.PriceYen, &mto, &t.LeadTime, &t.ClassName, &t.ClassID, &t.MaxQuantity, &t.WhenOut); err != nil {
 			return nil, err
 		}
 		t.MadeToOrder = mto == 1
@@ -67,7 +68,7 @@ func (s *Store) ItemTermsFor(ctx context.Context, itemIDs []int64) (map[int64]st
 // SaveItemTerms は、カタログの保存のトランザクション（c）の中で販売条件と送料区分を書きます。検査の後に区分が消されていたら、
 // 既定の区分（NULL）にします（区分を消したときと同じ。SHOP-INV-17）。
 // 手元の数は、画面を開いた時の数と今の数を照らして決めます（newOnHand）。
-// 不変条件: SHOP-INV-1、SHOP-INV-5、SHOP-INV-6、SHOP-INV-74、SHOP-INV-81
+// 不変条件: SHOP-INV-1、SHOP-INV-5、SHOP-INV-6、SHOP-INV-74、SHOP-INV-81、SHOP-INV-85
 func (s *Store) SaveItemTerms(ctx context.Context, c *sql.Conn, itemID int64, t itemTerms) error {
 	current, err := onHandOf(ctx, c, itemID)
 	if err != nil {
@@ -77,6 +78,11 @@ func (s *Store) SaveItemTerms(ctx context.Context, c *sql.Conn, itemID int64, t 
 	if invalid != nil {
 		return invalid
 	}
+	if t.WhenOut != whenOutStop && onHand == nil {
+		// 画面を開いた後に、手元の数が空にされていた。空のままでは注文を受けられない
+		empty := ""
+		return &features.CatalogFieldError{Field: "on_hand", Message: whenOutOnHandMessage, Current: &empty}
+	}
 	var price any
 	if t.PriceYen > 0 {
 		price = t.PriceYen
@@ -85,9 +91,9 @@ func (s *Store) SaveItemTerms(ctx context.Context, c *sql.Conn, itemID int64, t 
 	if t.MadeToOrder {
 		mto = 1
 	}
-	_, err = c.ExecContext(ctx, `INSERT INTO shop_item_terms (item_id, price_yen, made_to_order, lead_time, class_id, max_quantity, on_hand) VALUES (?, ?, ?, ?, (SELECT id FROM shop_classes WHERE id = ?), ?, ?)
-		ON CONFLICT(item_id) DO UPDATE SET price_yen = excluded.price_yen, made_to_order = excluded.made_to_order, lead_time = excluded.lead_time, class_id = excluded.class_id, max_quantity = excluded.max_quantity, on_hand = excluded.on_hand`,
-		itemID, price, mto, t.LeadTime, t.ClassID, nullIfZero(t.MaxQuantity), onHand)
+	_, err = c.ExecContext(ctx, `INSERT INTO shop_item_terms (item_id, price_yen, made_to_order, lead_time, class_id, max_quantity, on_hand, when_out) VALUES (?, ?, ?, ?, (SELECT id FROM shop_classes WHERE id = ?), ?, ?, ?)
+		ON CONFLICT(item_id) DO UPDATE SET price_yen = excluded.price_yen, made_to_order = excluded.made_to_order, lead_time = excluded.lead_time, class_id = excluded.class_id, max_quantity = excluded.max_quantity, on_hand = excluded.on_hand, when_out = excluded.when_out`,
+		itemID, price, mto, t.LeadTime, t.ClassID, nullIfZero(t.MaxQuantity), onHand, t.WhenOut)
 	return err
 }
 

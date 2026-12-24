@@ -178,6 +178,8 @@ func (f *Feature) handleOrder(w http.ResponseWriter, r *http.Request, s features
 		lead := "在庫品"
 		if l.MadeToOrder {
 			lead = "受注生産"
+		} else if l.AfterOrder != "" {
+			lead = "ご注文後に" + afterOrderWord(l.AfterOrder)
 		}
 		if l.LeadTime != "" {
 			lead += ": " + l.LeadTime

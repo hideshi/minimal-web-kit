@@ -25,7 +25,7 @@
       <tr role="row">
         <td role="cell" data-label="注文番号"><a href="/admin/shop/orders/{{.ID}}" class="nowrap">{{.Number}}</a></td>
         <td role="cell" data-label="支払いの日時">{{template "datetime" .PaidAt}}</td>
-        <td role="cell" data-label="商品">{{.FirstItem}}{{if .More}}<br>ほか{{.More}}点{{end}}{{if .MadeToOrder}}<br><span class="text-meta">受注生産を含む</span>{{end}}</td>
+        <td role="cell" data-label="商品">{{.FirstItem}}{{if .More}}<br>ほか{{.More}}点{{end}}{{if .MadeToOrder}}<br><span class="text-meta">受注生産を含む</span>{{end}}{{if .AfterOrder}}<br><span class="text-meta">ご注文後に用意する商品を含む</span>{{end}}</td>
         <td role="cell" data-label="状態"><span class="nowrap">{{.StatusLabel}}{{if .NeedsReview}}<br><strong>要確認</strong>{{end}}{{if .MailFailed}}<br><strong>送信に失敗</strong>{{end}}</span></td>
         <td role="cell" data-label="受け取り方">{{.Method}}</td>
         <td role="cell" data-label="合計">{{.Total}}</td>

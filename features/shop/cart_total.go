@@ -15,19 +15,21 @@ import (
 
 // カートの画面の文（screens.md の SCR-3）。
 const (
-	shipUnchosenText   = "受け取り方を選ぶと計算します"
-	shipNotShippable   = "お送りできません"
-	freeReachedText    = "送料無料の対象です。"
-	stockWithMTOText   = "在庫品（受注生産の商品とまとめて発送）"
-	shipTermsAddress   = "上の「カートの中身」の商品ごとの目安のとおり。ご注文の商品は、まとめて1回で発送します（受注生産の商品を含むときは、いちばん遅い目安に合わせます）。"
-	shipTermsUnchosen  = "受け取り方を選ぶと、ここに出ます。"
-	consentAcceptance  = "ご注文受付のお知らせを、電子メールでお送りします。"
-	consentBoth        = "ご注文受付のお知らせと、発送のお知らせ（運送会社と送り状番号）を、電子メールでお送りします。"
-	consentShipment    = "発送のお知らせ（運送会社と送り状番号）を、電子メールでお送りします。同意しなくても、ご注文いただけます。"
-	consentLabelPrefix = "上のお知らせを電子メールで受け取ることに同意します"
-	noMethodsText      = "受け取り方が設定されていないため、今はご注文いただけません。"
-	noTotalText        = "—"
-	nothingBuyableText = "今お求めいただける商品はありません。"
+	shipUnchosenText        = "受け取り方を選ぶと計算します"
+	shipNotShippable        = "お送りできません"
+	freeReachedText         = "送料無料の対象です。"
+	stockWithMTOText        = "在庫品（受注生産の商品とまとめて発送）"
+	shipTermsAddress        = "上の「カートの中身」の商品ごとの目安のとおり。ご注文の商品は、まとめて1回で発送します（受注生産の商品を含むときは、いちばん遅い目安に合わせます）。"
+	stockWithAfterOrderText = "在庫品（ご注文後に用意する商品とまとめて発送）"
+	shipTermsAfterOrder     = "上の「カートの中身」の商品ごとの目安のとおり。ご注文の商品は、まとめて1回で発送します（受注生産や、ご注文後に用意する商品を含むので、いちばん遅い目安に合わせます）。"
+	shipTermsUnchosen       = "受け取り方を選ぶと、ここに出ます。"
+	consentAcceptance       = "ご注文受付のお知らせを、電子メールでお送りします。"
+	consentBoth             = "ご注文受付のお知らせと、発送のお知らせ（運送会社と送り状番号）を、電子メールでお送りします。"
+	consentShipment         = "発送のお知らせ（運送会社と送り状番号）を、電子メールでお送りします。同意しなくても、ご注文いただけます。"
+	consentLabelPrefix      = "上のお知らせを電子メールで受け取ることに同意します"
+	noMethodsText           = "受け取り方が設定されていないため、今はご注文いただけません。"
+	noTotalText             = "—"
+	nothingBuyableText      = "今お求めいただける商品はありません。"
 )
 
 // cartChoice は、カートの画面で選んだ受け取り方・都道府県・同意です。保存しない。受け取り方と都道府県は、
@@ -164,14 +166,14 @@ func buildTotals(cfg Config, lines []cartLine, set shippingSettings, choice cart
 	var t cartTotals
 	var calc []Line
 	var classed []ClassedLine
-	count, hasMTO := 0, false
+	count, hasMTO, hasAfterOrder := 0, false, false
 	for _, l := range lines {
 		calc = append(calc, Line{ItemID: l.ItemID, CartPriceYen: l.SeenPrice, PriceYen: l.PriceYen, Quantity: l.Quantity, Buyable: l.Buyable})
 		if !l.Buyable {
 			continue
 		}
 		count += l.Quantity
-		hasMTO = hasMTO || l.MadeToOrder
+		hasMTO, hasAfterOrder = hasMTO || l.MadeToOrder, hasAfterOrder || l.AfterOrder != ""
 		class, ok := set.classes[l.ClassID]
 		if !ok {
 			class = Class{ID: l.ClassID}
@@ -285,12 +287,15 @@ func buildTotals(cfg Config, lines []cartLine, set shippingSettings, choice cart
 		t.ShipTermsHead, t.ShipTerms = "発送の時期", shipTermsUnchosen
 	case chosen.NeedsAddress:
 		t.ShipTermsHead, t.ShipTerms = "発送の時期", shipTermsAddress
+		if hasAfterOrder {
+			t.ShipTerms = shipTermsAfterOrder
+		}
 	default:
 		t.ShipTermsHead, t.ShipTerms = "お受け渡しの時期", chosen.Description
 	}
 
 	// 同意の欄（SHOP-INV-37・38・43）
-	acceptance := cfg.sendsAcceptance(hasMTO)
+	acceptance := cfg.sendsAcceptance(hasMTO || hasAfterOrder)
 	shipment := cfg.ShipmentMail && chosen != nil && chosen.NeedsAddress
 	if acceptance || shipment {
 		text, label := consentAcceptance, consentLabelPrefix+"（必須）"

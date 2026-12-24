@@ -37,7 +37,14 @@ type orderLine struct {
 	Quantity    int
 	MadeToOrder bool
 	LeadTime    string
+	AfterOrder  string // 在庫が足りず、ご注文後に用意すると約束した行の用意のしかた（whenOutMake・whenOutOrder）。空は在庫品か受注生産
 }
+
+// Later は、支払いの後に用意する行か（受注生産か、ご注文後に用意する行）です。行の目安（LeadTime）を引渡時期として出します。
+func (l orderLine) Later() bool { return l.MadeToOrder || l.AfterOrder != "" }
+
+// errSaleKindMoved は、注文を保存する時に、行の売り方（在庫品か、ご注文後に用意するか）が見積もった時と違ったことです。
+var errSaleKindMoved = errors.New("shop sale kind changed before the order was saved")
 
 // errCartMoved は、注文を保存する時に、所有者のカートの行が見積もった行（商品と数量）と違ったことです（DD-8 の手順4）。
 var errCartMoved = errors.New("shop cart changed before the order was saved")
@@ -88,7 +95,7 @@ type paidResult struct {
 }
 
 // MarkPaid は、出来事の記録・注文を支払い済みにすること・所有者のカートから注文した分を減らすこと・承諾等の通知の待ちの行を作ることを、
-// 1つのトランザクションで行います。通知は、同意があり、sendsAcceptance（受注生産の行があるかを受け取る）が真の注文だけに作ります。
+// 1つのトランザクションで行います。通知は、同意があり、sendsAcceptance（受注生産か、ご注文後に用意する行があるかを受け取る）が真の注文だけに作ります。
 // 記録したことのある出来事では何もせず、注文は決済待ちのときだけ変えます。
 // 不変条件: SHOP-INV-25、SHOP-INV-27、SHOP-INV-28、SHOP-INV-37、SHOP-INV-40
 func (s *Store) MarkPaid(ctx context.Context, e paidEvent, sendsAcceptance func(madeToOrder bool) bool, now int64) (paidResult, error) {
@@ -104,7 +111,7 @@ func (s *Store) MarkPaid(ctx context.Context, e paidEvent, sendsAcceptance func(
 		var owner sql.NullString
 		var pref sql.NullInt64
 		err := c.QueryRowContext(ctx, `SELECT id, number, status, needs_address, owner_id, pref_code, consent,
-				EXISTS (SELECT 1 FROM shop_order_lines l WHERE l.order_id = shop_orders.id AND l.made_to_order = 1)
+				EXISTS (SELECT 1 FROM shop_order_lines l WHERE l.order_id = shop_orders.id AND (l.made_to_order = 1 OR l.after_order <> ''))
 			FROM shop_orders WHERE stripe_session_id = ?`, e.SessionID).
 			Scan(&id, &number, &status, &needsAddress, &owner, &pref, &consent, &madeToOrder)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -226,7 +233,7 @@ type ownOrder struct {
 	ShippingYen       int
 	TotalYen          int
 	AcceptanceMail    bool        // 承諾等の通知が、これから送られるか、送り終えた
-	Lines             []orderLine // 名前と数量、受注生産の印と目安だけ
+	Lines             []orderLine // 名前と数量、売り方と目安だけ
 }
 
 // OwnOrder は、決済の画面の識別子の注文を、その所有者が始めたもので、支払いが paidAfter より後（か、まだ決済待ち）のときだけ返します。
@@ -245,14 +252,14 @@ func (s *Store) OwnOrder(ctx context.Context, owner, sessionID string, paidAfter
 	if err != nil {
 		return ownOrder{}, false, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT name, quantity, made_to_order, lead_time FROM shop_order_lines WHERE order_id = ? ORDER BY line_no`, id)
+	rows, err := s.db.QueryContext(ctx, `SELECT name, quantity, made_to_order, lead_time, after_order FROM shop_order_lines WHERE order_id = ? ORDER BY line_no`, id)
 	if err != nil {
 		return ownOrder{}, false, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var l orderLine
-		if err := rows.Scan(&l.Name, &l.Quantity, &l.MadeToOrder, &l.LeadTime); err != nil {
+		if err := rows.Scan(&l.Name, &l.Quantity, &l.MadeToOrder, &l.LeadTime, &l.AfterOrder); err != nil {
 			return ownOrder{}, false, err
 		}
 		o.Lines = append(o.Lines, l)
@@ -318,7 +325,8 @@ func (s *Store) OrderNumberTaken(ctx context.Context, number string) (bool, erro
 
 // SavePendingOrder は、決済待ちの注文と行を1つのトランザクションで保存します。同じトランザクションの中で、
 // 所有者のカートの行が見積もった行（商品と数量）と同じことを確かめ、違えば保存しません（errCartMoved。DD-8 の手順4、形式モデルの I-1）。
-// 不変条件: SHOP-INV-53、SHOP-INV-55
+// 行の売り方も決め直し、見せた時と違えば保存しません（errSaleKindMoved。DD-22）。
+// 不変条件: SHOP-INV-53、SHOP-INV-55、SHOP-INV-86、SHOP-INV-87
 func (s *Store) SavePendingOrder(ctx context.Context, o newOrder, now int64) error {
 	return store.Atomic(ctx, s.db, func(c *sql.Conn) error {
 		rows, err := c.QueryContext(ctx, `SELECT item_id, quantity FROM shop_cart_lines WHERE owner_id = ?`, o.Owner)
@@ -347,6 +355,9 @@ func (s *Store) SavePendingOrder(ctx context.Context, o newOrder, now int64) err
 				return errCartMoved
 			}
 		}
+		if err := sameSaleKinds(ctx, c, o); err != nil {
+			return err
+		}
 		var taken int
 		if err := c.QueryRowContext(ctx, `SELECT count(*) FROM shop_orders WHERE number = ?`, o.Number).Scan(&taken); err != nil {
 			return err
@@ -374,13 +385,32 @@ func (s *Store) SavePendingOrder(ctx context.Context, o newOrder, now int64) err
 			return err
 		}
 		for i, l := range o.Lines {
-			if _, err := c.ExecContext(ctx, `INSERT INTO shop_order_lines (order_id, line_no, item_id, name, unit_price_yen, quantity, made_to_order, lead_time)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, id, i+1, l.ItemID, l.Name, l.UnitPrice, l.Quantity, l.MadeToOrder, l.LeadTime); err != nil {
+			if _, err := c.ExecContext(ctx, `INSERT INTO shop_order_lines (order_id, line_no, item_id, name, unit_price_yen, quantity, made_to_order, lead_time, after_order)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, i+1, l.ItemID, l.Name, l.UnitPrice, l.Quantity, l.MadeToOrder, l.LeadTime, l.AfterOrder); err != nil {
 				return err
 			}
 		}
 		return nil
 	})
+}
+
+// sameSaleKinds は、今の在庫で決め直した行の売り方が、見積もった時（客に見せた時）と同じかを確かめます。
+// 不変条件: SHOP-INV-87
+func sameSaleKinds(ctx context.Context, c *sql.Conn, o newOrder) error {
+	ids := make([]int64, len(o.Lines))
+	for i, l := range o.Lines {
+		ids[i] = l.ItemID
+	}
+	stocks, err := stockOf(ctx, c, ids, o.Owner)
+	if err != nil {
+		return err
+	}
+	for _, l := range o.Lines {
+		if stocks[l.ItemID].afterOrder(l.Quantity) != l.AfterOrder {
+			return errSaleKindMoved
+		}
+	}
+	return nil
 }
 
 // errOrderMoved は、保存しようとした注文の状態が、画面を開いたときと変わっていたことです。

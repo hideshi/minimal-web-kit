@@ -69,7 +69,7 @@ const (
 // sendsMail は、承諾等の通知か出荷の知らせのどちらかを送る設定かです。
 func (c Config) sendsMail() bool { return c.AcceptanceMail != acceptanceNone || c.ShipmentMail }
 
-// sendsAcceptance は、注文に承諾等の通知を送るかです（madeToOrder は、受注生産の行があるか）。
+// sendsAcceptance は、注文に承諾等の通知を送るかです（madeToOrder は、受注生産か、ご注文後に用意する行があるか。どちらも先に受け取って、送るまで日が空く）。
 func (c Config) sendsAcceptance(madeToOrder bool) bool {
 	return c.AcceptanceMail == acceptanceAll || (c.AcceptanceMail == acceptanceMadeToOrder && madeToOrder)
 }

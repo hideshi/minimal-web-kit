@@ -222,7 +222,8 @@ type cartRow struct {
 	UnitPrice  string
 	Subtotal   string
 	OldPrice   string // 価格が変わったとき、前の単価
-	LeadNote   string // 行ごとの発送の目安（受注生産の目安か、在庫品の目安。SHOP-INV-54・65）
+	LeadNote   string // 行ごとの発送の目安（受注生産の目安か、ご注文後に用意する目安か、在庫品の目安。SHOP-INV-54・65・86）
+	ShownKind  string // 表示した時の AfterOrder（「決済へ進む」で今の売り方と比べる。SHOP-INV-87）
 	ShipNote   string // 選んだ受け取り方と都道府県では送れない行の文（SHOP-INV-14）
 	NoteID     string // 行の誤りの文の id の頭（数量の欄の aria-describedby に結ぶ。CR-3）
 	Quantity   form.Field
@@ -243,13 +244,14 @@ type cartView struct {
 }
 
 // buildCart は、カートの行から画面の値を作ります。errs は行ごとの数量のエラー、posted は送られた数量です。
-// 不変条件: SHOP-INV-6、SHOP-INV-10、SHOP-INV-11、SHOP-INV-52、SHOP-INV-70、SHOP-INV-80
+// 不変条件: SHOP-INV-6、SHOP-INV-10、SHOP-INV-11、SHOP-INV-52、SHOP-INV-70、SHOP-INV-80、SHOP-INV-86
 func buildCart(lines []cartLine, errs map[int64]string, stockLead string) cartView {
 	var v cartView
 	var calc []Line
-	hasMTO := false
+	hasMTO, hasAfterOrder := false, false
 	for _, l := range lines {
 		hasMTO = hasMTO || (l.Buyable && l.MadeToOrder)
+		hasAfterOrder = hasAfterOrder || (l.Buyable && l.AfterOrder != "")
 	}
 	for _, l := range lines {
 		id := strconv.FormatInt(l.ItemID, 10)
@@ -265,13 +267,17 @@ func buildCart(lines []cartLine, errs map[int64]string, stockLead string) cartVi
 		if l.Buyable {
 			row.UnitPrice = yen(l.PriceYen)
 			row.Subtotal = yen(LineSubtotal(l.PriceYen, l.Quantity))
-			row.PriceInput = l.PriceYen
+			row.PriceInput, row.ShownKind = l.PriceYen, l.AfterOrder
 			if l.SeenPrice != l.PriceYen {
 				row.OldPrice = yen(l.SeenPrice)
 			}
 			switch {
 			case l.MadeToOrder:
 				row.LeadNote = "受注生産: " + l.LeadTime
+			case l.AfterOrder != "":
+				row.LeadNote = afterOrderNote(l.AfterOrder, l.Left, l.Quantity, l.LeadTime)
+			case hasAfterOrder:
+				row.LeadNote = stockWithAfterOrderText
 			case hasMTO:
 				row.LeadNote = stockWithMTOText
 			default:

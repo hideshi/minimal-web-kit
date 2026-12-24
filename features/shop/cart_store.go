@@ -41,14 +41,16 @@ type cartLine struct {
 	MadeToOrder bool
 	LeadTime    string
 	Buyable     bool
-	SoldOut     bool  // 公開中で価格はあるが、本人に売れる数が無い
-	Limit       int   // 今の項目の1回の注文の上限（決めていなければ3）と、本人に売れる数の、小さい方
-	ByStock     bool  // Limit が売れる数で決まった
-	ClassID     int64 // 今の項目の送料区分（空や消した区分なら既定の区分。SHOP-INV-17）
+	SoldOut     bool   // 公開中で価格はあるが、本人に売れる数が無い
+	Limit       int    // 今の項目の1回の注文の上限（決めていなければ3）と、本人に売れる数の、小さい方
+	ByStock     bool   // Limit が売れる数で決まった
+	Left        int    // 在庫を数える項目の、本人に売れる数（足りなければ負の数。数えない項目は0）
+	AfterOrder  string // 在庫が足りず、ご注文後に用意する行の用意のしかた（SHOP-INV-86）。空は在庫品か受注生産
+	ClassID     int64  // 今の項目の送料区分（空や消した区分なら既定の区分。SHOP-INV-17）
 }
 
 // CartLines は、所有者のカートの行を、入れた順に読みます。所有者で必ず絞ります（SHOP-INV-7）。
-// 不変条件: SHOP-INV-7、SHOP-INV-11、SHOP-INV-80
+// 不変条件: SHOP-INV-7、SHOP-INV-11、SHOP-INV-80、SHOP-INV-86
 func (s *Store) CartLines(ctx context.Context, owner string, now int64) ([]cartLine, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT l.item_id, l.quantity, l.seen_price_yen,
 			i.id IS NOT NULL,
@@ -89,7 +91,11 @@ func (s *Store) CartLines(ctx context.Context, owner string, now int64) ([]cartL
 	}
 	for i := range out {
 		l := &out[i]
-		l.Limit, l.ByStock = quantityLimit(l.Limit, stocks[l.ItemID])
+		s := stocks[l.ItemID]
+		l.Limit, l.ByStock = quantityLimit(l.Limit, s)
+		if s != nil {
+			l.Left, l.AfterOrder = s.sellableToOwner(), s.afterOrder(l.Quantity)
+		}
 		l.SoldOut = l.Buyable && l.Limit == 0
 		l.Buyable = l.Buyable && !l.SoldOut
 	}

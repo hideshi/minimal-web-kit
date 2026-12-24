@@ -73,7 +73,7 @@ func (e checkoutFieldErrors) apply(t *cartTotals) {
 
 // handleCheckout は、「決済へ進む」を受けます（POST /cart/checkout）。添えた表示の値を今のカートと計算に照らし、
 // 合えば注文番号を作って Stripe の決済の画面を作り、決済待ちの注文を保存して、決済の画面へ移します（DD-8）。
-// 不変条件: SHOP-INV-10、SHOP-INV-11、SHOP-INV-14、SHOP-INV-20、SHOP-INV-21、SHOP-INV-22、SHOP-INV-23、SHOP-INV-38、SHOP-INV-53、SHOP-INV-55、SHOP-INV-56、SHOP-INV-67、SHOP-INV-70
+// 不変条件: SHOP-INV-10、SHOP-INV-11、SHOP-INV-14、SHOP-INV-20、SHOP-INV-21、SHOP-INV-22、SHOP-INV-23、SHOP-INV-38、SHOP-INV-53、SHOP-INV-55、SHOP-INV-56、SHOP-INV-67、SHOP-INV-70、SHOP-INV-86、SHOP-INV-87
 func (f *Feature) handleCheckout(w http.ResponseWriter, r *http.Request) {
 	const route = "POST /cart/checkout"
 	if f.rejectForeign(w, r, route) {
@@ -207,11 +207,11 @@ func (f *Feature) handleCheckout(w http.ResponseWriter, r *http.Request) {
 	}
 	order.SessionID = session.ID
 	switch err := f.store.SavePendingOrder(ctx, order, now); {
-	case errors.Is(err, errCartMoved):
-		// 見積もった後にカートが変わった（DD-8 の手順4。形式モデルの I-1）。画面を終わらせ、計算し直した画面を出す
+	case errors.Is(err, errCartMoved), errors.Is(err, errSaleKindMoved):
+		// 見積もった後にカートか、行の売り方が変わった（DD-8 の手順4。形式モデルの I-1。DD-22）。画面を終わらせ、計算し直した画面を出す
 		f.logCheckoutFailed(w, number, stageStore, err)
 		f.compensate(ctx, w, number, session.ID)
-		f.renderCart(w, r, cartPage{status: http.StatusOK, choice: choice, failures: []checkoutFailure{{Text: checkoutChanged, Href: cartTotalHref}}})
+		f.renderMoved(w, r, owner, set, choice)
 		return
 	case err != nil:
 		f.logCheckoutFailed(w, number, stageStore, err)
@@ -223,7 +223,22 @@ func (f *Feature) handleCheckout(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, session.URL, http.StatusSeeOther)
 }
 
-// shownMatches は、添えた表示の値（数量・単価・受け取り方・都道府県・合計）が、今のカートと計算と同じかです（SHOP-INV-56）。
+// renderMoved は、見積もった後に変わったカートの画面を、計算し直して出します。同意の欄の文が変わっていれば、印を外して知らせます（T-29）。
+func (f *Feature) renderMoved(w http.ResponseWriter, r *http.Request, owner string, set shippingSettings, choice cartChoice) {
+	lines, err := f.store.CartLines(r.Context(), owner, f.now())
+	if err != nil {
+		f.cartFail(w, err)
+		return
+	}
+	text := checkoutChanged
+	if buildTotals(f.cfg, lines, set, choice, map[int64]string{}).ConsentKey != choice.ConsentKey {
+		choice.Consent = false
+		text += " " + checkoutConsentChanged
+	}
+	f.renderCart(w, r, cartPage{status: http.StatusOK, choice: choice, lines: lines, loaded: true, failures: []checkoutFailure{{Text: text, Href: cartTotalHref}}})
+}
+
+// shownMatches は、添えた表示の値（数量・単価・売り方・受け取り方・都道府県・合計）が、今のカートと計算と同じかです（SHOP-INV-56・87）。
 // 添えた値が無いときも違うとします（黙って計算し直した値で決済を作らない。DD-4 の計算済みの値）。
 func shownMatches(posted url.Values, changes []cartChange, lines []cartLine, t cartTotals) bool {
 	byID := make(map[int64]cartLine, len(lines))
@@ -235,7 +250,7 @@ func shownMatches(posted url.Values, changes []cartChange, lines []cartLine, t c
 		if shown := posted.Get("shown_qty-" + id); shown != strconv.Itoa(ch.Quantity) {
 			return false
 		}
-		if l, ok := byID[ch.ItemID]; ok && l.Buyable && (!posted.Has("price-"+id) || ch.ShownPrice != l.PriceYen) {
+		if l, ok := byID[ch.ItemID]; ok && l.Buyable && (!posted.Has("price-"+id) || ch.ShownPrice != l.PriceYen || posted.Get("shown_kind-"+id) != l.AfterOrder) {
 			return false
 		}
 	}
@@ -445,8 +460,8 @@ func (f *Feature) newOrder(owner, number string, lines []cartLine, t cartTotals,
 		o.Pref = choice.Pref
 	}
 	for _, l := range lines {
-		line := orderLine{ItemID: l.ItemID, Name: l.Title, UnitPrice: l.PriceYen, Quantity: l.Quantity, MadeToOrder: l.MadeToOrder, LeadTime: f.cfg.StockLeadTime}
-		if l.MadeToOrder {
+		line := orderLine{ItemID: l.ItemID, Name: l.Title, UnitPrice: l.PriceYen, Quantity: l.Quantity, MadeToOrder: l.MadeToOrder, LeadTime: f.cfg.StockLeadTime, AfterOrder: l.AfterOrder}
+		if line.Later() {
 			line.LeadTime = l.LeadTime
 		}
 		o.Lines = append(o.Lines, line)
@@ -500,13 +515,13 @@ func (f *Feature) submitText(o newOrder) string {
 	return when + rest
 }
 
-// leadTimes は、住所の要る受け取り方の引渡時期の文です。受注生産の行があればその目安を全部（末尾の「。」の有無だけが違う文は1つ）、
+// leadTimes は、住所の要る受け取り方の引渡時期の文です。受注生産か、ご注文後に用意する行があればその目安を全部（末尾の「。」の有無だけが違う文は1つ）、
 // 無ければ在庫品の目安（S-6）です（DD-13）。続けて読めるように、最後のほかの文は「。」で終えます。
 func leadTimes(lines []orderLine, stock string) []string {
 	var texts []string
 	seen := map[string]bool{}
 	for _, l := range lines {
-		if key := strings.TrimSuffix(l.LeadTime, "。"); l.MadeToOrder && !seen[key] {
+		if key := strings.TrimSuffix(l.LeadTime, "。"); l.Later() && !seen[key] {
 			seen[key] = true
 			texts = append(texts, l.LeadTime)
 		}
