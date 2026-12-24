@@ -334,7 +334,7 @@ func TestShopStockOrder_NoQuestionWithoutTakenStock(t *testing.T) {
 func TestShopStockOrder_Notes(t *testing.T) {
 	const (
 		before = "にすると、在庫数が減ります。キャンセルにすると、商品はまた売れるようになります。傷んでいて売れないときは、保存した後に在庫数を減らしてください。"
-		after  = "支払い済みか製作中に戻すと、減らした分が在庫数に戻ります。返品や荷物の紛失のときは、キャンセルにしてください。"
+		after  = "支払い済みか製作中に戻すと、減らした分が在庫数に戻ります。返品や荷物の紛失のときは、キャンセルにしてください。発送やお渡しの後に在庫数を数え直しているときは、保存した後に在庫数を確かめてください。"
 		off    = "支払い済みか製作中に戻すと、この注文の分がまた売約済みになります。"
 	)
 	e := newCheckoutShop(t, checkoutOpts{})
@@ -458,4 +458,26 @@ func TestShopStockOrder_AfterOrderNote(t *testing.T) {
 	body := e.page(admin, editPath(mixed))
 	mustContain(t, body, "発送済みにすると、在庫数が減ります。")
 	mustNotContain(t, body, note)
+}
+
+// 発送の後に数え直した在庫数へ、減らした分が足されることと、その前の案内（Q-109。R30-2）。
+func TestShopStockOrder_RecountedAfterShipping(t *testing.T) {
+	const note = "<p>支払い済みか製作中に戻すと、減らした分が在庫数に戻ります。返品や荷物の紛失のときは、キャンセルにしてください。発送やお渡しの後に在庫数を数え直しているときは、保存した後に在庫数を確かめてください。</p>"
+	e := newCheckoutShop(t, checkoutOpts{})
+	admin, a := e.session("admin"), e.it.A
+	e.setOnHand(a, 5)
+	id := e.stocked(orderSeed{number: "T-RECOUNT"}, a, 2)
+	mustNotContain(t, e.page(admin, editPath(id)), "数え直しているときは")
+	e.savedEdit(admin, id, move("paid", "shipped", ""))
+	mustContain(t, e.page(admin, editPath(id)), note)
+
+	form := e.editForm(a)
+	form.Set("on_hand", "10")
+	if w := e.post("/admin/catalog/"+a, form); w.Code != http.StatusSeeOther {
+		t.Fatalf("数え直しの保存: %d", w.Code)
+	}
+	e.savedEdit(admin, id, move("shipped", "paid", ""))
+	if got := e.onHand(a); got != int64(12) {
+		t.Errorf("在庫数 = %v、want 12（数え直した10に、減らした2が戻る）", got)
+	}
 }
