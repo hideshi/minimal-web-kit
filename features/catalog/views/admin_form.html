@@ -4,10 +4,10 @@
 {{if .Item.ID}}<p>状態: {{if .Item.Scheduled .Now}}公開予約（{{template "datetime" .Item.PublishAt}}から公開されます）{{else if .Item.Published}}公開中（<a href="/catalog/{{.Item.ID}}">公開ページを見る</a>）{{else}}下書き{{end}}</p>{{end}}
 <form method="post" action="{{if .Item.ID}}/admin/catalog/{{.Item.ID}}{{else}}/admin/catalog{{end}}" class="card">
 <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-{{range .Form.Fields}}{{template "field" .}}{{end}}
-{{template "field" .CategoryField}}
+{{range .Fields}}{{template "field" .}}{{end}}
+{{range .Category}}{{template "field" .}}{{end}}
 {{template "combobox" .TagField}}
-{{template "field" .NewTagsField}}
+{{range .NewTags}}{{template "field" .}}{{end}}
 {{with .Cover}}{{template "image-choices" .}}{{end}}
 {{range .Extensions}}<fieldset class="form-group"><legend>{{.Legend}}</legend>{{range .Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}{{range .Fields}}{{template "field" .}}{{end}}</fieldset>{{end}}
 <button type="submit" class="btn btn-primary">{{if .Item.ID}}変更を保存する{{else}}下書きとして保存する{{end}}</button>

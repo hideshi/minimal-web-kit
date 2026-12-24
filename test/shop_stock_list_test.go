@@ -73,7 +73,7 @@ func TestShopStockList_CountsByOrderStatus(t *testing.T) {
 	e.stockOrder("paid", id, 7, 1)
 	list := e.stockList()
 	e.wantRows(list.Rows, "棒|9|5|1|3")
-	mustContain(t, list.Body, `<a href="/admin/catalog/`+id+`">棒</a>`, "<h1>在庫の一覧</h1>",
+	mustContain(t, list.Body, `<a href="/admin/catalog/`+id+`#item-on-hand">棒</a>`, "<h1>在庫の一覧</h1>",
 		"売れる数は、在庫数から、売約済み（支払い済みで、まだ渡していない数）と決済中（お客さまが支払いの途中の数）を引いた数です。")
 	mustNotContain(t, list.Body, stockShortHead, uncountedHead, "ORD-STOCK")
 	mustContain(t, e.get("/admin/catalog/"+id, true).Body.String(), "今は、売約済み5点、決済中1点、売れる数3点です。")
@@ -92,7 +92,7 @@ func TestShopStockList_OrderAndUncounted(t *testing.T) {
 	e.item("受注の剣", url.Values{"price": {"3000"}, "made_to_order": {"1"}, "lead_time": {"3週間以内に発送"}}, true)
 	e.item("見本", url.Values{}, true)
 	list := e.stockList()
-	mustContain(t, list.Body, stockNoneText, uncountedHead, "在庫数を入れると、売り切れたときに自動で止まります。", `<a href="/admin/catalog/`+free+`">盾</a>`)
+	mustContain(t, list.Body, stockNoneText, uncountedHead, "在庫数を入れると、売り切れたときに自動で止まります。", `<a href="/admin/catalog/`+free+`#item-on-hand">盾</a>`, "<p>受注生産の商品は、在庫を数えないので、ここには出ません。</p>")
 	e.wantRows(list.Uncounted, "盾")
 
 	sale := func(n string) url.Values { return url.Values{"price": {"3000"}, "on_hand": {n}} }
@@ -131,6 +131,8 @@ func TestShopStockList_ShortIsWarned(t *testing.T) {
 	e.stockOrder("pending", two, 2, 0)
 	list := e.stockList()
 	mustContain(t, list.Body, stockShortHead, "<strong>1点不足</strong>", "<strong>2点不足</strong>")
+	mustNotContain(t, list.Body, `<a href="/admin/catalog/1">`, `<a href="/admin/catalog/2">`)
+	mustCount(t, list.Body, `#item-on-hand">棒</a>`, 2) // 注意書きと表
 	e.wantRows(list.Short, "盾: 2点不足", "棒: 1点不足")
 	e.wantRows(list.Rows, "盾|3|3|2|2点不足", "棒|3|3|1|1点不足")
 }

@@ -27,6 +27,9 @@ const (
 	methodFourText    = "ご注文の後、メールで日時と場所をご相談します。ご入金から1か月以内にお渡しします。"
 )
 
+// thanksTogether は、発送までの目安のある商品を、ほかの商品と一緒に買ったときだけ出す文です（Q-110。UX-24）。
+const thanksTogether = "ご注文の商品は、まとめて1回で発送します。"
+
 func thanksPath(sessionID string) string {
 	return "/shop/thanks?session_id=" + url.QueryEscape(sessionID)
 }
@@ -155,7 +158,7 @@ func TestShopThanks_DeliveryFlow(t *testing.T) {
 		{"受注生産だけ受付を送る設定で、在庫品", map[string]string{"SHOP_ACCEPTANCE_MAIL": "made_to_order", "SHOP_SHIPMENT_MAIL": "on"}, true, false,
 			[]string{thanksShipMail}, []string{thanksAcceptMail}},
 		{"受注生産だけ受付を送る設定で、受注生産", map[string]string{"SHOP_ACCEPTANCE_MAIL": "made_to_order", "SHOP_SHIPMENT_MAIL": "on"}, true, true,
-			[]string{thanksShipMail, thanksAcceptMail, "発送までの目安: 試験の手袋は入金から3週間以内に発送"}, nil},
+			[]string{thanksShipMail, thanksAcceptMail, "発送までの目安: 試験の手袋は入金から3週間以内に発送"}, []string{thanksTogether}},
 		{"全部の注文に受付を送る設定", map[string]string{"SHOP_ACCEPTANCE_MAIL": "all", "SHOP_SHIPMENT_MAIL": "off"}, true, false,
 			[]string{thanksAcceptMail}, []string{thanksShipMail}},
 	}

@@ -106,3 +106,45 @@ func TestShopCartRemove_ButtonAndEnter(t *testing.T) {
 	_ = evaluate[any](t, b, `document.getElementById("cart-form").noValidate = true; `+pressCheckout)
 	b.waitFor(t, `document.querySelector("#cart-alert [role=alert]") && document.activeElement.id === "cart-consent"`)
 }
+
+// TestShopNarrow_LargeTextAndStockLink は、文字だけを200%にしてもカートが横にはみ出さないことと、在庫の一覧の商品名から、
+// 在庫数の名前と説明の見える所へ移ることを確かめます（B-2、UX-21。Q-110。TC-351）。
+func TestShopNarrow_LargeTextAndStockLink(t *testing.T) {
+	f := newCartFixture(t, "SHOP_STRIPE_API_BASE", newCheckoutStripe(t).srv.URL)
+	b := newBrowser(t)
+	admin, _ := authtest.NewAccountSession(t, f.db, "admin")
+	b.do(t, setCookie(f.origin, f.cookie), setCookie(f.origin, admin), chromedp.Navigate(f.origin+"/cart?method=1&pref=13"))
+	for _, width := range []int64{1200, 800, 640, 600, 480} {
+		b.do(t, chromedp.EmulateViewport(width, 740))
+		// CSP に当たらないよう、style 属性ではなく CSSOM で変える
+		if out := evaluate[string](t, b, `(document.documentElement.style.fontSize = "200%", `+overflowing+`)`); out != "" {
+			t.Errorf("the cart with 200%% text at %dpx overflows: %s", width, out)
+		}
+	}
+	// 普通の文字の大きさでは、広い画面は情報・数量・小計が横に並び、狭い画面は情報の下に、数量が左・小計が右に並ぶ
+	b.do(t, chromedp.Navigate(f.origin+"/cart?method=1&pref=13"))
+	for _, width := range []int64{1200, 700, 390, 320} {
+		b.do(t, chromedp.EmulateViewport(width, 740))
+		if wrong := evaluate[string](t, b, `[...document.querySelectorAll(".cart-line")].map(line => {
+			const [info, qty, sub] = [".cart-line-info", ".cart-line-qty", ".cart-line-subtotal"].map(s => line.querySelector(s).getBoundingClientRect());
+			const row = qty.right <= sub.left && sub.top < qty.bottom && sub.bottom > qty.top && Math.abs(line.getBoundingClientRect().right - sub.right) < 30;
+			const place = innerWidth >= 640 ? info.right <= qty.left && info.top < qty.bottom : info.bottom <= qty.top && Math.abs(info.left - qty.left) < 1;
+			return row && place ? "" : JSON.stringify([info, qty, sub]);
+		}).join("")`); wrong != "" {
+			t.Errorf("the cart lines at %dpx are out of place: %s", width, wrong)
+		}
+	}
+	if _, err := f.db.Exec(`UPDATE shop_item_terms SET on_hand = 5 WHERE item_id = ?`, f.stick); err != nil {
+		t.Fatal(err)
+	}
+	for _, width := range []int64{1200, 320} {
+		b.do(t, chromedp.EmulateViewport(width, 640), chromedp.Navigate(f.origin+"/admin/shop/stock"), chromedp.Click(`.table-stack a`))
+		b.waitFor(t, `location.hash === "#item-on-hand" && document.readyState === "complete"`)
+		if where := evaluate[string](t, b, `(() => {
+			const top = document.querySelector('label[for="item-on-hand"]').getBoundingClientRect().top, bottom = document.getElementById("item-on-hand").getBoundingClientRect().bottom;
+			return top >= 0 && bottom <= innerHeight ? "" : top + "〜" + bottom;
+		})()`); where != "" {
+			t.Errorf("at %dpx the stock field is out of sight: %s", width, where)
+		}
+	}
+}

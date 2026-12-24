@@ -197,6 +197,7 @@ func TestShopThanks_FreeShipping(t *testing.T) {
 	e.sql(`UPDATE shop_methods SET flat_yen = 0 WHERE id = 4`)
 	b.add(e.it.A, "2")
 	_, form := b.ready("4", "")
+	form.Set("consent", "1")
 	if w := b.checkout(form); w.Code != http.StatusSeeOther {
 		t.Fatalf("checkout = %d", w.Code)
 	}
@@ -265,4 +266,62 @@ func TestShopWords_AreTheOnesPeopleKnow(t *testing.T) {
 			return true
 		})
 	}
+}
+
+// TestShopUX_ItemFormFocusesTheFirstError は、商品の編集で誤りがあると、画面で最初の誤りの欄1つへだけ移り、
+// 誤りの無い画面ではどこへも移らないことを確かめます（UX-26。Q-110。TC-348）。
+func TestShopUX_ItemFormFocusesTheFirstError(t *testing.T) {
+	e := newShopCatalog(t, true)
+	id := e.item("棒", url.Values{"price": {"3000"}, "on_hand": {"9"}}, true)
+	path := "/admin/catalog/" + id
+	if page := e.get(path, true).Body.String(); autofocused.MatchString(page) {
+		t.Error("the form without an error moves the focus")
+	}
+	for _, c := range []struct{ name, value, want string }{
+		{"title", "", "item-title"}, {"publish_at", "あした", "item-publish-at"}, {"category", "999", "item-category"},
+		{"new_tags", strings.Repeat("長", 51), "item-new-tags"}, {"price", "abc", "item-price"}, {"on_hand", "abc", "item-on-hand"}, {"max_quantity", "99", "item-max-quantity"},
+	} {
+		form := e.editForm(id)
+		form.Set(c.name, c.value)
+		w := e.post(path, form)
+		if all := autofocused.FindAllStringSubmatch(w.Body.String(), -1); w.Code != http.StatusBadRequest || len(all) != 1 || all[0][1] != c.want {
+			t.Errorf("%s: %d, focus = %v, want %s", c.name, w.Code, all, c.want)
+		}
+	}
+}
+
+// TestShopUX_OrderListKeepsThePrefecture は、注文の一覧で、都道府県の名前の途中で折り返さないことを確かめます（UX-25。Q-110。TC-349）。
+func TestShopUX_OrderListKeepsThePrefecture(t *testing.T) {
+	e := newCheckoutShop(t, checkoutOpts{})
+	admin := e.session("admin")
+	e.seedOrder(orderSeed{number: "T-PREF"})
+	e.seedOrder(orderSeed{number: "T-HAND", method: "手渡し"})
+	mustContain(t, e.page(admin, ordersPath), `>宅配便<span class="nowrap">（東京都）</span></td>`, `>手渡し</td>`)
+}
+
+// TestShopUX_LeadTimeHint は、発送までの目安の欄の説明に、在庫がある間のご注文には出ないと書くことを確かめます（UX-23。Q-110。TC-350）。
+func TestShopUX_LeadTimeHint(t *testing.T) {
+	e := newShopCatalog(t, true)
+	mustContain(t, e.get("/admin/catalog/new", true).Body.String(),
+		"受注生産の商品と、在庫がなくなっても注文を受ける商品では必須です。在庫がなくなっても注文を受ける商品では、在庫がある間のご注文には出ません。期間か期限で書きます。例: 入金から3週間以内に発送")
+}
+
+// TestShopUX_HandoverHasNoShippingText は、住所の要らない受け取り方では、発送までの目安のある商品とほかの商品を一緒に買っても、
+// 完了の案内に発送の文を出さないことを確かめます（UX-24。Q-110。TC-352）。
+func TestShopUX_HandoverHasNoShippingText(t *testing.T) {
+	e := newCheckoutShop(t, checkoutOpts{env: map[string]string{"SHOP_ACCEPTANCE_MAIL": "none"}})
+	if _, err := e.run.db.Exec(`UPDATE shop_item_terms SET made_to_order = 1, lead_time = '入金から3週間以内に発送' WHERE item_id = ?`, e.it.A); err != nil {
+		t.Fatal(err)
+	}
+	b := e.browser()
+	b.add(e.it.A, "1")
+	b.add(e.it.B, "1")
+	_, form := b.ready("4", "")
+	if w := b.checkout(form); w.Code != http.StatusSeeOther {
+		t.Fatalf("checkout = %d", w.Code)
+	}
+	e.completed("evt_1", "cs_test_1", http.StatusOK)
+	body := b.thanks("cs_test_1")
+	mustContain(t, body, thanksPaidHead, "受け取り方: 手渡し")
+	mustNotContain(t, body, thanksTogether, thanksShip, "発送までの目安")
 }

@@ -155,14 +155,19 @@ func (f *Feature) itemFormPage(w http.ResponseWriter, r *http.Request, s feature
 	}
 	data["Item"] = item
 	data["Form"] = v
-	data["CategoryField"] = v.categoryField(categories)
-	data["NewTagsField"] = v.newTagsField()
+	fields, category, newTags := v.Fields(), []form.Field{v.categoryField(categories)}, []form.Field{v.newTagsField()}
+	data["Fields"], data["Category"], data["NewTags"] = fields, category, newTags
 	data["TagField"] = tagField(tags, v.Tags)
 	fieldsets, err := f.extensionFieldsets(r, item.ID, v)
 	if !f.result(w, r, err) {
 		return
 	}
 	data["Extensions"] = fieldsets
+	groups := [][]form.Field{fields, category, newTags} // 画面に並ぶ順
+	for _, set := range fieldsets {
+		groups = append(groups, set.Fields)
+	}
+	focusFirstError(groups)
 	if f.media.Enabled() {
 		number, _ := form.Int(r.PostForm.Get("media_page"), 1, 1, 10000)
 		images, err := f.media.Page(r.Context(), number, v.Cover)
@@ -181,6 +186,16 @@ func (f *Feature) itemFormPage(w http.ResponseWriter, r *http.Request, s feature
 	}
 	// タグ選択の部品（combobox.js）を読み込むため、この画面だけ自サイトのJSを許す。
 	f.renderScripted(w, status, f.adminPages["admin_form.html"], "layout", data)
+}
+
+// focusFirstError は、誤りのある最初の欄にフォーカスを移します。長い画面で、保存できていないことと直す所に気づけるようにします。
+func focusFirstError(groups [][]form.Field) {
+	for _, fields := range groups {
+		if i := slices.IndexFunc(fields, func(v form.Field) bool { return v.Error != "" }); i >= 0 {
+			fields[i].Autofocus = true
+			return
+		}
+	}
 }
 
 // extensionFieldsets は、拡張（物販など）が足す欄の組です。誤りはその拡張の組にだけ渡します。

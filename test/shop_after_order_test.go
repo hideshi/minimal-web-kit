@@ -374,7 +374,7 @@ func TestShopAfterOrder_OrderKeepsThePromise(t *testing.T) {
 			}
 			// 注文の後で、商品をただの在庫品に戻す
 			e.setWhenOut(a, "", "", 9)
-			mustContain(t, b.thanks(session), "発送までの目安: 試験の手袋は"+makeLead)
+			mustContain(t, b.thanks(session), "発送までの目安: 試験の手袋は"+makeLead, "<p>"+thanksTogether+"</p>")
 			admin := e.session("admin")
 			list := e.page(admin, ordersPath)
 			mustContain(t, list, "ご注文後に用意する商品を含む")

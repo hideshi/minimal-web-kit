@@ -93,7 +93,7 @@ func parseOrderFilter(r *http.Request) (filter orderFilter, params []page.Param,
 type orderListRow struct {
 	orderRow
 	StatusLabel string
-	Method      string
+	PrefName    string // お届け先の都道府県（住所の要る受け取り方だけ）
 	Total       string
 	More        int // 先頭のほかの商品の数
 }
@@ -121,7 +121,11 @@ func (f *Feature) handleOrders(w http.ResponseWriter, r *http.Request, s feature
 	rows := make([]orderListRow, 0, len(found))
 	for _, o := range found {
 		o.PaidAt = o.PaidAt.In(time.Local)
-		rows = append(rows, orderListRow{orderRow: o, StatusLabel: orderStatusLabel(o.Status), Method: orderMethodLabel(o.MethodName, o.NeedsAddress, o.Pref), Total: yen(o.TotalYen), More: o.Lines - 1})
+		row := orderListRow{orderRow: o, StatusLabel: orderStatusLabel(o.Status), Total: yen(o.TotalYen), More: o.Lines - 1}
+		if o.NeedsAddress {
+			row.PrefName = prefectureName(o.Pref)
+		}
+		rows = append(rows, row)
 	}
 	states := form.Choices{ID: "order-status", Name: "status", Legend: "状態", Multiple: true, Inline: true, Options: slices.Clone(orderStatuses)}
 	for i, o := range states.Options {

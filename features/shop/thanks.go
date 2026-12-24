@@ -2,6 +2,7 @@ package shop
 
 import (
 	"net/http"
+	"slices"
 
 	"minimal-web-kit/internal/web"
 )
@@ -10,6 +11,7 @@ import (
 type thanksView struct {
 	ownOrder
 	Method       string // 受け取り方と、お届け先の都道府県
+	Together     bool   // 発送までの目安のある商品を、ほかの商品と一緒に買った（まとめて1回で発送する。SHOP-INV-65）
 	Total        string
 	Shipping     string
 	ShipmentMail bool // 発送のお知らせを送る設定で、同意がある（送るかは、発送済みにした時の設定で決まる）
@@ -28,7 +30,7 @@ func (f *Feature) handleThanks(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if found {
-			data["Order"] = thanksView{ownOrder: o, Method: orderMethodLabel(o.MethodName, o.NeedsAddress, o.Pref), Total: yen(o.TotalYen), Shipping: yen(o.ShippingYen), ShipmentMail: o.Consent && o.NeedsAddress && f.cfg.ShipmentMail}
+			data["Order"] = thanksView{ownOrder: o, Method: orderMethodLabel(o.MethodName, o.NeedsAddress, o.Pref), Total: yen(o.TotalYen), Shipping: yen(o.ShippingYen), Together: len(o.Lines) > 1 && slices.ContainsFunc(o.Lines, orderLine.Later), ShipmentMail: o.Consent && o.NeedsAddress && f.cfg.ShipmentMail}
 			data["Title"] = "ご注文ありがとうございます"
 			switch o.Status {
 			case "pending":

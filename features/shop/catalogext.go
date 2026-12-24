@@ -306,7 +306,7 @@ func (e *catalogExtension) ItemFieldset(ctx context.Context, itemID int64, poste
 	return features.CatalogFieldset{Legend: "販売", Fields: []form.Field{
 		{ID: "item-price", Name: "price", Label: "価格", Optional: true, Value: price, MaxLength: 7, Error: fieldError("price"), Hint: "税込の円。空にすると販売しません。"},
 		{ID: "item-made-to-order", Name: "made_to_order", Label: "受注生産", Type: "checkbox", Checked: mto, Hint: madeToOrderHintPlain},
-		{ID: "item-lead-time", Name: "lead_time", Label: "発送までの目安", Value: lead, MaxLength: maxLeadTimeRunes, Error: fieldError("lead_time"), Hint: "受注生産の商品と、在庫がなくなっても注文を受ける商品では必須です。期間か期限で書きます。例: 入金から3週間以内に発送"},
+		{ID: "item-lead-time", Name: "lead_time", Label: "発送までの目安", Value: lead, MaxLength: maxLeadTimeRunes, Error: fieldError("lead_time"), Hint: "受注生産の商品と、在庫がなくなっても注文を受ける商品では必須です。在庫がなくなっても注文を受ける商品では、在庫がある間のご注文には出ません。期間か期限で書きます。例: 入金から3週間以内に発送"},
 		{ID: "item-class", Name: "class_id", Label: "送料区分", Options: options, Error: fieldError("class_id"), Hint: "送料の表で、この区分の額を使います。区分は「送料の管理」の「送料区分の管理」で足します。"},
 		{ID: "item-on-hand", Name: "on_hand", Label: "在庫数", Optional: true, Value: onHand, MaxLength: 4, Error: fieldError("on_hand"), Hint: stockHint},
 		{ID: "item-when-out", Name: "when_out", Label: "在庫がなくなったら", Options: whenOutOptions(whenOut), Error: fieldError("when_out"), Hint: whenOutHint},

@@ -155,7 +155,7 @@ func TestShopOrders_ListAndFilter(t *testing.T) {
 	body := e.page(admin, ordersPath)
 	// 選んだ条件がフォームに残り、印は文字で出る
 	mustContain(t, body, `value="paid" checked`, `value="making" checked`, `name="mark" value="1" checked`, "<strong>要確認</strong>", "<strong>送信に失敗</strong>",
-		"宅配便（東京都）", "3,800")
+		`宅配便<span class="nowrap">（東京都）</span>`, "3,800")
 	mustNotContain(t, body, `value="shipped" checked`)
 	if body := e.page(admin, ordersPath+"?f=1&status=handed_over"); !strings.Contains(body, "手渡し") || strings.Contains(body, "手渡し（") || strings.Contains(body, `name="mark" value="1" checked`) {
 		t.Error("the filtered list does not keep the conditions or shows a prefecture for a handed over order")
