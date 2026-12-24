@@ -19,7 +19,7 @@ import (
 )
 
 // カートの画面の文。screens.md の SCR-1・SCR-3 と design.md の DD-5 の文。
-// 「数量は…選んでください。」と完了の案内と、上限の違う行が2つ以上のときのお問い合わせの文は、
+// 「数量は…選んでください。」と完了の案内は、
 // 実装で決めた文（verification.md の TASK-6・TASK-21）。
 const (
 	crossOriginMessage   = "お使いのブラウザでは購入できません。新しいブラウザでお試しください。"
@@ -30,7 +30,6 @@ const (
 	lineUnavailableNote  = "今はお求めいただけません。「カートから外す」を押してください。"
 	goneItemTitle        = "取り扱いを終えた商品"
 	addQuantityMessage   = "数量は選択肢から選んでください。"
-	contactAskMixed      = "上限より多くご希望のときは、お問い合わせください。"
 	cartFormMessage      = "送られた内容を読めませんでした。カートを開き直してください。"
 	maxCartFormBytes     = 16 << 10
 	maxCartFormLines     = 200
@@ -46,11 +45,6 @@ const cartRemoved = "removed"
 // limitIntro は、上限の案内の最初の文です（SCR-1。数はその商品の上限。Q-44）。
 func limitIntro(limit int) string {
 	return fmt.Sprintf("この商品は1回のご注文で%dつまでです。", limit)
-}
-
-// contactAskText は、上限より多い数の相談をお問い合わせへ案内する文です（数は上限に1を足した数）。
-func contactAskText(limit int) string {
-	return fmt.Sprintf("%dつ以上ご希望のときは、お問い合わせください。", limit+1)
 }
 
 // overLimitNote は、運営者が上限を下げた後に、上限より多い行に出す案内です（SCR-3。SHOP-INV-70）。
@@ -197,9 +191,6 @@ func (f *Feature) renderLimit(w http.ResponseWriter, r *http.Request, itemID int
 		"ItemID":   itemID,
 		"Price":    yen(price),
 	}
-	if !over.ByStock {
-		data["Ask"] = f.contactAsk(contactAskText(over.Limit))
-	}
 	if quantity.Options != nil {
 		quantity.Error = text
 	} else {
@@ -207,21 +198,6 @@ func (f *Feature) renderLimit(w http.ResponseWriter, r *http.Request, itemID int
 	}
 	data["Quantity"] = quantity
 	f.renderCartPage(w, r, http.StatusOK, "cart_add.html", data)
-}
-
-// contactAskView は、上限より多い数の相談の行き先と文です。
-type contactAskView struct {
-	web.ContactLink
-	Text string
-}
-
-// contactAsk は、お問い合わせが有効なときだけ、上限より多い数の相談の行き先を返します（SCR-1 の AC-6）。
-func (f *Feature) contactAsk(text string) *contactAskView {
-	link := f.ContactTarget()
-	if link == nil {
-		return nil
-	}
-	return &contactAskView{ContactLink: *link, Text: text}
 }
 
 // quantityOptions は、from から to までの数量の選択肢です。0 は「カートから外す」と書きます。
@@ -370,7 +346,7 @@ func (f *Feature) handleCart(w http.ResponseWriter, r *http.Request) {
 	f.showCart(w, r, http.StatusOK, nil, cartMessages.From(r), "", choiceFromQuery(r.URL.Query()))
 }
 
-// showCart は、カートの画面を出します。over は上限を超えた行（あれば、行のエラーとお問い合わせの案内を出す）です。
+// showCart は、カートの画面を出します。over は上限を超えた行（あれば、行のエラーを出す）です。
 func (f *Feature) showCart(w http.ResponseWriter, r *http.Request, status int, over cartLimitError, notice, formError string, choice cartChoice) {
 	f.renderCart(w, r, cartPage{status: status, over: over, notice: notice, formError: formError, choice: choice})
 }
@@ -411,17 +387,8 @@ func (f *Feature) renderCart(w http.ResponseWriter, r *http.Request, p cartPage)
 		return
 	}
 	errs := map[int64]string{}
-	askText := ""
 	for id, e := range over {
 		errs[id] = e.text(true)
-		if e.ByStock {
-			continue // 売れる数が足りないときは、お問い合わせへ案内しない
-		}
-		if text := contactAskText(e.Limit); askText == "" || askText == text {
-			askText = text
-		} else {
-			askText = contactAskMixed // 上限の違う行が2つ以上
-		}
 	}
 	v := buildCart(lines, errs, f.cfg.StockLeadTime)
 	v.CSRFToken = web.GetCSRFToken(r.Context())
@@ -441,16 +408,12 @@ func (f *Feature) renderCart(w http.ResponseWriter, r *http.Request, p cartPage)
 		p.fieldErrs.apply(&v.Totals)
 		v.focus(p.failures)
 	}
-	var ask *contactAskView
-	if askText != "" {
-		ask = f.contactAsk(askText)
-	}
 	// 外した案内は、移った先から見えるように商品の並びの見出しの下に出す（Q-89）。空のカートでは一番上のまま
 	removed := ""
 	if len(lines) > 0 && p.notice == cartMessages[cartRemoved] {
 		removed, p.notice = p.notice, ""
 	}
-	data := map[string]any{"Title": "カート", "Cart": v, "Notice": p.notice, "Removed": removed, "FormError": p.formError, "Failures": p.failures, "HideCheckout": p.previousPaid, "Ask": ask, "Live": live, "Scripts": len(v.Rows) > 0}
+	data := map[string]any{"Title": "カート", "Cart": v, "Notice": p.notice, "Removed": removed, "FormError": p.formError, "Failures": p.failures, "HideCheckout": p.previousPaid, "Live": live, "Scripts": len(v.Rows) > 0}
 	if live {
 		// 欄を変えたときの自動の計算し直しでは、入力の欄をサーバーから書き戻さない（送信中に変えた値と同意の印を消さない。Q-46 の案A）。
 		// 数量の欄を書き戻すのは、何も変えなかった応答（上限・形の誤り）だけ。保存したカートの数量を見せる

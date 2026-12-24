@@ -95,10 +95,7 @@ func TestShopLimit_ItemLimitFiveRejectedAbove(t *testing.T) {
 	if w.Code == http.StatusSeeOther {
 		t.Fatal("4+2 was accepted")
 	}
-	mustContain(t, w.Body.String(), "この商品は1回のご注文で5つまでです。", "カートに4つ入っているので、あと1つまで入れられます。", "6つ以上ご希望のときは、お問い合わせください。", `href="/contact"`)
-	if strings.Contains(w.Body.String(), "4つ以上ご希望") {
-		t.Error("the contact text uses the default limit")
-	}
+	mustContain(t, w.Body.String(), "この商品は1回のご注文で5つまでです。", "カートに4つ入っているので、あと1つまで入れられます。")
 	if got := optionValues(t, w.Body.String(), "cart-qty"); !sameValues(got, "1", "2", "3", "4", "5") {
 		t.Errorf("limit page options = %v, want 1..5", got)
 	}
@@ -106,18 +103,18 @@ func TestShopLimit_ItemLimitFiveRejectedAbove(t *testing.T) {
 	if w.Code == http.StatusSeeOther {
 		t.Fatal("6 on the cart page was accepted")
 	}
-	mustContain(t, w.Body.String(), "この商品は1回のご注文で5つまでです。", "カートに4つ入っています。", "6つ以上ご希望のときは、お問い合わせください。")
+	mustContain(t, w.Body.String(), "この商品は1回のご注文で5つまでです。", "カートに4つ入っています。")
 	if w := br.add(b5, "6"); w.Code == http.StatusSeeOther {
 		t.Error("6 from the detail was accepted")
 	}
 	if got := br.lines()[b5]; got != 4 {
 		t.Errorf("quantity = %d, want 4", got)
 	}
-	// 上限の違う2つの行が両方とも超えたときは、数を言わない文で案内する（実装で決めた文）
+	// 上限の違う2つの行が両方とも超えたときは、それぞれの上限を出す
 	a := e.item("項目 A", url.Values{"price": {"3000"}}, true)
 	br.add(a, "3")
 	w = br.update(url.Values{"qty-" + a: {"4"}, "price-" + a: {"3000"}, "qty-" + b5: {"6"}, "price-" + b5: {"3000"}})
-	mustContain(t, w.Body.String(), "この商品は1回のご注文で3つまでです。", "この商品は1回のご注文で5つまでです。", "上限より多くご希望のときは、お問い合わせください。")
+	mustContain(t, w.Body.String(), "この商品は1回のご注文で3つまでです。", "この商品は1回のご注文で5つまでです。")
 	if got := br.lines(); got[a] != 3 || got[b5] != 4 {
 		t.Errorf("lines = %v, want a=3 b=4", got)
 	}
@@ -141,7 +138,7 @@ func TestShopLimit_ItemLimitOneHasNoQuantityField(t *testing.T) {
 	if w.Code == http.StatusSeeOther {
 		t.Fatal("a 2nd item was accepted")
 	}
-	mustContain(t, w.Body.String(), "この商品は1回のご注文で1つまでです。", "これ以上は入れられません。", "2つ以上ご希望のときは、お問い合わせください。")
+	mustContain(t, w.Body.String(), "この商品は1回のご注文で1つまでです。", "これ以上は入れられません。")
 	if got := br.lines()[c]; got != 1 {
 		t.Errorf("quantity = %d, want 1", got)
 	}

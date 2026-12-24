@@ -145,7 +145,6 @@ func (shopFakeContact) ContactLink() (web.ContactLink, bool) {
 
 const (
 	limitIntro = "この商品は1回のご注文で3つまでです。"
-	contactAsk = "4つ以上ご希望のときは、お問い合わせください。"
 )
 
 // TestShopCart_AddPurchasableItem は、公開中で価格のある項目を詳細から入れると、カートに1行入り、カートの画面に出ることを確かめます（TC-5）。
@@ -227,12 +226,12 @@ func TestShopCart_LimitIsRejectedWithCount(t *testing.T) {
 	if w.Code == http.StatusSeeOther {
 		t.Fatal("a 4th item was accepted")
 	}
-	mustContain(t, w.Body.String(), limitIntro, "カートに3つ入っているので、これ以上は入れられません。", contactAsk, `href="/contact"`, `aria-invalid="true"`)
+	mustContain(t, w.Body.String(), limitIntro, "カートに3つ入っているので、これ以上は入れられません。", `aria-invalid="true"`)
 	w = b.update(url.Values{"qty-" + a: {"4"}, "price-" + a: {"3000"}})
 	if w.Code == http.StatusSeeOther {
 		t.Fatal("quantity 4 on the cart page was accepted")
 	}
-	mustContain(t, w.Body.String(), limitIntro, "カートに3つ入っています。", contactAsk, `href="/contact"`, `aria-invalid="true"`)
+	mustContain(t, w.Body.String(), limitIntro, "カートに3つ入っています。", `aria-invalid="true"`)
 	for _, q := range []string{"0", "4"} {
 		w := b.add(a, q)
 		if w.Code == http.StatusSeeOther {
@@ -269,16 +268,20 @@ func TestShopCart_LimitCountsWhatIsInCart(t *testing.T) {
 	}
 }
 
-// TestShopCart_LimitWithoutContact は、お問い合わせが無効のサイトでは、上限の案内と今の数だけを出すことを確かめます（TC-15）。
-func TestShopCart_LimitWithoutContact(t *testing.T) {
-	e := newShopCatalog(t, true)
+// TestShopCart_LimitDoesNotSuggestContact は、お問い合わせが有効なサイトでも、上限の案内と今の数だけを出すことを確かめます（TC-15。Q-103）。
+func TestShopCart_LimitDoesNotSuggestContact(t *testing.T) {
+	e := newShopCatalogWith(t, shopStart{contact: true})
 	a := e.item("項目 A", url.Values{"price": {"3000"}}, true)
 	b := e.browser()
 	b.add(a, "3")
-	body := b.add(a, "1").Body.String()
-	mustContain(t, body, limitIntro, "カートに3つ入っているので、これ以上は入れられません。")
-	if strings.Contains(body, contactAsk) || strings.Contains(body, `href="/contact"`) {
-		t.Error("the contact is offered on a site without it")
+	for name, body := range map[string]string{
+		"detail": b.add(a, "1").Body.String(),
+		"cart":   b.update(url.Values{"qty-" + a: {"4"}}).Body.String(),
+	} {
+		mustContain(t, body, limitIntro, "カートに3つ入ってい")
+		if strings.Contains(body, "ご希望のときは") {
+			t.Errorf("%s suggests to contact", name)
+		}
 	}
 }
 

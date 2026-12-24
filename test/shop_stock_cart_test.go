@@ -331,7 +331,7 @@ func TestShopStock_OwnPendingIsNotSoldOut(t *testing.T) {
 	mustCount(t, e.get("/catalog/"+a, false).Body.String(), "売り切れ", 1)
 }
 
-// TestShopStock_ShortageDoesNotSuggestContact は、残りが足りないときは、お問い合わせへ案内しないことを確かめます（Q-101 の3）。
+// TestShopStock_ShortageDoesNotSuggestContact は、残りが足りないときは、お問い合わせへ案内しないことを確かめます（Q-103）。
 // 不変条件: SHOP-INV-80
 func TestShopStock_ShortageDoesNotSuggestContact(t *testing.T) {
 	e := newShopCatalogWith(t, shopStart{contact: true})

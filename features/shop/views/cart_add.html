@@ -6,7 +6,6 @@
 {{if .SoldOut}}<p><strong>売り切れ</strong></p>{{else}}<form method="post" action="/cart/items" class="card">
 <input type="hidden" name="item_id" value="{{.ItemID}}">
 {{if .Quantity.Options}}{{template "field" .Quantity}}{{else}}{{template "error" .LimitError}}<input type="hidden" name="quantity" value="1">{{end}}
-{{with .Ask}}<p><a href="{{.Href}}"{{if .External}} target="_blank" rel="noopener noreferrer"{{end}}>{{.Text}}</a></p>{{end}}
 <button type="submit" class="btn btn-primary">カートに入れる</button>
 </form>{{end}}
 </section>

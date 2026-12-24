@@ -50,7 +50,6 @@
 <p class="cart-line-subtotal" id="line-{{.ItemID}}-subtotal"{{if $.Live}} hx-swap-oob="true"{{end}}>小計 <span class="nowrap">{{.Subtotal}}</span></p>
 </li>
 {{end}}</ul>
-<div id="cart-ask"{{if $.Live}} hx-swap-oob="true"{{end}}>{{with $.Ask}}<p><a href="{{.Href}}"{{if .External}} target="_blank" rel="noopener noreferrer"{{end}}>{{.Text}}</a></p>{{end}}</div>
 <p><a href="/catalog">買い物を続ける</a></p>
 <h2 id="cart-checkout" tabindex="-1">受け取り方と送料</h2>
 {{template "choices" .Totals.Methods}}

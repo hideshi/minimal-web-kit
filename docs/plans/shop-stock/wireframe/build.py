@@ -46,14 +46,30 @@ a("soldout", "売り切れ", public(detail(GOODS[1]), ["SHOP-INV-79", "AC-96"]))
 a("over", "残りより多く入れようとした", public(detail(GOODS[2], "残り3点です。今カートに2つ入っているので、あと1つまで入れられます。"), ["SHOP-INV-80", "AC-98"]))
 a("gone", "開いた後に売り切れた", public(detail(GOODS[1], top=error("売り切れのため、カートに入れられませんでした。")), ["SHOP-INV-80"]))
 
+LEAD = "入金から3週間以内に発送"
+WAIT = [("風見の盾 青", 9800, 0, 0, 0), ("革の手甲", 4200, 2, 1, 0), ("留め具", 300, 0, 2, 0)]  # 手元の数がなくなっても注文を受ける商品（Q-102）
+
+
+def detail_wait(g, word="製作", LEAD=LEAD):
+    n, link = left(g), '<p>送料は、カートで受け取り方とお届け先の都道府県を選ぶと計算します。<a href="#SCR-3--wait">カートを見る</a></p>'
+    note = stock_note(n) if n > 0 else "<p><strong>在庫なし</strong></p>"
+    when = f"<p>発送の目安: ご入金の確認後、3日以内に発送します。</p><p>在庫より多くご注文のときは、まとめてご注文後に{word}します（{LEAD}）。</p>" if n > 0 else f"<p>ご注文後に{word}: {LEAD}</p>"
+    form = f'<form method="post" action="#" class="card">{field("cart-qty", "数量", "1", options=["1", "2", "3"])}{submit("カートに入れる")}</form>'
+    return f'<article><h1>{h(g[0])}</h1>{W["cover"](g[0])}<section aria-labelledby="buy-heading"><h2 id="buy-heading">購入</h2><p class="price">{yen(g[1])}（税込）</p>{note}{when}{link}{form}</section></article>'
+
+
+a("wait", "在庫なし・注文は受ける", public(detail_wait(WAIT[0]), ["SHOP-INV-86", "AC-117"]))
+a("wait-left", "残り1点・注文は受ける", public(detail_wait(WAIT[1], "お取り寄せ", "入金から10日以内に発送"), ["SHOP-INV-86", "AC-117"]))
+
 a = screen("SCR-2", "カタログの公開一覧（差分）", "public")
 cards = "".join(f'<li class="card card-link">{W["cover"](g[0], 320, 200)}<h3 class="card-title"><a href="#SCR-1--{t}">{h(g[0])}</a></h3><p class="price">{yen(g[1])}（税込）</p>{stock_note(left(g))}</li>'
                 for g, t in ((GOODS[3], "many"), (GOODS[2], "default"), (GOODS[1], "soldout")))
-a("default", "一覧", public(f'<h1>カタログ</h1><p>（絞り込みは今のまま）</p><section aria-labelledby="r"><h2 id="r">検索結果</h2><p>このページに3件（1ページ目）</p><ul class="card-list" role="list">{cards}</ul></section>', ["SHOP-INV-79"]))
+cards += f'<li class="card card-link">{W["cover"](WAIT[0][0], 320, 200)}<h3 class="card-title"><a href="#SCR-1--wait">{h(WAIT[0][0])}</a></h3><p class="price">{yen(WAIT[0][1])}（税込）</p><p>在庫なし・ご注文後に製作</p></li>'
+a("default", "一覧", public(f'<h1>カタログ</h1><p>（絞り込みは今のまま）</p><section aria-labelledby="r"><h2 id="r">検索結果</h2><p>このページに4件（1ページ目）</p><ul class="card-list" role="list">{cards}</ul></section>', ["SHOP-INV-79"]))
 
 
-def line(i, g, qty, note, buyable=True):
-    price = f'<p class="nowrap">{yen(g[1])}（税込）</p>' if buyable else ""
+def line(i, g, qty, note, buyable=True, lead=""):
+    price = f'<p class="nowrap">{yen(g[1])}（税込）</p>' + (f"<p>{h(lead)}</p>" if lead else "") if buyable else ""
     q = field(f"qty-{i}", f"{g[0]}の数量", str(qty), label_hidden=True, options=[str(n) for n in range(1, 4)], extra_desc=f"note-{i}" if note else "")
     return f"""<li class="card cart-line"><div class="cart-line-info"><h3><a href="#SCR-1--default">{h(g[0])}</a></h3>{price}<div id="note-{i}">{f'<p class="field-error">{h(note)}</p>' if note else ""}</div></div>
 <div class="cart-line-qty qty-select"><p class="cart-line-label" aria-hidden="true">数量</p>{q}<button type="button" class="btn btn-secondary">カートから外す</button></div>
@@ -71,13 +87,21 @@ a = screen("SCR-3", "カート（差分）", "public")
 a("short", "足りない・売り切れ", public(cart(), ["SHOP-INV-80", "AC-99"], "カート"))
 a("refused", "「決済へ進む」を押した", public(cart([("風見の盾 大は残り1点です。数量を1にしてください。", "qty-1"), ("練習用の剣は売り切れました。「カートから外す」を押してください。", "qty-2")]), ["SHOP-INV-75", "SHOP-INV-80", "AC-100"], "カート"))
 
+rows = line(1, WAIT[0], 1, "", lead=f"在庫なし・ご注文後に製作: {LEAD}") + line(2, WAIT[1], 2, "", lead="残り1点のため、2点まとめてご注文後にお取り寄せ: 入金から10日以内に発送") + line(3, GOODS[3], 1, "", lead="在庫品（ご注文後に用意する商品とまとめて発送）")
+a("wait", "ご注文後に用意する商品", public(f'<h1>カート</h1><div class="card"><p>商品の合計 {yen(9800 + 4200 * 2 + 700)}（税込）・4点</p><p><a href="#top">受け取り方と決済へ</a></p></div><h2>カートの中身（価格は税込）</h2><ul class="cart-lines" role="list">{rows}</ul><p>（受け取り方と送料から下は今のまま）</p>{W["action_bar"](submit("決済へ進む"))}', ["SHOP-INV-86", "AC-118"], "カート"))
+
 BASE = "お店にある数。発送を待っている分も含めて数えてください。発送済みか受け渡し済みにすると、自動で減ります。空にすると在庫を数えません。"
 NOW = "今は、売約済み1点、決済中1点、売れる数3点です。"
 
 
-def item(value, hint, err="", mto=False):
+OUTS = ["売り切れにする", "注文を受けて、作って送る", "注文を受けて、取り寄せて送る"]
+LEAD_HINT = "受注生産の商品と、手元の数がなくなっても注文を受ける商品では必須です。期間か期限で書きます。例: 入金から3週間以内に発送"
+
+
+def item(value, hint, err="", mto=False, out=0, lead="", lead_err=""):
     f = field("item-price", "価格", "9800", hint="税込の円。空にすると販売しません。", optional=True)
-    f += checkbox("item-mto", "受注生産", checked=mto) + field("item-stock", "手元の数", value, hint=hint, err=err, optional=True)
+    f += checkbox("item-mto", "受注生産", checked=mto) + field("item-lead", "発送までの目安", lead, hint=LEAD_HINT, err=lead_err) + field("item-stock", "手元の数", value, hint=hint, err=err, optional=True)
+    f += field("item-out", "手元の数がなくなったら", OUTS[out], hint="注文を受けるときは、「手元の数」と「発送までの目安」も入れてください。", options=OUTS)
     f += field("item-max", "1回のご注文の上限", "", hint="空なら3。1〜10の半角数字。", optional=True)
     return f'<h1>項目の編集</h1><form method="post" action="#" class="card"><p>（題名・本文・画像などは今のまま）</p><fieldset class="form-group"><legend>販売</legend>{f}</fieldset>{submit("変更を保存する")}</form>'
 
@@ -88,6 +112,8 @@ a("new", "数えていない商品", admin(item("", BASE), ["SHOP-INV-73"], "カ
 a("range", "範囲の誤り", admin(item("-1", BASE + NOW, "手元の数は、0〜9999の半角数字で入れてください。"), ["AC-91"], "カタログの管理"))
 a("mto", "受注生産と両方", admin(item("5", BASE, "受注生産の商品には、手元の数を入れられません。空にするか、「受注生産」の印を外してください。", True), ["SHOP-INV-74", "AC-92"], "カタログの管理"))
 a("moved", "開いた後に変わっていた", admin(item("4", BASE + "今は、売約済み0点、決済中1点、売れる数3点です。", "画面を開いた後に、手元の数が4に変わりました。今の数を確かめて、入れ直してください。"), ["SHOP-INV-81", "AC-93"], "カタログの管理"))
+a("wait", "なくなっても注文を受ける", admin(item("0", BASE + "今は、売約済み0点、決済中0点、売れる数0点です。", out=1, lead=LEAD), ["SHOP-INV-85", "AC-116"], "カタログの管理"))
+a("wait-err", "目安と手元の数が空", admin(item("", BASE, "手元の数がなくなっても注文を受ける商品は、手元の数を入れてください。お店に無いときは0を入れます。", out=2, lead_err="手元の数がなくなっても注文を受ける商品は、発送までの目安を入れてください。"), ["SHOP-INV-85", "AC-116"], "カタログの管理"))
 
 
 def ask(err=""):
@@ -110,9 +136,12 @@ a("return", "手元にあるかを選ばずにキャンセル", admin(order("発
 a("cancelled", "キャンセル", admin(order("キャンセル", ["キャンセル", "支払い済み", "製作中"], "支払い済みか製作中に戻すと、この注文の分がまた売約済みになります。"), ["SHOP-INV-76", "AC-108"], "注文の管理"))
 
 
+WAIT_ROW = {WAIT[2][0]: ("取り寄せる", "お取り寄せ"), WAIT[0][0]: ("作る", "製作")}
+
+
 def stock(goods, uncounted):
     out = "<h1>在庫の一覧</h1><p>売れる数は、手元の数から、売約済み（支払い済みで、まだ渡していない数）と決済中（お客さまが支払いの途中の数）を引いた数です。</p>"
-    short = [g for g in goods if left(g) < 0]
+    short = [g for g in goods if left(g) < 0 and g[0] not in WAIT_ROW]
     if short:
         out += '<div class="alert alert-warning"><p>手元の数が足りない商品があります。数え直すか、作り足してください。</p><ul class="richtext-list">' + "".join(f'<li><a href="#SCR-6--default">{h(g[0])}</a>: {-left(g)}点不足</li>' for g in short) + "</ul></div>"
     if goods:
@@ -121,7 +150,7 @@ def stock(goods, uncounted):
         body = ""
         for g in sorted(goods, key=left):
             n = left(g)
-            cells = [f'<a href="#SCR-6--default">{h(g[0])}</a>', g[2], g[3], g[4], f"<strong>{-n}点不足</strong>" if n < 0 else "0（売り切れ）" if n == 0 else n]
+            cells = [f'<a href="#SCR-6--default">{h(g[0])}</a>', g[2], g[3], g[4], (f"<strong>あと{-n}点{WAIT_ROW[g[0]][0]}</strong>" if n < 0 else f"0（ご注文後に{WAIT_ROW[g[0]][1]}）") if g[0] in WAIT_ROW and n <= 0 else f"<strong>{-n}点不足</strong>" if n < 0 else "0（売り切れ）" if n == 0 else n]
             body += '<tr role="row">' + "".join(f'<td role="cell" data-label="{k}">{c}</td>' for (k, _), c in zip(heads, cells)) + "</tr>"
         out += f'<div class="table-container"><table class="table-stack" role="table"><caption class="admin-caption">在庫を数えている商品（売れる数の少ない順）</caption><thead role="rowgroup"><tr role="row">{th}</tr></thead><tbody role="rowgroup">{body}</tbody></table></div>'
     else:
@@ -134,6 +163,7 @@ def stock(goods, uncounted):
 a = screen("SCR-22", "在庫の一覧（新しい画面）", "admin")
 notes = ["CALC-5", "SHOP-INV-83", "AC-94", "AC-111", "受注生産の商品と、価格の無い商品は、どちらの一覧にも出さない"]
 a("default", "足りない商品あり", admin(stock(GOODS, ["補修のテープ"]), notes, "在庫の一覧", True))
+a("wait", "なくなっても注文を受ける商品あり", admin(stock([*GOODS[1:], WAIT[0], WAIT[2]], []), [*notes, "AC-121"], "在庫の一覧", True))
 a("fine", "足りている", admin(stock(GOODS[1:], []), notes, "在庫の一覧", True))
 a("phone", "狭い幅", admin(stock(GOODS, ["補修のテープ"]), notes, "在庫の一覧", True).replace("wf-desktop", "wf-phone"))
 a("empty", "まだ数えていない", admin(stock([], ["風見の盾 大", "練習用の剣"]), notes, "在庫の一覧", True))
