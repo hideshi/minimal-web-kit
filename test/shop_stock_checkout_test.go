@@ -72,7 +72,8 @@ func lastOne(t *testing.T, e *checkoutShop) (winner, loser *httptest.ResponseRec
 func soldOutBody(t *testing.T, e *checkoutShop, w *httptest.ResponseRecorder) {
 	t.Helper()
 	body := w.Body.String()
-	mustContain(t, body, checkoutFailHead, "試験の手袋は"+soldOutLineNote, checkoutChangedText)
+	mustContain(t, body, checkoutFailHead, "試験の手袋は"+soldOutLineNote)
+	mustNotContain(t, body, checkoutChangedText) // 押しても進めないので、もう一度押すようには言わない（Q-106）
 	mustCount(t, noteOf(t, body, e.it.A), soldOutLineNote, 1)
 	if strings.Contains(body+w.Header().Get("Location"), "checkout.stripe.com") {
 		t.Error("the answer has the address of the payment page")
@@ -151,7 +152,7 @@ func TestShopStock_ShortDuringCreateHoldsNothing(t *testing.T) {
 			}
 			body := w.Body.String()
 			mustContain(t, body, "試験の棒は"+c.want)
-			mustNotContain(t, body, "試験の手袋は")
+			mustNotContain(t, body, "試験の手袋は", checkoutChangedText)
 			e.wantStock(e.it.A, 5, 0, 0)
 			e.wantStock(e.it.B, c.left, 0, 0)
 		})
@@ -336,4 +337,25 @@ func TestShopStock_CheckoutExpiry(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestShopStock_ShortKeepsTheConsentNotice は、売り切れで止めたときに、同意の印を外したことは知らせることを確かめます（TC-345。Q-106）。
+// 不変条件: SHOP-INV-80
+func TestShopStock_ShortKeepsTheConsentNotice(t *testing.T) {
+	e := newCheckoutShop(t, checkoutOpts{env: map[string]string{"SHOP_ACCEPTANCE_MAIL": "made_to_order", "SHOP_SHIPMENT_MAIL": "on"}})
+	e.setOnHand(e.it.B, 1)
+	if _, err := e.run.db.Exec("UPDATE shop_item_terms SET made_to_order=1, lead_time=? WHERE item_id=?", makeLead, e.it.A); err != nil {
+		t.Fatal(err)
+	}
+	b := e.browser()
+	b.add(e.it.A, "1")
+	b.add(e.it.B, "1")
+	_, form := b.ready("1", "13")
+	form.Set("consent", "1")
+	e.setOnHand(e.it.B, 0)
+	if _, err := e.run.db.Exec("UPDATE shop_item_terms SET made_to_order=0 WHERE item_id=?", e.it.A); err != nil {
+		t.Fatal(err)
+	}
+	body := e.failedCheckout(b.checkout(form), "試験の棒は"+soldOutLineNote, checkoutConsentChanged)
+	mustNotContain(t, body, checkoutChangedText)
 }

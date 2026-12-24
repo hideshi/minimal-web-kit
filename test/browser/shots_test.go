@@ -433,6 +433,15 @@ func TestAdminScreenshots(t *testing.T) {
 	shoot("99v-shop-order-handover", fmt.Sprintf("/admin/shop/orders/%d", orderIDs["SHOT0003"]))
 	shoot("99x-shop-order-edit", fmt.Sprintf("/admin/shop/orders/%d/edit", orderIDs["SHOT0001"]))
 	shoot("99y-shop-order-edit-handover", fmt.Sprintf("/admin/shop/orders/%d/edit", orderIDs["SHOT0003"]))
+	// 手元の数から減らした分のある、発送済みの注文（「商品は手元にありますか」）
+	if _, err := db.Exec(`UPDATE shop_order_lines SET item_id = ?2, stock_taken = 1 WHERE order_id = ?1 AND made_to_order = 0;
+		UPDATE shop_item_terms SET on_hand = 4 WHERE item_id = ?2`, shipID, lastItem); err != nil {
+		t.Fatal(err)
+	}
+	shoot("99zh-shop-order-edit-goods", fmt.Sprintf("/admin/shop/orders/%d/edit", shipID))
+	if _, err := db.Exec(`UPDATE shop_item_terms SET on_hand = NULL WHERE item_id = ?`, lastItem); err != nil {
+		t.Fatal(err)
+	}
 	// 送り状番号が、届け先の違うほかの注文と同じ（応答は400のため、ブラウザのログのエラーは確かめない）
 	stripe.mu.Lock()
 	stripe.line1 = map[string]string{"cs_shot_SHOT0001": "見本町9-9-9"}

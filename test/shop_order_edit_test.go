@@ -84,7 +84,7 @@ func TestShopOrderEdit_Transitions(t *testing.T) {
 	labels := map[string]string{"paid": "支払い済み", "making": "製作中", "shipped": "発送済み", "handed_over": "受け渡し済み", "cancelled": "キャンセル"}
 	allowed := map[string][]string{ // 表の「許す」。発送済みと受け渡し済みは受け取り方で決まる
 		"paid": {"making", "shipped", "handed_over", "cancelled"}, "making": {"paid", "shipped", "handed_over", "cancelled"},
-		"shipped": {"paid", "making"}, "handed_over": {"paid", "making"}, "cancelled": {"paid", "making"},
+		"shipped": {"paid", "making", "cancelled"}, "handed_over": {"paid", "making", "cancelled"}, "cancelled": {"paid", "making"},
 	}
 	for _, method := range []string{"宅配便", "手渡し"} {
 		t.Run(method, func(t *testing.T) {
@@ -543,7 +543,7 @@ func TestShopThanks_AfterTheOrderMoved(t *testing.T) {
 func TestShopOrderEdit_RefundNoteIsNextToTheChoice(t *testing.T) {
 	e := newCheckoutShop(t, checkoutOpts{})
 	admin := e.session("admin")
-	for status, want := range map[string]bool{"paid": true, "making": true, "shipped": false, "cancelled": false} {
+	for status, want := range map[string]bool{"paid": true, "making": true, "shipped": true, "cancelled": false} {
 		id := e.seedOrder(orderSeed{number: "T-" + strings.ToUpper(status), status: status})
 		var notes []string
 		parseHTML(t, e.page(admin, editPath(id))).walk(func(n *node) {

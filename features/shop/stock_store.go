@@ -100,3 +100,53 @@ func onHandOf(ctx context.Context, c *sql.Conn, itemID int64) (*int, error) {
 	v := int(n.Int64)
 	return &v, nil
 }
+
+// errGoodsUnknown は、手元の数から減らした分のある注文を、商品が手元にあるかを選ばずにキャンセルにしようとしたことです。
+var errGoodsUnknown = errors.New("shop: whether the goods are at hand is not chosen")
+
+// moveStock は、注文の状態の変更（ch）に合わせて手元の数と、行の減らした数を変え、手元の数の増減の合計を返します。
+// 注文を保存するトランザクションの中で、今の状態が ch.Before と同じことを確かめた後に呼びます。
+// 渡した（発送済み・受け渡し済み）ら数量だけ減らし、足りなければ0で止めます。渡す前に戻したら減らした数だけ戻します。
+// キャンセルでは、商品が手元にあるときだけ戻します。今は数えていない商品と、消えた項目の手元の数は変えません。
+// 不変条件: SHOP-INV-73、SHOP-INV-77、SHOP-INV-84
+func moveStock(ctx context.Context, c *sql.Conn, orderID int64, ch orderChange) (change int, err error) {
+	if delivered(ch.Before) == delivered(ch.Status) {
+		return 0, nil
+	}
+	var before, taken, after int
+	const onHand = `SELECT COALESCE(SUM(on_hand), 0) FROM shop_item_terms WHERE item_id IN (SELECT item_id FROM shop_order_lines WHERE order_id = ?)`
+	if err := c.QueryRowContext(ctx, onHand, orderID).Scan(&before); err != nil {
+		return 0, err
+	}
+	if err := c.QueryRowContext(ctx, `SELECT COALESCE(SUM(stock_taken), 0) FROM shop_order_lines WHERE order_id = ?`, orderID).Scan(&taken); err != nil {
+		return 0, err
+	}
+	if delivered(ch.Status) {
+		if _, err := c.ExecContext(ctx, `UPDATE shop_order_lines SET stock_taken = MIN(quantity, t.on_hand) FROM shop_item_terms t
+			WHERE order_id = ? AND t.item_id = shop_order_lines.item_id AND t.on_hand IS NOT NULL AND shop_order_lines.made_to_order = 0`, orderID); err != nil {
+			return 0, err
+		}
+		if _, err := c.ExecContext(ctx, `UPDATE shop_item_terms SET on_hand = on_hand - l.stock_taken FROM shop_order_lines l
+			WHERE l.order_id = ? AND l.item_id = shop_item_terms.item_id AND l.stock_taken > 0`, orderID); err != nil {
+			return 0, err
+		}
+	} else {
+		if ch.Status == statusCancelled && taken > 0 && ch.Goods == "" {
+			return 0, errGoodsUnknown
+		}
+		if ch.Status != statusCancelled || ch.Goods == goodsHere {
+			// 数えていない商品（NULL）は、足しても NULL のまま
+			if _, err := c.ExecContext(ctx, `UPDATE shop_item_terms SET on_hand = MIN(on_hand + l.stock_taken, ?) FROM shop_order_lines l
+				WHERE l.order_id = ? AND l.item_id = shop_item_terms.item_id AND l.stock_taken > 0`, maxOnHand, orderID); err != nil {
+				return 0, err
+			}
+		}
+		if _, err := c.ExecContext(ctx, `UPDATE shop_order_lines SET stock_taken = 0 WHERE order_id = ?`, orderID); err != nil {
+			return 0, err
+		}
+	}
+	if err := c.QueryRowContext(ctx, onHand, orderID).Scan(&after); err != nil {
+		return 0, err
+	}
+	return after - before, nil
+}

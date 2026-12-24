@@ -127,7 +127,9 @@ func (s *Store) Order(ctx context.Context, id int64) (orderDetail, error) {
 }
 
 func (s *Store) orderLines(ctx context.Context, id int64) ([]orderLine, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT name, unit_price_yen, quantity, made_to_order, lead_time, after_order FROM shop_order_lines WHERE order_id = ? ORDER BY line_no`, id)
+	rows, err := s.db.QueryContext(ctx, `SELECT name, unit_price_yen, quantity, made_to_order, lead_time, after_order, stock_taken,
+			made_to_order = 0 AND EXISTS (SELECT 1 FROM shop_item_terms t WHERE t.item_id = l.item_id AND t.on_hand IS NOT NULL)
+		FROM shop_order_lines l WHERE order_id = ? ORDER BY line_no`, id)
 	if err != nil {
 		return nil, err
 	}
@@ -135,7 +137,7 @@ func (s *Store) orderLines(ctx context.Context, id int64) ([]orderLine, error) {
 	var out []orderLine
 	for rows.Next() {
 		var l orderLine
-		if err := rows.Scan(&l.Name, &l.UnitPrice, &l.Quantity, &l.MadeToOrder, &l.LeadTime, &l.AfterOrder); err != nil {
+		if err := rows.Scan(&l.Name, &l.UnitPrice, &l.Quantity, &l.MadeToOrder, &l.LeadTime, &l.AfterOrder, &l.StockTaken, &l.Counted); err != nil {
 			return nil, err
 		}
 		out = append(out, l)

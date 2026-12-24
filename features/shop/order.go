@@ -32,7 +32,7 @@ const (
 	moveAllowed                   // 変えられるか、同じ状態のまま
 )
 
-// checkMove は、遷移の表（TR-4〜TR-8、TR-17）と受け取り方に照らします。
+// checkMove は、遷移の表（TR-4〜TR-8、TR-17、TR-24）と受け取り方に照らします。
 // 不変条件: SHOP-INV-32、SHOP-INV-34、SHOP-INV-65
 func checkMove(from, to string, needsAddress bool) orderMove {
 	open := func(s string) bool { return s == statusPaid || s == statusMaking }
@@ -40,7 +40,7 @@ func checkMove(from, to string, needsAddress bool) orderMove {
 	switch {
 	case !open(from) && !done(from), !open(to) && !done(to):
 		return moveRefused
-	case from == to, open(to):
+	case from == to, open(to), to == statusCancelled:
 		return moveAllowed
 	case done(from):
 		return moveRefused
@@ -49,6 +49,10 @@ func checkMove(from, to string, needsAddress bool) orderMove {
 	}
 	return moveAllowed
 }
+
+// delivered は、商品がお店の手元を離れた状態か（発送済みか受け渡し済み）です。手元の数から減らした分を持つのは、この状態の注文だけです。
+// 不変条件: SHOP-INV-77
+func delivered(status string) bool { return status == statusShipped || status == statusHandedOver }
 
 // needsCompare は、今の値（status・carrier・parcels）の注文に ch を保存する前に、同じ送り状番号のほかの注文と届け先を比べるかです。
 // 発送済みになるときと、運送会社か送り状番号が変わるときに比べます。番号をそのままにして状態を戻すだけなら比べません。

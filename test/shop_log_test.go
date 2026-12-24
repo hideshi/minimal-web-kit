@@ -39,7 +39,7 @@ var shopLogEvents = map[string]map[string]string{
 	"shop order paid":            {"request_id?": logRequest, "order": logOrder, "review": logBool, "mail": logBool},
 	"shop payment without order": {"request_id?": logRequest, "event?": `evt_[A-Za-z0-9_]{1,251}`, "session": `cs_[A-Za-z0-9_]+`, "order?": logOrder},
 	"shop order expired":         {"request_id?": logRequest, "order": logOrder, "via": `webhook|sweep|missing`},
-	"shop order updated":         {"action": `edit|review`, "order": logOrder, "account": logCount, "from": logState, "to": logState, "parcels": logCount},
+	"shop order updated":         {"action": `edit|review`, "order": logOrder, "account": logCount, "from": logState, "to": logState, "parcels": logCount, "stock": `-?\d+`},
 	"shop order update rejected": {"request_id": logRequest, "order": logOrder, "account": logCount, "reason": `shared_mismatch|shared_unreadable|shared_changed`, "with": logOrder + `(?:,` + logOrder + `)*`},
 	"shop mail sent":             {"order": logOrder, "mail": logMail, "attempt": logCount},
 	"shop mail failed":           {"order": logOrder, "mail": logMail, "attempt": logCount, "kind": `temporary|rate_limited|permanent|undelivered|recipient_unreadable|abandoned|mail_off`, "status?": logStatus, "final": logBool},

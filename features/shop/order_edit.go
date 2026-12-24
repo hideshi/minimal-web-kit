@@ -34,6 +34,7 @@ const (
 	carrierFormMessage     = "運送会社の名前は、1〜40文字で、改行を含めずに入れてください。"
 	trackingMessage        = "送り状番号を入れてください。"
 	trackingTwiceMessage   = "同じ送り状番号が2回入っています。"
+	goodsRequiredMessage   = "商品が手元にあるかを選んでください。"
 	trackingFormMessage    = "送り状番号は、1行に1つ、半角の英数字と「-」で40文字まで、50個まで入れてください。"
 )
 
@@ -42,16 +43,22 @@ const (
 	maxCarrierLetters = 40
 )
 
-// orderChange は、注文の編集で保存する値です。Before は画面を開いたときの状態です。
+// 「商品は手元にありますか」の答えです（SHOP-INV-84）。保存しません。空は、選んでいないことです。
+const (
+	goodsHere = "here" // ある（手元の数に戻す）
+	goodsGone = "gone" // ない、または傷んでいて売れない（戻さない）
+)
+
+// orderChange は、注文の編集で保存する値です。Before は画面を開いたときの状態、Goods は「商品は手元にありますか」の答えです。
 type orderChange struct {
-	Before, Status, Carrier string
-	Parcels                 []string
+	Before, Status, Carrier, Goods string
+	Parcels                        []string
 }
 
 // orderForm は、注文の編集の画面の値です。
 type orderForm struct {
-	Status, Carrier, CarrierOther, Tracking string
-	Errors                                  fieldErrors
+	Status, Goods, Carrier, CarrierOther, Tracking string
+	Errors                                         fieldErrors
 }
 
 func orderFormFrom(o orderDetail) orderForm {
@@ -72,7 +79,10 @@ func (v *orderForm) staleStatus(current string) {
 // 不変条件: SHOP-INV-32、SHOP-INV-33、SHOP-INV-34、SHOP-INV-66、SHOP-INV-68
 func parseOrder(r *http.Request, o orderDetail) (orderForm, orderChange, bool) {
 	v := orderForm{Status: r.PostForm.Get("status"), Carrier: r.PostForm.Get("carrier"), CarrierOther: r.PostForm.Get("carrier_other"), Tracking: r.PostForm.Get("tracking"), Errors: fieldErrors{}}
-	ch := orderChange{Before: r.PostForm.Get("before"), Status: v.Status}
+	if goods := r.PostForm.Get("goods"); goods == goodsHere || goods == goodsGone {
+		v.Goods = goods
+	}
+	ch := orderChange{Before: r.PostForm.Get("before"), Status: v.Status, Goods: v.Goods}
 	move := checkMove(o.Status, ch.Status, o.NeedsAddress)
 	if ch.Before != o.Status || move == moveRefused {
 		v.staleStatus(o.Status)
@@ -117,7 +127,7 @@ func parseOrder(r *http.Request, o orderDetail) (orderForm, orderChange, bool) {
 
 // firstError は、画面の順で最初の、誤りのある欄の名前です（無ければ空）。狭い幅では欄が画面の下にあるので、開いたときにそこへ移します。
 func (v orderForm) firstError() string {
-	for _, name := range []string{"status", "carrier", "carrier_other", "tracking"} {
+	for _, name := range []string{"status", "goods", "carrier", "carrier_other", "tracking"} {
 		if v.Errors[name] != "" {
 			return name
 		}
@@ -140,6 +150,12 @@ func (v orderForm) Fields(o orderDetail) map[string]any {
 	first := v.firstError()
 	status.Autofocus = first == "status"
 	out := map[string]any{"Status": status}
+	if o.stockTaken() {
+		out["Goods"] = form.Choices{ID: "order-goods", Name: "goods", Legend: "商品は手元にありますか", Error: v.Errors["goods"], Autofocus: first == "goods",
+			Hint: "キャンセルにするときだけ、選んでください。商品が2つ以上で、一部だけ手元にあるときは、「ある」を選んで保存した後に、手元の数を減らしてください。",
+			Options: []form.Option{{Value: goodsHere, Label: "ある（手元の数に戻す）", Selected: v.Goods == goodsHere},
+				{Value: goodsGone, Label: "ない、または傷んでいて売れない（手元の数に戻さない）", Selected: v.Goods == goodsGone}}}
+	}
 	if !o.NeedsAddress {
 		return out
 	}
@@ -173,6 +189,30 @@ func (f *Feature) shipmentNotes(o orderDetail, mail mailState) []string {
 	return []string{"この注文は前にも発送済みにしたので、もう一度発送済みにしても、発送のお知らせは自動では送りません。送るときは、保存した後、注文の詳細から送り直してください。"}
 }
 
+// stockTaken は、手元の数から減らした分のある注文かです（キャンセルにするとき、商品が手元にあるかを聞く）。
+// 不変条件: SHOP-INV-84
+func (o orderDetail) stockTaken() bool {
+	return slices.ContainsFunc(o.Lines, func(l orderLine) bool { return l.StockTaken > 0 })
+}
+
+// stockNotes は、保存すると手元の数がどうなるかの注意です（SCR-9）。在庫を数える商品を含まない注文では空です。
+// 不変条件: SHOP-INV-76、SHOP-INV-77
+func stockNotes(o orderDetail) []string {
+	switch {
+	case !slices.ContainsFunc(o.Lines, func(l orderLine) bool { return l.Counted }):
+		return nil
+	case o.Status == statusCancelled:
+		return []string{"支払い済みか製作中に戻すと、この注文の分がまた売約済みになります。"}
+	case delivered(o.Status):
+		return []string{"支払い済みか製作中に戻すと、減らした分が手元の数に戻ります。返品や荷物の紛失のときは、キャンセルにしてください。"}
+	}
+	done := statusHandedOver
+	if o.NeedsAddress {
+		done = statusShipped
+	}
+	return []string{orderStatusLabel(done) + "にすると、手元の数が減ります。キャンセルにすると、商品はまた売れるようになります。傷んでいて売れないときは、保存した後に手元の数を減らしてください。"}
+}
+
 func (f *Feature) editPage(w http.ResponseWriter, r *http.Request, s features.AdminSession, o orderDetail, v orderForm, status int) {
 	mails, err := f.store.OrderMails(r.Context(), o.ID)
 	if !f.result(w, r, err) {
@@ -185,7 +225,7 @@ func (f *Feature) editPage(w http.ResponseWriter, r *http.Request, s features.Ad
 	data := s.PageData("注文の編集", ordersRoot)
 	data["Order"], data["Items"] = o, strings.Join(items, "、")
 	data["StatusLabel"], data["Method"] = orderStatusLabel(o.Status), orderMethodLabel(o.MethodName, o.NeedsAddress, o.Pref)
-	data["Fields"], data["Notes"] = v.Fields(o), f.shipmentNotes(o, mails[mailShipment])
+	data["Fields"], data["Notes"] = v.Fields(o), append(f.shipmentNotes(o, mails[mailShipment]), stockNotes(o)...)
 	f.renderAdmin(w, status, "admin_order_edit.html", data)
 }
 
@@ -207,7 +247,8 @@ func (f *Feature) handleEditOrder(w http.ResponseWriter, r *http.Request, s feat
 }
 
 // handleSaveOrder は、注文の状態・運送会社・送り状番号を保存します。出荷の知らせの行も、同じトランザクションで作るか取り消します。
-// 不変条件: SHOP-INV-32、SHOP-INV-41、SHOP-INV-64、SHOP-INV-66
+// 手元の数も同じトランザクションで変えます。
+// 不変条件: SHOP-INV-32、SHOP-INV-41、SHOP-INV-64、SHOP-INV-66、SHOP-INV-77、SHOP-INV-84
 func (f *Feature) handleSaveOrder(w http.ResponseWriter, r *http.Request, s features.AdminSession) {
 	o, ok := f.orderFrom(w, r)
 	if !ok {
@@ -249,6 +290,14 @@ func (f *Feature) handleSaveOrder(w http.ResponseWriter, r *http.Request, s feat
 		}
 		return
 	}
+	if errors.Is(err, errGoodsUnknown) {
+		// 開いた後に減らした分ができていることがあるので、欄を出すために読み直す
+		if o, ok = f.orderFrom(w, r); ok {
+			v.Errors["goods"] = goodsRequiredMessage
+			f.editPage(w, r, s, o, v, http.StatusBadRequest)
+		}
+		return
+	}
 	if errors.Is(err, errMailSending) {
 		v.Errors["status"] = mailSendingMessage
 		f.editPage(w, r, s, o, v, http.StatusBadRequest)
@@ -259,7 +308,7 @@ func (f *Feature) handleSaveOrder(w http.ResponseWriter, r *http.Request, s feat
 	}
 	done := "saved"
 	if saved.Changed {
-		f.logOrder(s, "edit", o.Number, ch.Before, ch.Status, len(ch.Parcels))
+		f.logOrder(s, "edit", o.Number, ch.Before, ch.Status, len(ch.Parcels), saved.Stock)
 	}
 	if saved.Queued != "" {
 		f.logMail(s, "shop mail queued", o.Number, saved.Queued)
@@ -336,7 +385,7 @@ func (f *Feature) handleClearReview(w http.ResponseWriter, r *http.Request, s fe
 		return
 	}
 	if cleared {
-		f.logOrder(s, "review", o.Number, o.Status, o.Status, len(o.Parcels))
+		f.logOrder(s, "review", o.Number, o.Status, o.Status, len(o.Parcels), 0)
 	}
 	notice.Redirect(w, r, orderPath(o.ID), "reviewed")
 }
@@ -348,7 +397,7 @@ func (f *Feature) logMail(s features.AdminSession, event, number, kind string) {
 
 func orderPath(id int64) string { return ordersRoot + "/" + strconv.FormatInt(id, 10) }
 
-// logOrder は、注文を変えた操作を1行残します（L-7）。action は何をしたかの語（edit、review）です。運送会社と送り状番号は残しません。
-func (f *Feature) logOrder(s features.AdminSession, action, number, from, to string, parcels int) {
-	f.logger.Info("shop order updated", slog.String("action", action), slog.String("order", number), slog.Int64("account", s.AccountID()), slog.String("from", from), slog.String("to", to), slog.Int("parcels", parcels))
+// logOrder は、注文を変えた操作を1行残します（L-7）。action は何をしたかの語（edit、review）です。stock は手元の数の増減の合計です。運送会社と送り状番号は残しません。
+func (f *Feature) logOrder(s features.AdminSession, action, number, from, to string, parcels, stock int) {
+	f.logger.Info("shop order updated", slog.String("action", action), slog.String("order", number), slog.Int64("account", s.AccountID()), slog.String("from", from), slog.String("to", to), slog.Int("parcels", parcels), slog.Int("stock", stock))
 }

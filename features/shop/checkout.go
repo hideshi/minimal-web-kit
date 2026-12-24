@@ -269,6 +269,7 @@ func shownMatches(posted url.Values, changes []cartChange, lines []cartLine, t c
 func checkoutFailures(lines []cartLine, t cartTotals, notes map[int64]string, over cartLimitError, choice cartChoice, changed, consentChanged bool) ([]checkoutFailure, checkoutFieldErrors) {
 	var out []checkoutFailure
 	var fe checkoutFieldErrors
+	outOfStock := false
 	if t.Chosen == nil {
 		out = append(out, checkoutFailure{Text: checkoutMethodRequired, Href: "#cart-method"})
 		fe.method = true
@@ -284,6 +285,7 @@ func checkoutFailures(lines []cartLine, t cartTotals, notes map[int64]string, ov
 		}
 		switch {
 		case l.SoldOut:
+			outOfStock = true
 			out = append(out, checkoutFailure{Text: title + "は" + lineSoldOutNote, Href: href})
 		case !l.Buyable:
 			out = append(out, checkoutFailure{Text: title + "は、" + lineUnavailableNote, Href: href})
@@ -298,7 +300,7 @@ func checkoutFailures(lines []cartLine, t cartTotals, notes map[int64]string, ov
 		if l.Buyable && (l.Quantity > l.Limit || isOver) {
 			text := "1回のご注文で" + strconv.Itoa(limit) + "つまでです。数量を" + strconv.Itoa(limit) + "以下にしてください。"
 			if byStock {
-				text = shortNote(limit)
+				text, outOfStock = shortNote(limit), true
 			}
 			out = append(out, checkoutFailure{Text: title + "は" + text, Href: href})
 		}
@@ -314,12 +316,16 @@ func checkoutFailures(lines []cartLine, t cartTotals, notes map[int64]string, ov
 		// 送料と合計を計算できなかった（上の原因に当たらない設定の不備）。決済を始めない
 		changed = true
 	}
-	if changed {
-		text := checkoutChanged
-		if consentChanged {
-			text += " " + checkoutConsentChanged
-		}
-		out = append(out, checkoutFailure{Text: text, Href: cartTotalHref})
+	// 在庫が足りないときは、直す前に押し直しても進めないので、もう一度押すようには言わない（Q-106）
+	var texts []string
+	if changed && !outOfStock {
+		texts = append(texts, checkoutChanged)
+	}
+	if changed && consentChanged {
+		texts = append(texts, checkoutConsentChanged)
+	}
+	if len(texts) > 0 {
+		out = append(out, checkoutFailure{Text: strings.Join(texts, " "), Href: cartTotalHref})
 	}
 	return out, fe
 }

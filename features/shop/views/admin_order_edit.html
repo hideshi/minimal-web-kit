@@ -16,6 +16,7 @@
   <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
   <input type="hidden" name="before" value="{{.Order.Status}}">
   {{template "choices" .Fields.Status}}
+  {{with .Fields.Goods}}{{template "choices" .}}{{end}}
   {{with .Fields.Carrier}}{{template "choices" .}}{{end}}
   {{with .Fields.CarrierOther}}{{template "field" .}}{{end}}
   {{with .Fields.Tracking}}{{template "field" .}}{{end}}
