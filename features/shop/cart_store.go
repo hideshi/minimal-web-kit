@@ -44,6 +44,7 @@ type cartLine struct {
 	SoldOut     bool   // 公開中で価格はあるが、本人に売れる数が無い
 	Limit       int    // 今の項目の1回の注文の上限（決めていなければ3）と、本人に売れる数の、小さい方
 	ByStock     bool   // Limit が売れる数で決まった
+	Counted     bool   // 在庫を数える項目
 	Left        int    // 在庫を数える項目の、本人に売れる数（足りなければ負の数。数えない項目は0）
 	AfterOrder  string // 在庫が足りず、ご注文後に用意する行の用意のしかた（SHOP-INV-86）。空は在庫品か受注生産
 	ClassID     int64  // 今の項目の送料区分（空や消した区分なら既定の区分。SHOP-INV-17）
@@ -94,7 +95,7 @@ func (s *Store) CartLines(ctx context.Context, owner string, now int64) ([]cartL
 		s := stocks[l.ItemID]
 		l.Limit, l.ByStock = quantityLimit(l.Limit, s)
 		if s != nil {
-			l.Left, l.AfterOrder = s.sellableToOwner(), s.afterOrder(l.Quantity)
+			l.Counted, l.Left, l.AfterOrder = true, s.sellableToOwner(), s.afterOrder(l.Quantity)
 		}
 		l.SoldOut = l.Buyable && l.Limit == 0
 		l.Buyable = l.Buyable && !l.SoldOut

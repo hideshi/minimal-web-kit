@@ -31,6 +31,12 @@ func (s *stock) afterOrder(qty int) string {
 	return s.WhenOut
 }
 
+// short は、本人に qty 個を売るには足りないかです。数えない商品と、手元の数がなくなった後も注文を受ける商品では、いつも偽です。
+// 不変条件: SHOP-INV-75
+func (s *stock) short(qty int) bool {
+	return s != nil && s.WhenOut == whenOutStop && qty > s.sellableToOwner()
+}
+
 // afterOrderWord は、用意のしかたの画面の語です。
 func afterOrderWord(kind string) string {
 	if kind == whenOutOrder {
@@ -104,7 +110,16 @@ func leftText(left, inCart int, fromCart bool) string {
 	}
 }
 
-// summary は、運営者に見せる今の数の文です（SCR-6）。
+// summary は、運営者に見せる今の数の文です（SCR-6）。手元の数がなくなった後も注文を受ける商品では、
+// 売れる数の負の分は足りない数でなく、これから用意する数です。
 func (s stock) summary() string {
-	return fmt.Sprintf("今は、売約済み%d点、決済中%d点、売れる数%d点です。", s.Sold, s.Held, s.sellable())
+	left, later := s.sellable(), ""
+	if left < 0 && s.WhenOut != whenOutStop {
+		verb := "作る"
+		if s.WhenOut == whenOutOrder {
+			verb = "取り寄せる"
+		}
+		left, later = 0, fmt.Sprintf("（あと%d点%s）", -left, verb)
+	}
+	return fmt.Sprintf("今は、売約済み%d点、決済中%d点、売れる数%d点%sです。", s.Sold, s.Held, left, later)
 }

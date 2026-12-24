@@ -43,8 +43,8 @@ type orderLine struct {
 // Later は、支払いの後に用意する行か（受注生産か、ご注文後に用意する行）です。行の目安（LeadTime）を引渡時期として出します。
 func (l orderLine) Later() bool { return l.MadeToOrder || l.AfterOrder != "" }
 
-// errSaleKindMoved は、注文を保存する時に、行の売り方（在庫品か、ご注文後に用意するか）が見積もった時と違ったことです。
-var errSaleKindMoved = errors.New("shop sale kind changed before the order was saved")
+// errStockMoved は、注文を保存する時に、在庫が足りないか、行の売り方（在庫品か、ご注文後に用意するか）が見積もった時と違ったことです。
+var errStockMoved = errors.New("shop stock changed before the order was saved")
 
 // errCartMoved は、注文を保存する時に、所有者のカートの行が見積もった行（商品と数量）と違ったことです（DD-8 の手順4）。
 var errCartMoved = errors.New("shop cart changed before the order was saved")
@@ -325,8 +325,8 @@ func (s *Store) OrderNumberTaken(ctx context.Context, number string) (bool, erro
 
 // SavePendingOrder は、決済待ちの注文と行を1つのトランザクションで保存します。同じトランザクションの中で、
 // 所有者のカートの行が見積もった行（商品と数量）と同じことを確かめ、違えば保存しません（errCartMoved。DD-8 の手順4、形式モデルの I-1）。
-// 行の売り方も決め直し、見せた時と違えば保存しません（errSaleKindMoved。DD-22）。
-// 不変条件: SHOP-INV-53、SHOP-INV-55、SHOP-INV-86、SHOP-INV-87
+// 在庫も数え直し、足りないか、行の売り方が見せた時と違えば保存しません（errStockMoved。DD-17、DD-22）。
+// 不変条件: SHOP-INV-53、SHOP-INV-55、SHOP-INV-75、SHOP-INV-86、SHOP-INV-87
 func (s *Store) SavePendingOrder(ctx context.Context, o newOrder, now int64) error {
 	return store.Atomic(ctx, s.db, func(c *sql.Conn) error {
 		rows, err := c.QueryContext(ctx, `SELECT item_id, quantity FROM shop_cart_lines WHERE owner_id = ?`, o.Owner)
@@ -355,7 +355,7 @@ func (s *Store) SavePendingOrder(ctx context.Context, o newOrder, now int64) err
 				return errCartMoved
 			}
 		}
-		if err := sameSaleKinds(ctx, c, o); err != nil {
+		if err := checkStock(ctx, c, o); err != nil {
 			return err
 		}
 		var taken int
@@ -394,9 +394,10 @@ func (s *Store) SavePendingOrder(ctx context.Context, o newOrder, now int64) err
 	})
 }
 
-// sameSaleKinds は、今の在庫で決め直した行の売り方が、見積もった時（客に見せた時）と同じかを確かめます。
-// 不変条件: SHOP-INV-87
-func sameSaleKinds(ctx context.Context, c *sql.Conn, o newOrder) error {
+// checkStock は、どの行も今の在庫で足り、売り方が見積もった時（客に見せた時）と同じかを確かめます。
+// 注文を保存するトランザクションの中で呼びます。保存した決済待ちの注文が、そのまま在庫の押さえになります。
+// 不変条件: SHOP-INV-75、SHOP-INV-87
+func checkStock(ctx context.Context, c *sql.Conn, o newOrder) error {
 	ids := make([]int64, len(o.Lines))
 	for i, l := range o.Lines {
 		ids[i] = l.ItemID
@@ -406,8 +407,8 @@ func sameSaleKinds(ctx context.Context, c *sql.Conn, o newOrder) error {
 		return err
 	}
 	for _, l := range o.Lines {
-		if stocks[l.ItemID].afterOrder(l.Quantity) != l.AfterOrder {
-			return errSaleKindMoved
+		if s := stocks[l.ItemID]; s.short(l.Quantity) || s.afterOrder(l.Quantity) != l.AfterOrder {
+			return errStockMoved
 		}
 	}
 	return nil

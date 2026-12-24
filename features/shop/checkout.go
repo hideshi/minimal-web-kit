@@ -22,7 +22,7 @@ const (
 	checkoutMethodRequired = "受け取り方を選んでください。"
 	checkoutPrefRequired   = "お届け先の都道府県を選んでください。"
 	checkoutConsentNeeded  = "お知らせをメールで受け取ることへの同意が必要です。"
-	checkoutChanged        = "数量・受け取り方・都道府県か価格が、表示した時と変わったため、計算し直しました。送料と合計とご注文の条件を確かめて、もう一度「決済へ進む」を押してください。"
+	checkoutChanged        = "数量・受け取り方・都道府県・価格・在庫のどれかが、表示した時と変わったため、計算し直しました。送料と合計とご注文の条件を確かめて、もう一度「決済へ進む」を押してください。"
 	checkoutConsentChanged = "お知らせのメールの説明が変わったため、同意の印を外しました。説明を確かめて、受け取る場合はもう一度印を付けてください。"
 	checkoutPreviousPaid   = "前の決済の画面で、お支払いが済んでいます。確認できると、お支払い済みの商品はこのカートから外れます。少し待ってから、この画面を開き直してください。"
 	checkoutBelowMinimum   = "合計が50円に届かないため、このままではご注文いただけません。"
@@ -30,8 +30,12 @@ const (
 	checkoutPreviousOpen   = "さきほど開いた決済の画面を閉じられませんでした。その画面がまだ開いていれば、そこでお支払いいただけます（二重に請求されることはありません）。ただし、その画面で払うと、その画面を開いた時の商品と金額でのご注文になります。今のカートの内容で進むには、少し時間をおいて、もう一度「決済へ進む」を押してください（長いときは1時間ほどかかります）。"
 )
 
-// checkoutExpiresIn は、決済の画面の期限（秒）です（DD-8 の13。Q-36 の P-9）。
-const checkoutExpiresIn = 3600
+// 決済の画面の期限（秒）です（DD-8 の13。Q-36 の P-9）。在庫を数える商品を含む注文は、決済中の間ほかの人に売れないので短くします。
+// Stripe が受け付けるのは30分以上で、サーバーの時計の遅れで拒まれないように5分の余裕を見ます（DD-17。Q-99）。
+const (
+	checkoutExpiresIn     = 60 * 60
+	checkoutHoldExpiresIn = 35 * 60
+)
 
 // stripeMinimumYen は、Stripe が受け付ける円の支払いの最低額です（PS-46。SHOP-INV-71）。
 const stripeMinimumYen = 50
@@ -73,7 +77,7 @@ func (e checkoutFieldErrors) apply(t *cartTotals) {
 
 // handleCheckout は、「決済へ進む」を受けます（POST /cart/checkout）。添えた表示の値を今のカートと計算に照らし、
 // 合えば注文番号を作って Stripe の決済の画面を作り、決済待ちの注文を保存して、決済の画面へ移します（DD-8）。
-// 不変条件: SHOP-INV-10、SHOP-INV-11、SHOP-INV-14、SHOP-INV-20、SHOP-INV-21、SHOP-INV-22、SHOP-INV-23、SHOP-INV-38、SHOP-INV-53、SHOP-INV-55、SHOP-INV-56、SHOP-INV-67、SHOP-INV-70、SHOP-INV-86、SHOP-INV-87
+// 不変条件: SHOP-INV-10、SHOP-INV-11、SHOP-INV-14、SHOP-INV-20、SHOP-INV-21、SHOP-INV-22、SHOP-INV-23、SHOP-INV-38、SHOP-INV-53、SHOP-INV-55、SHOP-INV-56、SHOP-INV-67、SHOP-INV-70、SHOP-INV-75、SHOP-INV-86、SHOP-INV-87
 func (f *Feature) handleCheckout(w http.ResponseWriter, r *http.Request) {
 	const route = "POST /cart/checkout"
 	if f.rejectForeign(w, r, route) {
@@ -207,8 +211,8 @@ func (f *Feature) handleCheckout(w http.ResponseWriter, r *http.Request) {
 	}
 	order.SessionID = session.ID
 	switch err := f.store.SavePendingOrder(ctx, order, now); {
-	case errors.Is(err, errCartMoved), errors.Is(err, errSaleKindMoved):
-		// 見積もった後にカートか、行の売り方が変わった（DD-8 の手順4。形式モデルの I-1。DD-22）。画面を終わらせ、計算し直した画面を出す
+	case errors.Is(err, errCartMoved), errors.Is(err, errStockMoved):
+		// 見積もった後にカートか、在庫が変わった（DD-8 の手順4。形式モデルの I-1。DD-17、DD-22）。画面を終わらせ、計算し直した画面を出す
 		f.logCheckoutFailed(w, number, stageStore, err)
 		f.compensate(ctx, w, number, session.ID)
 		f.renderMoved(w, r, owner, set, choice)
@@ -223,19 +227,23 @@ func (f *Feature) handleCheckout(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, session.URL, http.StatusSeeOther)
 }
 
-// renderMoved は、見積もった後に変わったカートの画面を、計算し直して出します。同意の欄の文が変わっていれば、印を外して知らせます（T-29）。
+// renderMoved は、見積もった後に変わったカートの画面を、計算し直して出します。売り切れた行などの原因も一覧に出し、
+// 同意の欄の文が変わっていれば、印を外して知らせます（T-29）。
 func (f *Feature) renderMoved(w http.ResponseWriter, r *http.Request, owner string, set shippingSettings, choice cartChoice) {
 	lines, err := f.store.CartLines(r.Context(), owner, f.now())
 	if err != nil {
 		f.cartFail(w, err)
 		return
 	}
-	text := checkoutChanged
-	if buildTotals(f.cfg, lines, set, choice, map[int64]string{}).ConsentKey != choice.ConsentKey {
+	notes := map[int64]string{}
+	totals := buildTotals(f.cfg, lines, set, choice, notes)
+	consentChanged := totals.ConsentKey != choice.ConsentKey
+	if consentChanged {
 		choice.Consent = false
-		text += " " + checkoutConsentChanged
 	}
-	f.renderCart(w, r, cartPage{status: http.StatusOK, choice: choice, lines: lines, loaded: true, failures: []checkoutFailure{{Text: text, Href: cartTotalHref}}})
+	page := cartPage{status: http.StatusOK, choice: choice, lines: lines, loaded: true}
+	page.failures, page.fieldErrs = checkoutFailures(lines, totals, notes, nil, choice, true, consentChanged)
+	f.renderCart(w, r, page)
 }
 
 // shownMatches は、添えた表示の値（数量・単価・売り方・受け取り方・都道府県・合計）が、今のカートと計算と同じかです（SHOP-INV-56・87）。
@@ -452,7 +460,7 @@ func (f *Feature) freshOrderNumber(ctx context.Context) (string, error) {
 }
 
 // newOrder は、決済待ちの注文の値を作ります。行は決済の作成の時の名前・価格・目安を写します。在庫品の目安は、その時の設定（S-6）です。
-// 不変条件: SHOP-INV-30
+// 不変条件: SHOP-INV-30、SHOP-INV-82
 func (f *Feature) newOrder(owner, number string, lines []cartLine, t cartTotals, choice cartChoice, now int64) newOrder {
 	o := newOrder{Number: number, Owner: owner, MethodName: t.Chosen.Name, MethodDescription: t.Chosen.Description, NeedsAddress: t.Chosen.NeedsAddress,
 		ZoneName: t.ZoneName, ItemsTotal: t.ItemsYen, Shipping: t.ShippingYen, Total: t.TotalYen, ExpiresAt: now + checkoutExpiresIn, Consent: choice.Consent}
@@ -460,6 +468,9 @@ func (f *Feature) newOrder(owner, number string, lines []cartLine, t cartTotals,
 		o.Pref = choice.Pref
 	}
 	for _, l := range lines {
+		if l.Counted {
+			o.ExpiresAt = now + checkoutHoldExpiresIn
+		}
 		line := orderLine{ItemID: l.ItemID, Name: l.Title, UnitPrice: l.PriceYen, Quantity: l.Quantity, MadeToOrder: l.MadeToOrder, LeadTime: f.cfg.StockLeadTime, AfterOrder: l.AfterOrder}
 		if line.Later() {
 			line.LeadTime = l.LeadTime

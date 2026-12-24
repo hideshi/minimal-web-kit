@@ -54,7 +54,7 @@ const (
 	kindRejected    = "rejected"         // そのほかの 4xx（確定した拒否）
 	kindUnexpected  = "unexpected"       // 応答の形・額・URL が合わない
 	kindConflict    = "conflict"         // 保存の時に、カートか番号が見積もりと違った
-	kindOutOfStock  = "out_of_stock"     // 保存の時に、在庫が足りず、見せた売り方で売れなくなっていた
+	kindOutOfStock  = "out_of_stock"     // 保存の時に、在庫が足りないか、見せた売り方で売れなくなっていた
 	kindDB          = "db"               // DB の失敗
 	kindInternal    = "internal"         // 乱数を読めないなど、プロセスの中の失敗
 	kindPaid        = "already_complete" // 前の決済の画面が支払われていた（終わらせずに止めた）
@@ -92,7 +92,7 @@ func failureAttrs(err error) []any {
 	switch {
 	case errors.Is(err, errCartMoved), errors.Is(err, errNumberTaken):
 		kind = kindConflict
-	case errors.Is(err, errSaleKindMoved):
+	case errors.Is(err, errStockMoved):
 		kind = kindOutOfStock
 	case errors.Is(err, context.DeadlineExceeded):
 		// 「決済へ進む」全体の期限が、DB の処理の途中で切れた（review-brief-13 の R8-2）

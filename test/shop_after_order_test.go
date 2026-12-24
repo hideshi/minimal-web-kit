@@ -400,7 +400,14 @@ func TestShopAfterOrder_LinesAreCounted(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	mustContain(t, e.get("/admin/catalog/"+id, true).Body.String(), "売約済み2点、決済中2点、売れる数-3点")
+	for _, c := range []struct {
+		kind   string
+		onHand int
+		want   string
+	}{{"make", 1, "売れる数0点（あと3点作る）です。"}, {"order", 1, "売れる数0点（あと3点取り寄せる）です。"}, {"make", 4, "売れる数0点です。"}, {"make", 5, "売れる数1点です。"}, {"", 1, "売れる数-3点です。"}} {
+		e.setWhenOut(id, c.kind, makeLead, c.onHand)
+		mustContain(t, e.get("/admin/catalog/"+id, true).Body.String(), "今は、売約済み2点、決済中2点、"+c.want)
+	}
 }
 
 // TestShopAfterOrder_AgentReadsOnly は、AI エージェントが扱いを読めて、変えられないことを確かめます（TC-339）。
