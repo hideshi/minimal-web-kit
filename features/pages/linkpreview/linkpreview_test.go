@@ -323,7 +323,16 @@ func TestFetch_RealDialerBlocks(t *testing.T) {
 	hit := false
 	fk := newFake(t, func(http.ResponseWriter, *http.Request) { hit = true }, false)
 	fe := New()
-	for _, u := range []string{"https://localhost/", "https://127.0.0.1/", "https://[::1]/", "https://169.254.169.254/"} {
+	urls := []string{"https://localhost/", "https://127.0.0.1/", "https://169.254.169.254/"}
+	if l, err := net.Listen("tcp6", "[::1]:0"); err == nil {
+		_ = l.Close()
+		urls = append(urls, "https://[::1]/")
+	} else if _, err := fe.Page(context.Background(), "https://[::1]/"); err == nil {
+		// IPv6 の無い環境（コンテナ等）では、宛先の検査より前に OS が接続を拒むので、拒んだ理由までは決めない。
+		// 検査そのものは TestCheckAddr が [::1] でも確かめている
+		t.Error("[::1]: got a page without IPv6")
+	}
+	for _, u := range urls {
 		if _, err := fe.Page(context.Background(), u); kindOf(err) != KindBlocked {
 			t.Errorf("%s: got %v", u, err)
 		}
