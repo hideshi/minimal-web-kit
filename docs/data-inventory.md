@@ -836,7 +836,7 @@ Stripe Link: 既定では、決済の画面に出しません（`SHOP_STRIPE_LIN
 | `method_description` | TEXT | NO | 受け取り方の説明の写し | 同上 | |
 | `needs_address` | INTEGER | NO | 住所が要る受け取り方だったか | 同上 | 0か1 |
 | `zone_name` | TEXT | NO | 地域の名前の写し | 同上 | |
-| `pref_code` | INTEGER | YES | 送料を決めた都道府県 | 同上 | 都道府県コード。届け先の都道府県とは別 |
+| `pref_code` | INTEGER | YES | 送料を決めた都道府県。完了の案内（決済を始めたブラウザ、支払いから1日の内）と注文の管理に出す | 同上 | 都道府県コード。届け先の都道府県とは別 |
 | `items_total_yen` | INTEGER | NO | 商品の合計 | 同上 | |
 | `shipping_yen` | INTEGER | NO | 送料 | 同上 | |
 | `total_yen` | INTEGER | NO | 合計 | 同上 | 商品の合計と送料の和 |
