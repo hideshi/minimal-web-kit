@@ -6,6 +6,8 @@
 
 物販の後に続ける計画: 価格と送料区分を MCP から書けるようにする（[shop-mcp-write-plan.md](../shop-mcp-write-plan.md)。今は SHOP-INV-4 で書けない）。注文の代金の全額をサイトから返金する（[shop-refund-plan.md](../shop-refund-plan.md)。Q-67）。スマートフォンのカタログの絞り込みと、運営者の最初の画面を直す（[shop-first-view-plan.md](../shop-first-view-plan.md)。Q-86）。
 
+在庫の管理は、2026-12-24 に依頼者が作ると決め、別の記録（[shop-stock/README.md](../shop-stock/README.md)）で進めている。
+
 ## 進め方
 
 - hideshi/agent-skills の `dev-profile-new-feature` の工程で進める。工程に入るたびに、その版の単位の SKILL.md を読む。この記録の成果物の型と書き方は、同じリポジトリの `dev-shared/references/artifact-types.md` に従う。
