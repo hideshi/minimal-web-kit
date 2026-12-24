@@ -1,6 +1,6 @@
 # 在庫の管理（features/shop への追加）の作業の記録
 
-状態: 要件（2026-12-24 に着手。確認事項 Q-92〜Q-96 の回答待ち）。対象の時点は `2b271a5`。
+状態: 要件は確定（2026-12-24。Q-91〜Q-96）。画面の設計は担当の案で、人が採るのを待っている。対象の時点は `2b271a5`。
 
 作り置きの商品（在庫品）を、在庫の数より多く売らないようにする。物販の機能（[shop/README.md](../shop/README.md)）への追加で、進め方もレビューのしかたも同じ。hideshi/agent-skills は `f06cb5e` の版を読んだ。
 
@@ -12,6 +12,7 @@
 | 確認事項の記録 | [questions.md](questions.md) |
 | 業務規則の一覧とモデルへの追加 | [domain-model.md](domain-model.md)（実装の時に `docs/domain/shop.md` へ移す） |
 | 完了条件の一覧 | [requirements.md](requirements.md) |
+| 画面の設計とワイヤー | [screens.md](screens.md)、[wireframe.md](wireframe.md) |
 
 ## 物販の確認との関係
 
