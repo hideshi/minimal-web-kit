@@ -1,33 +1,69 @@
 package convert
 
 import (
+	"os"
 	"strings"
 	"testing"
-	"time"
+
+	"minimal-web-kit/internal/lineartime"
 )
 
-// TestConvert_LinearTime は、意地悪な本文でも、変換の時間が長さに見合うことを確かめる。
-func TestConvert_LinearTime(t *testing.T) {
-	for name, in := range map[string]string{
-		"nested lists":    strings.Repeat("<ul><li>a", 3000),
-		"nested strong":   strings.Repeat("<strong>a", 5000),
-		"many images":     "<figure>" + strings.Repeat(`<img class="wp-image-30" alt="">a`, 3000) + "</figure>",
-		"many links":      strings.Repeat(`<a href="/x">a</a>`, 10000),
-		"many captions":   strings.Repeat(`[caption]<img class="wp-image-30">c[/caption]`, 3000),
-		"many galleries":  strings.Repeat(`[gallery ids="30,31"]`, 3000),
-		"brackets":        strings.Repeat("[", 50000),
-		"stars":           strings.Repeat("*", 50000),
-		"table cells":     "<table>" + strings.Repeat("<tr>"+strings.Repeat("<td>a</td>", 30), 300) + "</table>",
-		"classic newline": strings.Repeat("a\n\n", 20000),
-		"comments":        strings.Repeat("<!-- wp:latest-posts /-->", 10000),
-		"patterns":        strings.Repeat(`<!-- wp:block {"ref":9} /-->`, 5000),
+// TestConvert_KnownQuadratic は、時間が長さの二乗になると分かっている、まだ直していない入力です（出力先は固定ページ）。
+// 直したら TestConvert_LinearTime に移す。
+// 普段は飛ばす。確かめるとき: CONVERT_KNOWN_QUADRATIC=1 go test -v -run TestConvert_KnownQuadratic ./cmd/wpimport/convert
+func TestConvert_KnownQuadratic(t *testing.T) {
+	if os.Getenv("CONVERT_KNOWN_QUADRATIC") == "" {
+		t.Skip("known quadratic time, not fixed yet: many images in one figure, many text pieces in one paragraph (set CONVERT_KNOWN_QUADRATIC=1 to measure)")
+	}
+	text := strings.Repeat("a", 20)
+	for name, c := range map[string]struct {
+		n    int
+		unit string
+	}{
+		// 1つの figure の中のどの画像も、figure の文字の全部をキャプションとして持つ
+		"long caption":      {2000, `<img class="wp-image-30" alt="">` + text}, // imageAlt が、画像ごとに全文を文字の列に変える
+		"unresolved images": {2000, `<img class="wp-image-99" alt="">` + text}, // 画像の代わりに全文を書くので、本文の長さも二乗になる
+		// appendInline が、隣の文字に1つずつ継ぎ足すたびに、それまでの全部を写す（軽いので、長くしないと比に出ない）
+		"text pieces": {40000, "<span>" + text + "</span>"},
 	} {
-		for _, target := range []Target{Page, News} {
-			start := time.Now()
-			Convert(in, 5, target, fake{})
-			if d := time.Since(start); d > 2*time.Second {
-				t.Errorf("%s (%d): %v", name, target, d)
-			}
+		build := func(n int) string { return "<figure>" + strings.Repeat(c.unit, n) + "</figure>" }
+		lineartime.Check(t, name, c.n, build, func(in string) { Convert(in, 5, Page, fake{}) })
+	}
+}
+
+// TestConvert_LinearTime は、意地悪な本文でも、変換の時間が長さに比例することを、入力と出力先ごとに確かめる。
+// 入力ごとの比は -v で出る。例: go test -v -run TestConvert_LinearTime ./cmd/wpimport/convert
+func TestConvert_LinearTime(t *testing.T) {
+	type input struct {
+		n                   int
+		before, unit, after string
+		tooDeep             bool // 入れ子が深く、HTMLの読み取りが途中で止まってもよい（止まらない入力が止まったら、計測の意味が無いので落とす）
+	}
+	for name, c := range map[string]input{
+		"nested lists":    {n: 200, unit: "<ul><li>a"},
+		"nested strong":   {n: 400, unit: "<strong>a"},
+		"deep lists":      {n: 3000, unit: "<ul><li>a", tooDeep: true},
+		"deep strong":     {n: 5000, unit: "<strong>a", tooDeep: true},
+		"many images":     {n: 3000, before: "<figure>", unit: `<img class="wp-image-30" alt="">a`, after: "</figure>"},
+		"many links":      {n: 5000, unit: `<a href="/x">a</a>`},
+		"many captions":   {n: 1500, unit: `[caption]<img class="wp-image-30">c[/caption]`},
+		"many galleries":  {n: 1500, unit: `[gallery ids="30,31"]`},
+		"brackets":        {n: 50000, unit: "["},
+		"stars":           {n: 50000, unit: "*"},
+		"table cells":     {n: 300, before: "<table>", unit: "<tr>" + strings.Repeat("<td>a</td>", 30), after: "</table>"},
+		"classic newline": {n: 20000, unit: "a\n\n"},
+		"comments":        {n: 5000, unit: "<!-- wp:latest-posts /-->"},
+		"patterns":        {n: 2500, unit: `<!-- wp:block {"ref":9} /-->`},
+	} {
+		build := func(n int) string { return c.before + strings.Repeat(c.unit, n) + c.after }
+		for target, label := range map[Target]string{Page: "page", News: "news"} {
+			t.Run(name+"/"+label, func(t *testing.T) {
+				lineartime.Check(t, name+"/"+label, c.n, build, func(in string) {
+					if r := Convert(in, 5, target, fake{}); r.Notes["unreadable_html"] > 0 && !c.tooDeep {
+						t.Fatal("the HTML was not read to the end: the time does not mean anything")
+					}
+				})
+			})
 		}
 	}
 }

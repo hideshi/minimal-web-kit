@@ -22,6 +22,7 @@ const (
 
 // Check は、build(n) の長さの入力を run で処理する時間が、長さに比例することを確かめます。
 // build(k) は、長さがおよそ k に比例する入力を返します。入力を作る時間は計りません。n は 8 以上にします。
+// 比は、合格でも記録します（go test -v で出る）。
 func Check(t *testing.T, name string, n int, build func(n int) string, run func(in string)) {
 	t.Helper()
 	if n < parts {
@@ -43,6 +44,7 @@ func Check(t *testing.T, name string, n int, build func(n int) string, run func(
 		func() time.Duration { return measure(long, reps) },
 		func() time.Duration { return measure(short, reps*parts) },
 	)
+	t.Logf("%s: ratio %.2f", name, ratio)
 	if !ok {
 		t.Errorf("%s: time is not proportional to the input length: ratio %.1f, want %.1f or less (linear is about 1, quadratic about %d)", name, ratio, maxRatio, parts)
 	}
