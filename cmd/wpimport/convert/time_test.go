@@ -39,8 +39,13 @@ func TestConvert_LinearTime(t *testing.T) {
 		before, unit, after string
 		tooDeep             bool // 入れ子が深く、HTMLの読み取りが途中で止まってもよい（止まらない入力が止まったら、計測の意味が無いので落とす）
 	}
+	// 入れ子のリストは、深さを10段に固定し、閉じた入れ子の数で伸ばす。深さで伸ばすと、x/net/html の読み取りが
+	// 要素ごとに開いている要素をさかのぼるため、キットの処理が比例していても比が上がる。
+	// 全部を1つの外側のリストに入れるのは、キットが項目を1つのブロックにため、項目の数の二乗の処理を比に出すため。
+	const inner = 9
+	nested := "<li>a" + strings.Repeat("<ul><li>a", inner) + strings.Repeat("</li></ul>", inner) + "</li>"
 	for name, c := range map[string]input{
-		"nested lists":    {n: 200, unit: "<ul><li>a"},
+		"nested lists":    {n: 3000, before: "<ul>", unit: nested, after: "</ul>"},
 		"nested strong":   {n: 400, unit: "<strong>a"},
 		"deep lists":      {n: 3000, unit: "<ul><li>a", tooDeep: true},
 		"deep strong":     {n: 5000, unit: "<strong>a", tooDeep: true},
