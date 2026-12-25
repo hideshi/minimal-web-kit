@@ -16,16 +16,18 @@ const fileB = "fedcba9876543210fedcba9876543210.png"
 // fake は、添付30・31を画像に、古いサイトの /old/ と ?p=20 を新しいURLに結ぶ見本の対応です。
 type fake struct{}
 
-func (fake) Image(img Image) (string, string, bool) {
+func (fake) Image(img Image) (string, string, bool, bool) {
 	switch {
 	case img.AttachmentID == 30 || strings.Contains(img.Src, "/shop"):
-		return fileA, "", true
+		return fileA, "", false, true
 	case img.AttachmentID == 31:
-		return fileB, "", true
+		return fileB, "", false, true
 	case img.AttachmentID == 32:
-		return fileA, "添付の説明", true // WXRの代替テキストのある添付
+		return fileA, "添付の説明", false, true // WXRの代替テキストのある添付
+	case img.AttachmentID == 33:
+		return fileA, "料金", true, true // 説明がキャプションから来た添付
 	}
-	return "", "", false
+	return "", "", false, false
 }
 
 func (fake) Link(href string) (string, bool, bool) {
@@ -167,6 +169,13 @@ func TestConvert_FigureTextOnce(t *testing.T) {
 		{"table", "<figure><table><tr><td>" + found + "</td><td>品</td></tr><tr><td>" + missing + "</td><td>値</td></tr></table><figcaption>料金</figcaption></figure>",
 			"|  | 品 |\n|---|---|\n|  | 値 |\n\n料金", 0, 2},
 		{"table with alt", `<figure><table><tr><td><img class="wp-image-30" alt="絵"></td><td>品</td></tr></table></figure>`, "| 絵 | 品 |\n|---|---|", 0, 1},
+		// 説明がキャプションから来た添付（33）: セルには書かず、本文の alt があればそれを書く。表の外では説明に使う
+		{"table with caption as description", `<figure><table><tr><td><img class="wp-image-33" alt=""></td><td><img class="wp-image-33" alt="絵"></td></tr></table><figcaption>料金</figcaption></figure>`,
+			"|  | 絵 |\n|---|---|\n\n料金", 0, 2},
+		{"table with attachment alt", `<figure><table><tr><td><img class="wp-image-32" alt=""></td></tr></table><figcaption>料金</figcaption></figure>`,
+			"| 添付の説明 |\n|---|\n\n料金", 0, 1},
+		{"caption as description outside table", `<figure><img class="wp-image-33" alt=""><figcaption>料金</figcaption></figure>`,
+			"![料金](/media/" + fileA + ")\n\n料金", 0, 0},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			r := Convert(c.in, 5, Page, fake{})

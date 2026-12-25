@@ -24,6 +24,7 @@ type attachment struct {
 	ext       string
 	alt       string // 説明（WXRの代替テキスト → 本文の alt → キャプション → 仮の文）
 	placehold bool   // 仮の説明か
+	captioned bool   // 説明がキャプションから来たか
 	usedPage  bool   // 固定ページの本文で使う
 	usedCover bool   // お知らせの代表画像に使う
 	usedNews  bool   // お知らせの本文に出た（代表画像以外）
@@ -133,7 +134,7 @@ func (p *planner) run() {
 					a.alt = img.Alt
 				}
 				if a.alt == "" && img.Caption != "" {
-					a.alt = img.Caption
+					a.alt, a.captioned = img.Caption, true
 				}
 				a.addURL(img.Src)
 			}
@@ -449,7 +450,7 @@ func safePath(uploads, rel string) (string, bool) {
 // collector は、1段目で本文の画像を集めるための resolver です。何も結ばず、[gallery] と同期パターンだけを引きます。
 type collector struct{ p *planner }
 
-func (collector) Image(convert.Image) (string, string, bool) { return "", "", false }
-func (collector) Link(h string) (string, bool, bool)         { return h, false, false }
-func (c collector) Attachments(id int64) []int64             { return c.p.children[id] }
-func (c collector) Pattern(ref int64) (string, bool)         { s, ok := c.p.patterns[ref]; return s, ok }
+func (collector) Image(convert.Image) (string, string, bool, bool) { return "", "", false, false }
+func (collector) Link(h string) (string, bool, bool)               { return h, false, false }
+func (c collector) Attachments(id int64) []int64                   { return c.p.children[id] }
+func (c collector) Pattern(ref int64) (string, bool)               { s, ok := c.p.patterns[ref]; return s, ok }

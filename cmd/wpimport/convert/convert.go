@@ -36,7 +36,8 @@ type Image struct {
 type Resolver interface {
 	// Image は、本文の画像をキットの画像のファイル名（<id>.<ext>）に結びます。alt は画像の説明
 	// （WXRの代替テキスト等から決めた物。仮の説明なら空）で、空でなければ本文の alt より優先します（計画10.6の順）。
-	Image(img Image) (file, alt string, ok bool)
+	// fromCaption は、alt がキャプションから来たかです。表のセルには、その alt を書きません（計画13.2）。
+	Image(img Image) (file, alt string, fromCaption, ok bool)
 	// Link は、古いサイトの中へのリンクを新しいURLに書き換えます。古いサイトの外なら、そのまま返します。
 	// internal は古いサイトの中だったか、ok は移行先が見つかったかです。
 	Link(href string) (out string, internal, ok bool)
@@ -443,10 +444,14 @@ func (c *converter) image(n *html.Node) {
 	if len(c.figure) > 0 {
 		img.Caption = c.figure[len(c.figure)-1] // いちばん内側の figure の文字
 	}
-	if file, alt, ok := c.res.Image(img); ok {
+	cellText := img.Alt // 表のセルに、画像の代わりに書く文字。キャプションは figure の段落に出るので入れない
+	if file, alt, fromCaption, ok := c.res.Image(img); ok {
 		img.File = file
 		if alt != "" {
 			img.Alt = alt
+			if !fromCaption {
+				cellText = alt
+			}
 		}
 	}
 	c.r.Images = append(c.r.Images, img)
@@ -455,7 +460,7 @@ func (c *converter) image(n *html.Node) {
 	}
 	if c.table != nil {
 		c.r.note("image_in_table")
-		c.add(inline{kind: "text", text: img.Alt}) // キャプションを書かない理由は、下の結べない画像と同じ
+		c.add(inline{kind: "text", text: cellText})
 		return
 	}
 	// 画像は常にそれだけの行にする（計画13.2）。リストの中なら項目とリストを閉じる

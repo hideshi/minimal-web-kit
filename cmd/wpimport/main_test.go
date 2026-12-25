@@ -13,9 +13,12 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
+	"minimal-web-kit/cmd/wpimport/convert"
+	"minimal-web-kit/cmd/wpimport/wxr"
 	"minimal-web-kit/features/media"
 	"minimal-web-kit/features/news"
 	"minimal-web-kit/features/pages"
@@ -338,6 +341,33 @@ func TestRun_WithoutMedia(t *testing.T) {
 	}
 	if !strings.Contains(string(fileHash(t, fx.path("r.md"))), "画像機能が無効") {
 		t.Error("report must say media is disabled")
+	}
+}
+
+// TestPlan_TableImageDescriptions は、表の中の取り込んだ画像の代わりにセルに書く文字を、説明の出どころごとに確かめる（計画13.2）。
+// キャプションから来た説明は書かず、WXRの代替テキストと本文の alt は書く。表の外では、キャプションを説明に使う（計画10.6）。
+func TestPlan_TableImageDescriptions(t *testing.T) {
+	attachment := func(id int64, alt string) wxr.Item {
+		name := strconv.FormatInt(id, 10) + ".jpg"
+		return wxr.Item{ID: id, Type: "attachment", AttachmentURL: "https://old.example.com/wp-content/uploads/" + name,
+			Meta: map[string]string{"_wp_attached_file": name, "_wp_attachment_image_alt": alt}}
+	}
+	content := `<figure><table><tr><td><img class="wp-image-1" alt=""></td><td><img class="wp-image-2" alt=""></td><td><img class="wp-image-3" alt="本文の説明"></td></tr></table>` +
+		`<figcaption>料金</figcaption></figure><figure><img class="wp-image-4" alt=""><figcaption>外観</figcaption></figure>`
+	exp := &wxr.Export{Items: []wxr.Item{attachment(1, ""), attachment(2, "登録の説明"), attachment(3, ""), attachment(4, ""),
+		{ID: 10, Type: "page", Status: "publish", Title: "料金", Slug: "price", Content: content}}}
+	p := newPlanner(exp, nil, nil, enabled{pages: true, media: true}, map[string]bool{}, func(string) error { return nil })
+	p.run()
+	for id, a := range p.attachments {
+		a.file = strings.Repeat("a", 31) + strconv.FormatInt(id, 10) + ".jpg"
+	}
+	r := convert.Convert(content, 10, convert.Page, resolver{p})
+	want := "|  | 登録の説明 | 本文の説明 |\n|---|---|---|\n\n料金\n\n![外観](/media/" + p.attachments[4].file + ")\n\n外観"
+	if r.Body != want {
+		t.Errorf("body\n got: %q\nwant: %q", r.Body, want)
+	}
+	if r.Notes["image_in_table"] != 3 {
+		t.Errorf("notes: %v", r.Notes)
 	}
 }
 

@@ -225,15 +225,15 @@ func (p *planner) saveBodies(ctx context.Context, k kit, categories map[string]i
 // resolver は、2段目の対応です。画像は取り込んだファイルに、古いサイトの中のリンクは移行先に結びます。
 type resolver struct{ p *planner }
 
-func (r resolver) Image(img convert.Image) (string, string, bool) {
+func (r resolver) Image(img convert.Image) (file, alt string, fromCaption, ok bool) {
 	a := r.p.attachments[r.p.attachmentFor(img)]
 	if a == nil || a.file == "" {
-		return "", "", false
+		return "", "", false, false
 	}
 	if a.placehold {
-		return a.file, "", true // 仮の説明は返さない（本文の alt・キャプションがあればそれを使う）
+		return a.file, "", false, true // 仮の説明は返さない（本文の alt・キャプションがあればそれを使う）
 	}
-	return a.file, a.alt, true
+	return a.file, a.alt, a.captioned, true
 }
 
 func (r resolver) Attachments(id int64) []int64     { return r.p.children[id] }
