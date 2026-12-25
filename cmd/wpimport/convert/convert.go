@@ -203,7 +203,16 @@ func galleryIDs(attrs map[string]string, postID int64, res Resolver) []int64 {
 type inline struct {
 	kind string // text・strong・link
 	text string
+	more []string // text に続く文字。継ぎ足すたびに全部を写さないようためておき、joined でつなぐ
 	href string
+}
+
+// joined は、ためた文字を text につないだ要素を返します。
+func (x inline) joined() inline {
+	if len(x.more) > 0 {
+		x.text, x.more = x.text+strings.Join(x.more, ""), nil
+	}
+	return x
 }
 
 type block struct {
@@ -446,9 +455,7 @@ func (c *converter) image(n *html.Node) {
 	}
 	if c.table != nil {
 		c.r.note("image_in_table")
-		if text := altText(img); text != "" {
-			c.add(inline{kind: "text", text: text})
-		}
+		c.add(inline{kind: "text", text: img.Alt}) // キャプションを書かない理由は、下の結べない画像と同じ
 		return
 	}
 	// 画像は常にそれだけの行にする（計画13.2）。リストの中なら項目とリストを閉じる
@@ -456,8 +463,9 @@ func (c *converter) image(n *html.Node) {
 	c.closeBlock()
 	if img.File == "" {
 		c.r.note("image_unresolved")
-		if text := altText(img); text != "" {
-			c.blocks = append(c.blocks, block{kind: "p", lines: [][]inline{{{kind: "text", text: text}}}})
+		// 代わりに書くのは alt だけ。キャプション（figure の中の文字）は、figure を歩く時に本文へ1回書くので、ここで書くと画像の数だけ重なる
+		if img.Alt != "" {
+			c.blocks = append(c.blocks, block{kind: "p", lines: [][]inline{{{kind: "text", text: img.Alt}}}})
 		}
 	} else {
 		c.blocks = append(c.blocks, block{kind: "image", image: img})
@@ -465,14 +473,6 @@ func (c *converter) image(n *html.Node) {
 	if len(listKinds) > 0 {
 		c.cur = &block{kind: listKinds[len(listKinds)-1]}
 	}
-}
-
-// altText は、画像を置けない所に代わりに書く文字です。
-func altText(img Image) string {
-	if img.Alt != "" {
-		return img.Alt
-	}
-	return img.Caption
 }
 
 func (c *converter) anchor(n *html.Node) {
@@ -583,7 +583,7 @@ func (c *converter) add(in inline) {
 		return
 	}
 	if c.link != nil {
-		c.link.text += in.text
+		c.link.more = append(c.link.more, in.text)
 		return
 	}
 	if c.strong > 0 && in.kind == "text" && strings.TrimSpace(in.text) != "" { // 強調とリンクが重なればリンクを優先する
@@ -608,9 +608,10 @@ func (c *converter) add(in inline) {
 	c.line = appendInline(c.line, in)
 }
 
+// appendInline は、並びの最後に要素を足します。最後と同じ種類の文字なら、1つの要素にまとめます。
 func appendInline(line []inline, in inline) []inline {
 	if n := len(line); n > 0 && line[n-1].kind == in.kind && in.kind != "link" {
-		line[n-1].text += in.text
+		line[n-1].more = append(line[n-1].more, in.text)
 		return line
 	}
 	return append(line, in)
@@ -620,7 +621,7 @@ func (c *converter) flushLink() {
 	if c.link == nil {
 		return
 	}
-	l := *c.link
+	l := c.link.joined()
 	c.link = nil
 	l.text = strings.Join(strings.Fields(l.text), " ") // リンクの文字の中の改行は空白にする
 	c.add(c.linkInline(l))
@@ -652,7 +653,7 @@ func (c *converter) linkInline(l inline) inline {
 
 func (c *converter) lineBreak() {
 	if c.link != nil {
-		c.link.text += " "
+		c.link.more = append(c.link.more, " ")
 		return
 	}
 	if c.table != nil {
@@ -716,11 +717,11 @@ func (c *converter) closeBlock() {
 	c.line = nil
 }
 
-// trimInlines は、並びの前後の空白を除き、空の要素を外します。
+// trimInlines は、作り終えた並びの文字をつなぎ、前後の空白を除き、空の要素を外します。
 func trimInlines(in []inline) []inline {
 	var out []inline
 	for _, x := range in {
-		if x.text != "" {
+		if x = x.joined(); x.text != "" {
 			out = append(out, x)
 		}
 	}

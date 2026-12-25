@@ -110,8 +110,13 @@ func imageAlt(img Image) string {
 	if alt == "" {
 		alt = PlaceholderAlt
 	}
-	if r := []rune(alt); len(r) > richtext.MaxAltRunes {
-		alt = string(r[:richtext.MaxAltRunes])
+	// 上限の字まで数えたら止める（同じ figure の画像は全文を分け合うので、全部を変えると画像の数の2乗の時間になる）
+	n := 0
+	for i := range alt {
+		if n == richtext.MaxAltRunes {
+			return string([]rune(alt[:i]))
+		}
+		n++
 	}
 	return alt
 }

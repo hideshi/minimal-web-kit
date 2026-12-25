@@ -139,6 +139,68 @@ func TestConvert_News(t *testing.T) {
 	}
 }
 
+// TestConvert_FigureTextOnce は、figure の中の文章が、画像の数や結べたかどうかによらず本文に1回だけ出て、
+// 置けなかった画像の件数が報告に残ることを確かめる（計画13.2）。
+func TestConvert_FigureTextOnce(t *testing.T) {
+	const (
+		found   = `<img class="wp-image-30" alt="">`
+		missing = `<img class="wp-image-99" alt="">`
+	)
+	long := strings.Repeat("長", 250)
+	for _, c := range []struct {
+		name, in, want      string
+		unresolved, inTable int
+	}{
+		{"one missing", "<figure>" + missing + "<figcaption>店の外観</figcaption></figure>", "店の外観", 1, 0},
+		{"many missing", "<figure>" + missing + missing + missing + "<figcaption>店の外観</figcaption></figure>", "店の外観", 3, 0},
+		{"text between", "<figure>前" + missing + "中" + missing + "後</figure>", "前\n\n中\n\n後", 2, 0},
+		{"missing with alt", `<figure><img class="wp-image-99" alt="絵">` + missing + "<figcaption>店の外観</figcaption></figure>", "絵\n\n店の外観", 2, 0},
+		{"shortcode", "[caption]" + missing + " 店の外観[/caption]", "店の外観", 1, 0},
+		{"link and strong", "<figure>" + missing + `<figcaption>店の<strong>外観</strong>と<a href="/a">地図</a></figcaption></figure>`, "店の**外観**と[地図](/a)", 1, 0},
+		{"no text", "<p>前</p><figure>" + missing + "</figure><p>後</p>", "前\n\n後", 1, 0},
+		// 結べた画像は、説明（alt）にキャプションを使う。段落としては1回だけ
+		{"mixed", "<figure>" + found + missing + found + missing + "<figcaption>店の外観</figcaption></figure>",
+			"![店の外観](/media/" + fileA + ")\n\n![店の外観](/media/" + fileA + ")\n\n店の外観", 2, 0},
+		{"mixed long", "<figure>" + missing + found + "<figcaption>" + long + "</figcaption></figure>",
+			"![" + long[:richtext.MaxAltRunes*len("長")] + "](/media/" + fileA + ")\n\n" + long, 1, 0},
+		{"nested figures", "<figure><figure>" + missing + "<figcaption>内</figcaption></figure>" + missing + "<figcaption>外</figcaption></figure>", "内\n\n外", 2, 0},
+		{"table", "<figure><table><tr><td>" + found + "</td><td>品</td></tr><tr><td>" + missing + "</td><td>値</td></tr></table><figcaption>料金</figcaption></figure>",
+			"|  | 品 |\n|---|---|\n|  | 値 |\n\n料金", 0, 2},
+		{"table with alt", `<figure><table><tr><td><img class="wp-image-30" alt="絵"></td><td>品</td></tr></table></figure>`, "| 絵 | 品 |\n|---|---|", 0, 1},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := Convert(c.in, 5, Page, fake{})
+			if r.Body != c.want {
+				t.Errorf("Convert(%q)\n got: %q\nwant: %q", c.in, r.Body, c.want)
+			}
+			if r.Notes["image_unresolved"] != c.unresolved || r.Notes["image_in_table"] != c.inTable {
+				t.Errorf("notes: %v, want unresolved %d, in table %d", r.Notes, c.unresolved, c.inTable)
+			}
+			if got, want := len(r.Images), strings.Count(c.in, "<img"); got != want {
+				t.Errorf("images: %d, want %d", got, want)
+			}
+		})
+	}
+}
+
+// TestConvert_TextPieces は、細かい要素に分かれた文字が、分かれていない時と同じ本文になることを確かめる。
+func TestConvert_TextPieces(t *testing.T) {
+	for _, c := range []struct{ pieces, whole string }{
+		{"<p><span> a</span><span> </span><em>b</em><span>c </span></p>", "<p> a bc </p>"},
+		{"<p><b>a</b><b>b</b> c<span>d</span></p>", "<p><b>ab</b> cd</p>"},
+		{`<p><a href="/x"><span>a</span> <span>b</span><br><em>c</em></a></p>`, `<p><a href="/x">a b c</a></p>`},
+		{"<ul><li><span>a</span><span>b</span><br>c</li></ul>", "<ul><li>ab c</li></ul>"},
+		{"<table><tr><td><span>a</span><span>b</span><br><i>c</i></td></tr></table>", "<table><tr><td>ab c</td></tr></table>"},
+	} {
+		for _, target := range []Target{Page, News} {
+			got, want := Convert(c.pieces, 5, target, fake{}).Body, Convert(c.whole, 5, target, fake{}).Body
+			if got != want || got == "" {
+				t.Errorf("%q (%d)\n got: %q\nwant: %q", c.pieces, target, got, want)
+			}
+		}
+	}
+}
+
 func TestConvert_Notes(t *testing.T) {
 	src := `<!-- wp:latest-posts /--><!-- wp:search {"label":"a > b"} /--><p>a<!--more-->b</p><script>x</script>[audio src="a.mp3"]` +
 		`<p><a href="https://old.example.com/missing/">消えた</a></p><img src="https://elsewhere.example/x.gif" alt="">` +
