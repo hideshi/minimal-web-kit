@@ -128,15 +128,47 @@ func (s shipping) state() string {
 	return features.MCPState("shipping", s.Methods, classes, s.Zones, rates)
 }
 
-// missing は、額が無くて送れない組み合わせの数です。
-func (s shipping) missing() int {
-	n := 0
+type missingCell struct {
+	Method int64
+	Cell   rateCell
+}
+
+// missingCells は、額が無くて送れない組み合わせです。
+func (s shipping) missingCells() map[missingCell]bool {
+	out := map[missingCell]bool{}
 	for _, m := range s.Methods {
-		if m.NeedsAddress {
-			n += len(s.Zones)*len(s.Classes) - len(s.Rates[m.ID])
+		if !m.NeedsAddress {
+			continue
+		}
+		for _, z := range s.Zones {
+			for _, c := range s.Classes {
+				if s.yenAt(m.ID, rateCell{z.ID, c.ID}) == nil {
+					out[missingCell{m.ID, rateCell{z.ID, c.ID}}] = true
+				}
+			}
 		}
 	}
-	return n
+	return out
+}
+
+func (s shipping) missing() int { return len(s.missingCells()) }
+
+// yenAt は、送料の表の1枠の額です。額が無ければ nil です。
+func (s shipping) yenAt(method int64, c rateCell) *int {
+	if yen, ok := s.Rates[method][c]; ok {
+		return &yen
+	}
+	return nil
+}
+
+// zoneOf は、都道府県の入っている地域の番号です。どこにも入っていなければ 0 です（作成中の地域は負の数）。
+func (s shipping) zoneOf(code int) int64 {
+	for _, z := range s.Zones {
+		if slices.Contains(z.Codes, code) {
+			return z.ID
+		}
+	}
+	return 0
 }
 
 func inputError(at, message string) error {
@@ -437,11 +469,20 @@ type rateGroup struct {
 	Cells         []rateChange
 }
 
+// prefMove は、入る地域が変わった都道府県のうち、受け取り方と送料区分ごとの額が同じように変わるものです。
+// 額の枠（rateChange）は変わらなくても、買う人の送料は変わるので分けて数えます。
+type prefMove struct {
+	Method, Class string
+	Before, After *int
+	Codes         []int
+}
+
 type shippingDiff struct {
 	Classes []ShipClass
 	Zones   []ShipZone
 	Methods []ShipMethod
 	Rates   []rateGroup
+	Moves   []prefMove
 }
 
 // changed は、作るか変える行だけを返します。
@@ -461,19 +502,13 @@ func diffShipping(now, next shipping) shippingDiff {
 		Zones:   changed(now.Zones, next.Zones, func(a, b ShipZone) bool { return a.Name == b.Name && slices.Equal(a.Codes, b.Codes) }),
 		Methods: changed(now.Methods, next.Methods, func(a, b ShipMethod) bool { return a == b }),
 	}
-	yenAt := func(s shipping, m int64, c rateCell) *int {
-		if yen, ok := s.Rates[m][c]; ok {
-			return &yen
-		}
-		return nil
-	}
 	for _, m := range next.Methods {
 		for _, c := range next.Classes {
 			g := rateGroup{Method: m.Name, Class: c.Name}
 			for _, z := range next.Zones {
 				cell := rateCell{z.ID, c.ID}
-				before, after := yenAt(now, m.ID, cell), yenAt(next, m.ID, cell)
-				if (before == nil) != (after == nil) || (before != nil && *before != *after) {
+				before, after := now.yenAt(m.ID, cell), next.yenAt(m.ID, cell)
+				if !sameYen(before, after) {
 					g.Cells = append(g.Cells, rateChange{m.ID, cell, z.Name, before, after})
 				}
 			}
@@ -482,7 +517,36 @@ func diffShipping(now, next shipping) shippingDiff {
 			}
 		}
 	}
+	d.Moves = prefMoves(now, next)
 	return d
+}
+
+func sameYen(a, b *int) bool {
+	return (a == nil) == (b == nil) && (a == nil || *a == *b)
+}
+
+// prefMoves は、入る地域が変わった都道府県の、前からある受け取り方と送料区分での額の変化です。
+func prefMoves(now, next shipping) []prefMove {
+	var out []prefMove
+	for _, m := range now.Methods {
+		for _, c := range now.Classes {
+			first := len(out)
+			for _, p := range prefectures {
+				from, to := now.zoneOf(p.Code), next.zoneOf(p.Code)
+				before, after := now.yenAt(m.ID, rateCell{from, c.ID}), next.yenAt(m.ID, rateCell{to, c.ID})
+				if from == to || sameYen(before, after) {
+					continue
+				}
+				i := slices.IndexFunc(out[first:], func(o prefMove) bool { return sameYen(o.Before, before) && sameYen(o.After, after) })
+				if i < 0 {
+					out = append(out, prefMove{m.Name, c.Name, before, after, []int{p.Code}})
+					continue
+				}
+				out[first+i].Codes = append(out[first+i].Codes, p.Code)
+			}
+		}
+	}
+	return out
 }
 
 func (d shippingDiff) rateCount() int {
@@ -541,36 +605,75 @@ func (d shippingDiff) target() string {
 	return "対象: " + strings.Join(parts, "、")
 }
 
-// rateChanges は、送料の表の変更の要点です。クライアントは行の後ろを切ることがあるので、損や売り逃しになりやすいもの
-// （¥0になる、送れなくなる）を先に置きます。
-func (d shippingDiff) rateChanges() []string {
+// warnings は、確認の文の3行目の先頭に置く、損や売り逃しになりやすい変更です。クライアントは行の後ろを切ることがあるので、
+// 額や名前より先に置きます。
+func (d shippingDiff) warnings() []string {
 	zero, stopped := 0, 0
-	var added, before, after []int
-	var one string
 	for _, g := range d.Rates {
 		for _, c := range g.Cells {
-			switch {
-			case c.After == nil:
+			if c.After == nil {
 				stopped++
-				continue
-			case *c.After == 0:
+			} else if *c.After == 0 {
 				zero++
 			}
-			if c.Before == nil {
-				added = append(added, *c.After)
-				continue
-			}
-			before, after = append(before, *c.Before), append(after, *c.After)
-			one = fmt.Sprintf("送料 %s → %s（「%s」の「%s」・「%s」）", yen(*c.Before), yen(*c.After), g.Method, g.Class, c.Zone)
 		}
 	}
 	var out []string
+	if codes := d.movedTo(func(m prefMove) bool { return m.After == nil }); len(codes) > 0 {
+		out = append(out, "【送れなくなる都道府県 "+fewPrefs(codes)+"】")
+	}
+	if codes := d.movedTo(func(m prefMove) bool { return m.After != nil && *m.After == 0 }); len(codes) > 0 {
+		out = append(out, "【送料が¥0になる都道府県 "+fewPrefs(codes)+"】")
+	}
 	if zero > 0 {
 		out = append(out, fmt.Sprintf("【送料が¥0になる組み合わせ %d件】", zero))
 	}
 	if stopped > 0 {
 		out = append(out, fmt.Sprintf("【送れなくなる組み合わせ %d件】", stopped))
 	}
+	if codes := d.movedTo(func(m prefMove) bool { return m.Before != nil && m.After != nil && *m.After != 0 }); len(codes) > 0 {
+		out = append(out, "【地域が変わり送料が変わる都道府県 "+fewPrefs(codes)+"】")
+	}
+	return out
+}
+
+// movedTo は、地域が変わって額が変わる都道府県のうち、match に当たる組み合わせを持つものです。
+func (d shippingDiff) movedTo(match func(prefMove) bool) []int {
+	var codes []int
+	for _, m := range d.Moves {
+		if match(m) {
+			codes = append(codes, m.Codes...)
+		}
+	}
+	slices.Sort(codes)
+	return slices.Compact(codes)
+}
+
+// fewPrefs は、3つまでなら名前を、多ければ数を書きます。
+func fewPrefs(codes []int) string {
+	if len(codes) > 3 {
+		return fmt.Sprintf("%d件", len(codes))
+	}
+	return joinPrefs(codes, "・")
+}
+
+// rateChanges は、送料の表の額の変更の要点です。
+func (d shippingDiff) rateChanges() []string {
+	var added, before, after []int
+	var one string
+	for _, g := range d.Rates {
+		for _, c := range g.Cells {
+			switch {
+			case c.After == nil:
+			case c.Before == nil:
+				added = append(added, *c.After)
+			default:
+				before, after = append(before, *c.Before), append(after, *c.After)
+				one = fmt.Sprintf("送料 %s → %s（%sの%s・%s）", yen(*c.Before), yen(*c.After), features.MCPName(g.Method), features.MCPName(g.Class), features.MCPName(c.Zone))
+			}
+		}
+	}
+	var out []string
 	switch {
 	case len(after) == 1:
 		out = append(out, one)
@@ -585,55 +688,55 @@ func (d shippingDiff) rateChanges() []string {
 
 // describeShipping は、確認の文の3行目と本文を作ります。本文には、変わるものを省かずに全部書きます（MCP-INV-9）。
 func describeShipping(now, next shipping, d shippingDiff) (changes []string, details string) {
-	changes = d.rateChanges()
+	changes = append(d.warnings(), d.rateChanges()...)
 	var b strings.Builder
 	line := func(format string, args ...any) { fmt.Fprintf(&b, format+"\n", args...) }
 	for _, m := range d.Methods {
 		i := slices.IndexFunc(now.Methods, func(o ShipMethod) bool { return o.ID == m.ID })
 		if i < 0 {
-			changes = append(changes, "受け取り方「"+m.Name+"」を作成")
+			changes = append(changes, "受け取り方"+features.MCPName(m.Name)+"を作成")
 			how := "住所が要る、数え方: " + countingLabels[m.Counting]
 			if !m.NeedsAddress {
 				how = "住所は要らない、定額の送料: " + yen(m.FlatYen)
 			}
-			line("受け取り方の作成: 「%s」（%s、送料無料: %s）", m.Name, how, freeText(m.FreeFromYen))
+			line("受け取り方の作成: %s（%s、送料無料: %s）", features.MCPName(m.Name), how, freeText(m.FreeFromYen))
 			if m.Description != "" {
 				line("説明:\n%s", features.MCPQuote(m.Description))
 			}
 			continue
 		}
 		old := now.Methods[i]
-		line("受け取り方の編集: 「%s」", old.Name)
+		line("受け取り方の編集: %s", features.MCPName(old.Name))
 		change := func(label, before, after string) {
 			if before != after {
-				changes = append(changes, "「"+old.Name+"」の"+label+" "+before+" → "+after)
+				changes = append(changes, features.MCPName(old.Name)+"の"+label+" "+before+" → "+after)
 				line("%s: %s → %s", label, before, after)
 			}
 		}
 		change("定額の送料", yen(old.FlatYen), yen(m.FlatYen))
 		change("送料無料", freeText(old.FreeFromYen), freeText(m.FreeFromYen))
 		change("数え方", countingLabels[old.Counting], countingLabels[m.Counting])
-		change("名前", "「"+old.Name+"」", "「"+m.Name+"」")
+		change("名前", features.MCPName(old.Name), features.MCPName(m.Name))
 		if old.Description != m.Description {
-			changes = append(changes, "「"+old.Name+"」の説明")
+			changes = append(changes, features.MCPName(old.Name)+"の説明")
 			line("説明:\n%s", features.MCPQuote(m.Description))
 		}
 	}
 	for _, c := range d.Classes {
 		i := slices.IndexFunc(now.Classes, func(o ShipClass) bool { return o.ID == c.ID })
 		if i < 0 {
-			changes = append(changes, "送料区分「"+c.Name+"」を作成")
-			line("送料区分の作成: 「%s」（1箱に入る数: %s）", c.Name, perBoxText(c.PerBox))
+			changes = append(changes, "送料区分"+features.MCPName(c.Name)+"を作成")
+			line("送料区分の作成: %s（1箱に入る数: %s）", features.MCPName(c.Name), perBoxText(c.PerBox))
 			continue
 		}
 		old := now.Classes[i]
 		if old.PerBox != c.PerBox {
-			changes = append(changes, "「"+old.Name+"」の1箱に入る数 "+perBoxText(old.PerBox)+" → "+perBoxText(c.PerBox))
-			line("送料区分の編集: 「%s」の1箱に入る数: %s → %s", old.Name, perBoxText(old.PerBox), perBoxText(c.PerBox))
+			changes = append(changes, features.MCPName(old.Name)+"の1箱に入る数 "+perBoxText(old.PerBox)+" → "+perBoxText(c.PerBox))
+			line("送料区分の編集: %sの1箱に入る数: %s → %s", features.MCPName(old.Name), perBoxText(old.PerBox), perBoxText(c.PerBox))
 		}
 		if old.Name != c.Name {
 			changes = append(changes, "送料区分の改名")
-			line("送料区分の改名: 「%s」 → 「%s」", old.Name, c.Name)
+			line("送料区分の改名: %s → %s", features.MCPName(old.Name), features.MCPName(c.Name))
 		}
 	}
 	made := 0
@@ -641,15 +744,15 @@ func describeShipping(now, next shipping, d shippingDiff) (changes []string, det
 		i := slices.IndexFunc(now.Zones, func(o ShipZone) bool { return o.ID == z.ID })
 		if i < 0 {
 			made++
-			line("地域の作成: 「%s」 %s", z.Name, joinPrefs(z.Codes, "、"))
+			line("地域の作成: %s %s", features.MCPName(z.Name), joinPrefs(z.Codes, "、"))
 			continue
 		}
 		old := now.Zones[i]
 		if old.Name != z.Name {
-			line("地域の改名: 「%s」 → 「%s」", old.Name, z.Name)
+			line("地域の改名: %s → %s", features.MCPName(old.Name), features.MCPName(z.Name))
 		}
 		if !slices.Equal(old.Codes, z.Codes) {
-			line("地域の都道府県: 「%s」 %s → %s", z.Name, joinPrefs(old.Codes, "、"), joinPrefs(z.Codes, "、"))
+			line("地域の都道府県: %s %s → %s", features.MCPName(z.Name), joinPrefs(old.Codes, "、"), joinPrefs(z.Codes, "、"))
 		}
 	}
 	if made > 0 {
@@ -661,15 +764,27 @@ func describeShipping(now, next shipping, d shippingDiff) (changes []string, det
 	for _, g := range d.Rates {
 		cells := make([]string, 0, len(g.Cells))
 		for _, c := range g.Cells {
-			cells = append(cells, "「"+c.Zone+"」 "+rateText(c.Before)+" → "+rateText(c.After))
+			cells = append(cells, features.MCPName(c.Zone)+" "+rateText(c.Before)+" → "+rateText(c.After))
 		}
-		line("送料の表「%s」の「%s」: %s", g.Method, g.Class, strings.Join(cells, "、"))
+		line("送料の表%sの%s: %s", features.MCPName(g.Method), features.MCPName(g.Class), strings.Join(cells, "、"))
 	}
-	if n := next.missing(); n > 0 {
-		line("この変更の後も、額が無くて送れない組み合わせが%d件あります。", n)
+	for _, m := range d.Moves {
+		line("地域が変わる都道府県の送料 %sの%s: %s %s → %s", features.MCPName(m.Method), features.MCPName(m.Class), joinPrefs(m.Codes, "、"), rateText(m.Before), rateText(m.After))
 	}
-	if codes := missingPrefectures(next.Zones); len(codes) > 0 {
-		line("この変更の後も、どの地域にも入っていない都道府県（送れない）: %s", missingLabel(codes))
+	had, has := now.missingCells(), next.missingCells()
+	maps.DeleteFunc(has, func(c missingCell, _ bool) bool { return had[c] })
+	if len(has) > 0 {
+		line("この変更で、額が無くて送れない組み合わせが%d件増えます。", len(has))
+	}
+	if n := next.missing() - len(has); n > 0 {
+		line("前から、額が無くて送れない組み合わせが%d件あります。", n)
+	}
+	out, before := missingPrefectures(next.Zones), missingPrefectures(now.Zones)
+	if codes := slices.DeleteFunc(slices.Clone(out), func(c int) bool { return slices.Contains(before, c) }); len(codes) > 0 {
+		line("この変更で、どの地域にも入らなくなる都道府県（送れなくなる）: %s", missingLabel(codes))
+	}
+	if codes := slices.DeleteFunc(out, func(c int) bool { return !slices.Contains(before, c) }); len(codes) > 0 {
+		line("前から、どの地域にも入っていない都道府県（送れない）: %s", missingLabel(codes))
 	}
 	return changes, b.String()
 }
@@ -765,6 +880,9 @@ func (f *Feature) shippingUpdateTool() features.MCPTool {
 			var plan features.MCPPlan
 			var in shippingArgs
 			if err := features.MCPDecode(args, &in); err != nil {
+				return plan, err
+			}
+			if err := features.MCPNoNull("", args, "per_box", "free_from_yen", "yen_by_zone"); err != nil {
 				return plan, err
 			}
 			var now shipping

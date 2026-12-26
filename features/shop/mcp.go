@@ -201,7 +201,7 @@ func (e *catalogExtension) describe(ctx context.Context, out *features.CatalogMC
 	}
 	if before, after := name(now.ClassID), name(next.ClassID); before != after {
 		out.Changes = append(out.Changes, "送料区分")
-		out.Details += "送料区分: 「" + before + "」 → 「" + after + "」\n"
+		out.Details += "送料区分: " + features.MCPName(before) + " → " + features.MCPName(after) + "\n"
 	}
 	return nil
 }

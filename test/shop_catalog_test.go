@@ -308,7 +308,7 @@ func TestShopCatalog_MCPReadsSaleTermsAndKeepsThem(t *testing.T) {
 	if !strings.Contains(string(b), `"price_yen":5000`) {
 		t.Errorf("catalog_list lacks the price: %s", b)
 	}
-	// 一覧に足すのは価格と在庫だけ（design.md の DD-11）。
+	// 一覧に足すのは価格と在庫だけ（docs/domain/shop.md の SHOP-INV-4）。
 	for _, key := range []string{`"shipping_class"`, `"made_to_order"`, `"lead_time"`} {
 		if strings.Contains(string(b), key) {
 			t.Errorf("catalog_list returns %s, want the price and the stock only", key)
