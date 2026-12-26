@@ -1303,20 +1303,24 @@ select[aria-invalid="true"] {
   stroke: currentColor;
   stroke-width: 1.5;
 }
+/* 「メニュー」と「閉じる」を同じ場所に重ね、幅を長い方に揃える（開閉で幅が変わると、横に並べたリンクが動く）。
+   使わない方は visibility で隠し、読み上げにも出さない */
+.menu-label {
+  display: inline-grid;
+}
 .public-menu .menu-closed,
 .public-menu .menu-open {
+  grid-area: 1 / 1;
+  display: inline-flex;
   align-items: center;
   gap: 0.375rem;
 }
-.public-menu .menu-closed {
-  display: inline-flex;
-}
 .public-menu .menu-open,
 .public-menu[open] .menu-closed {
-  display: none;
+  visibility: hidden;
 }
 .public-menu[open] .menu-open {
-  display: inline-flex;
+  visibility: visible;
 }
 .public-menu-links {
   display: flex;

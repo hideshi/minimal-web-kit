@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -383,8 +384,20 @@ func TestPublicMenu(t *testing.T) {
 	}
 	evaluate[bool](t, b, summary+`.focus(); document.activeElement === `+summary)
 	mainTop := evaluate[float64](t, b, `document.querySelector('main').getBoundingClientRect().top`)
+	// 開閉で、開閉操作の大きさと位置が変わらず、読み上げの名前は今の表示だけになる。
+	const summaryBox = `(() => { const r = ` + summary + `.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].join(" ") })()`
+	closedBox := evaluate[string](t, b, summaryBox)
+	if got := toggleNames(t, b); !slices.Equal(got, []string{"メニュー"}) {
+		t.Fatalf("閉じた状態の読み上げの名前: %q", got)
+	}
 	b.press(t, "Enter")
 	b.waitFor(t, menu+`.open`)
+	if got := evaluate[string](t, b, summaryBox); got != closedBox {
+		t.Fatalf("メニュー開閉で開閉操作の大きさか位置が変わった: %s -> %s", closedBox, got)
+	}
+	if got := toggleNames(t, b); !slices.Equal(got, []string{"閉じる"}) {
+		t.Fatalf("開いた状態の読み上げの名前: %q", got)
+	}
 	if got := evaluate[float64](t, b, `document.querySelector('main').getBoundingClientRect().top`); got != mainTop {
 		t.Fatalf("メニュー開閉で本文が動いた: %v -> %v", mainTop, got)
 	}
@@ -403,7 +416,7 @@ func TestPublicMenu(t *testing.T) {
 	})()`) {
 		t.Fatal("タップの色や文字の選択が残る")
 	}
-	if !evaluate[bool](t, b, `(() => { const icons=[...document.querySelectorAll('.public-menu summary svg')]; return icons.length===2 && icons.every(e=>e.getAttribute('aria-hidden')==='true') && getComputedStyle(document.querySelector('.menu-open')).display!=='none' && getComputedStyle(document.querySelector('.menu-closed')).display==='none'; })()`) {
+	if !evaluate[bool](t, b, `(() => { const icons=[...document.querySelectorAll('.public-menu summary svg')]; return icons.length===2 && icons.every(e=>e.getAttribute('aria-hidden')==='true') && getComputedStyle(document.querySelector('.menu-open')).visibility==='visible' && getComputedStyle(document.querySelector('.menu-closed')).visibility==='hidden'; })()`) {
 		t.Fatal("アイコンまたは開閉表示が不正")
 	}
 
@@ -524,4 +537,33 @@ func TestPublicMenu(t *testing.T) {
 		}
 	}
 	b.noErrors(t)
+}
+
+// toggleNames は、公開メニューの開閉操作（summary）の読み上げの名前を返します。
+func toggleNames(t *testing.T, b *browser) []string {
+	t.Helper()
+	var names []string
+	b.do(t, chromedp.Func(func(ctx context.Context, target *chromedp.Target) error {
+		tree, err := cdp.Call(ctx, target, accessibility.GetFullAXTree, accessibility.GetFullAXTreeParams{})
+		if err != nil {
+			return err
+		}
+		for _, n := range tree.Nodes {
+			if n.Ignored || n.Name == nil || n.Role == nil {
+				continue
+			}
+			var name, role string
+			if err := json.Unmarshal(n.Name.Value, &name); err != nil {
+				return err
+			}
+			if err := json.Unmarshal(n.Role.Value, &role); err != nil {
+				return err
+			}
+			if role == "DisclosureTriangle" {
+				names = append(names, name)
+			}
+		}
+		return nil
+	}))
+	return names
 }
