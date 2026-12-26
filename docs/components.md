@@ -127,6 +127,7 @@ func (f *Feature) handleSave(w http.ResponseWriter, r *http.Request) {
 | 入力 | `form-group`、`field-hint`、`field-error` | 直接書くより、部品の `field` を使う |
 | ページ送り | `pagination` | 部品の `pagination` を使う |
 | 区切り | `section`、`section-header`、`section-lead` | LP等の大きな区切り |
+| 写して使う値 | `select-all` | 1回押すと全体が選ばれる文字（注文の詳細のメールアドレス等）。JavaScript を使わずにコピーしやすくする |
 | 読み上げ専用 | `visually-hidden` | 画面には出さず、読み上げソフトにだけ伝える文字（表の中の入力欄のラベル等） |
 | 開閉 | `faq-list`、`faq-item`、`faq-answer` | `<details>` と組み合わせる |
 

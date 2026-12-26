@@ -647,7 +647,7 @@ SQLite。`PRAGMA foreign_keys = ON` を前提にする（Core の前提と同じ
 - 通貨: `adaptive_pricing.enabled = false`。円の合計のまま払ってもらい、Stripe の管理画面の設定に任せない（有効だと、海外からの購入者に、2〜4%の換算の手数料を含む現地の通貨の額が出る。PS-49）。
 - メールアドレスは Stripe の画面で入れてもらう（承諾等の通知と出荷の知らせの宛先）。
 - `custom_text.submit`（支払いのボタンの近く）に引渡時期（住所の要らない受け取り方では受け取り方の説明。SHOP-INV-58）と、撤回・返品の条件のページ（S-13）への案内を入れる（screens.md の「上流へ返すもの」の答え。文は DD-13 の「Stripe の決済の画面に出す文」）。
-- `success_url` は `{SITE_URL}/shop/thanks?session_id={CHECKOUT_SESSION_ID}`、`cancel_url` は `{SITE_URL}/cart`（S-14）。
+- `success_url` は `{SITE_URL}/shop/thanks?session_id={CHECKOUT_SESSION_ID}`、`cancel_url` は `{SITE_URL}/cart?back=1`（S-14）。`back=1` で開いたカートは、その所有者の決済待ちの注文から、受け取り方と都道府県を選んだ状態で出す（同意は付けない）。Stripe へ渡す値を増やさないため、選んだ番号は `cancel_url` に載せない。
 - 電話番号は `phone_number_collection.enabled = true` で、Stripe の画面で入れてもらう（Q-5。SCR-8 で出す。レビューの D-3）。
 - 送り状番号は Stripe に書かない（PS-22 の `shipping` を使わない）。外へ送る値を増やさないため（承認境界3を広げない）。
 

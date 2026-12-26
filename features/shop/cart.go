@@ -349,7 +349,17 @@ func (v *cartView) focus(failures []checkoutFailure) {
 // handleCart は、カートの画面を出します（GET /cart）。Cookie が無ければ空のカートで、セッションを作りません（SHOP-INV-8）。
 // 不変条件: SHOP-INV-7、SHOP-INV-8
 func (f *Feature) handleCart(w http.ResponseWriter, r *http.Request) {
-	f.showCart(w, r, http.StatusOK, nil, cartMessages.From(r), "", choiceFromQuery(r.URL.Query()))
+	q := r.URL.Query()
+	choice := choiceFromQuery(q)
+	if owner := web.GetOwnerID(r.Context()); owner != "" && q.Get("back") == "1" {
+		// 決済の画面から支払わずに戻った。選び直さなくてよいように、決済待ちの注文から戻す（同意は戻さない）
+		var err error
+		if choice, err = f.store.PendingChoice(r.Context(), string(owner)); err != nil {
+			f.cartFail(w, err)
+			return
+		}
+	}
+	f.showCart(w, r, http.StatusOK, nil, cartMessages.From(r), "", choice)
 }
 
 // showCart は、カートの画面を出します。over は上限を超えた行（あれば、行のエラーを出す）です。

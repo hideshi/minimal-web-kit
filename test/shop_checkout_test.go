@@ -453,7 +453,7 @@ func TestShopCheckout_StartsWithServerAmounts(t *testing.T) {
 		"metadata[order_number]":                 number,
 		"expires_at":                             strconv.FormatInt(e.now.Unix()+3600, 10),
 		"success_url":                            "https://shop.example.test/shop/thanks?session_id={CHECKOUT_SESSION_ID}",
-		"cancel_url":                             "https://shop.example.test/cart",
+		"cancel_url":                             "https://shop.example.test/cart?back=1",
 		"line_items[0][price_data][currency]":    "jpy",
 		"line_items[0][price_data][unit_amount]": "3000",
 		"line_items[0][price_data][product_data][name]":                   "試験の手袋",
@@ -1099,7 +1099,7 @@ func TestShopCheckout_CancelChangesNothing(t *testing.T) {
 	b.checkout(form)
 	cancel := e.stripe.lastCreate(t).form.Get("cancel_url")
 	u, _ := url.Parse(cancel)
-	if w := b.get(u.Path); w.Code != http.StatusOK {
+	if w := b.get(u.RequestURI()); w.Code != http.StatusOK {
 		t.Fatalf("cancel_url = %d", w.Code)
 	}
 	if lines := b.lines(); len(lines) != 1 || lines[e.it.A] != 1 {
@@ -1107,6 +1107,52 @@ func TestShopCheckout_CancelChangesNothing(t *testing.T) {
 	}
 	if e.pending() != 1 || e.count("SELECT count(*) FROM shop_orders WHERE status <> 'pending'") != 0 {
 		t.Error("the order changed")
+	}
+}
+
+// TestShopCheckout_BackKeepsChoice は、決済の画面から支払わずに戻ると、決済待ちの注文の受け取り方と都道府県が選ばれたままで、
+// 同意の印は付かず、そのままもう一度進めることを確かめます（TC-67）。印の無いカートと、ほかの人の画面には出しません。
+// 不変条件: SHOP-INV-24
+func TestShopCheckout_BackKeepsChoice(t *testing.T) {
+	e := newCheckoutShop(t, checkoutOpts{env: map[string]string{"SHOP_ACCEPTANCE_MAIL": "all"}})
+	b := e.browser()
+	b.add(e.it.A, "1")
+	_, form := b.ready("1", "13")
+	form.Set("consent", "1")
+	if w := b.checkout(form); w.Code != http.StatusSeeOther {
+		t.Fatalf("checkout = %d", w.Code)
+	}
+	u, _ := url.Parse(e.stripe.lastCreate(t).form.Get("cancel_url"))
+	chosen := func(b *shopBrowser, path string) url.Values {
+		t.Helper()
+		w := b.get(path)
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s = %d", path, w.Code)
+		}
+		return cartForm(t, w.Body.String())
+	}
+	got := chosen(b, u.RequestURI())
+	if got.Get("method") != "1" || got.Get("pref") != "13" || got.Get("consent") != "" {
+		t.Errorf("back = method %q, pref %q, consent %q", got.Get("method"), got.Get("pref"), got.Get("consent"))
+	}
+	if plain := chosen(b, "/cart"); plain.Get("method") != "" || plain.Get("pref") != "" {
+		t.Errorf("plain cart = method %q, pref %q", plain.Get("method"), plain.Get("pref"))
+	}
+	other := e.browser()
+	other.add(e.it.A, "1")
+	if o := chosen(other, u.RequestURI()); o.Get("method") != "" || o.Get("pref") != "" {
+		t.Errorf("another owner = method %q, pref %q", o.Get("method"), o.Get("pref"))
+	}
+	got.Set("consent", "1")
+	if w := b.checkout(got); w.Code != http.StatusSeeOther {
+		t.Errorf("second checkout = %d", w.Code)
+	}
+	// 戻る前に受け取り方が無くなっていたら、選んでいない扱いにする
+	if _, err := e.run.db.Exec(`UPDATE shop_methods SET name = '改めた便' WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	if gone := chosen(b, u.RequestURI()); gone.Get("method") != "" {
+		t.Errorf("renamed method = %q", gone.Get("method"))
 	}
 }
 

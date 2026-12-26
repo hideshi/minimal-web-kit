@@ -1380,6 +1380,12 @@ select[aria-invalid="true"] {
   }
 }
 
+/* 1回押すと全体が選ばれる文字（写して使う値）。JavaScript を使わずにコピーしやすくする */
+.select-all {
+  -webkit-user-select: all;
+  user-select: all;
+}
+
 /* アクセス解析の同意の案内。本文に重ねず、ページの先頭に置く */
 .consent {
   background: var(--color-surface);

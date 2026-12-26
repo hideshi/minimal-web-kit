@@ -269,6 +269,20 @@ func (s *Store) OwnOrder(ctx context.Context, owner, sessionID string, paidAfter
 	return o, true, rows.Err()
 }
 
+// PendingChoice は、所有者の決済待ちの注文で選んだ受け取り方と都道府県です。注文が無いか、同じ名前の受け取り方が今は無ければ、
+// その分は選んでいない扱いにします。同意は返しません（本人がその画面で付けた印だけを使う。CR-1）。
+// 不変条件: SHOP-INV-24
+func (s *Store) PendingChoice(ctx context.Context, owner string) (cartChoice, error) {
+	var c cartChoice
+	err := s.db.QueryRowContext(ctx, `SELECT COALESCE(m.id, 0), COALESCE(o.pref_code, 0)
+		FROM shop_orders o LEFT JOIN shop_methods m ON m.name = o.method_name
+		WHERE o.owner_id = ? AND o.status = 'pending'`, owner).Scan(&c.MethodID, &c.Pref)
+	if errors.Is(err, sql.ErrNoRows) {
+		return cartChoice{}, nil
+	}
+	return c, err
+}
+
 // takeOrderedFromCart は、所有者のカートから、注文した商品と数量の分だけを減らします。決済の画面を開いた後に足した商品と、
 // 注文より多い数は残します（Q-57）。注文した数以下の行は消します。
 // 不変条件: SHOP-INV-27
