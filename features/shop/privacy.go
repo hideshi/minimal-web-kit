@@ -61,11 +61,15 @@ func (f *Feature) PrivacyNotices() []web.PrivacyNotice {
 			items += "、運送会社と送り状番号"
 		}
 		service := mailServiceName(f.cfg.mail.provider)
+		kept := service + " での保存は、そのサービスの決まりによります"
+		if f.cfg.mail.provider == providerGmail { // 送ったメールは、差出人のアカウントに残る（PS-54）
+			kept = "送ったメールは、当サイトの Gmail の「送信済みメール」に残ります。Google での保存は、Google の決まりによります"
+		}
 		rows = append(rows, web.PrivacyRow{
 			Kind:      "メールの送信（送信サービスの " + service + " に渡します）",
 			Items:     items + "など）",
 			Purpose:   "同意をいただいたご注文に、" + strings.Join(mails, "と") + "を送るため",
-			Retention: "このサイトのデータベースには、メールアドレスとメールの中身を保存しません。" + service + " での保存は、そのサービスの決まりによります",
+			Retention: "このサイトのデータベースには、メールアドレスとメールの中身を保存しません。" + kept,
 		})
 	}
 	return []web.PrivacyNotice{{
@@ -87,8 +91,11 @@ func retentionText(days int64) string {
 
 // mailServiceName は、お客さんに示す送信サービスの名前です。
 func mailServiceName(provider string) string {
-	if provider == providerCloudflare {
+	switch provider {
+	case providerCloudflare:
 		return "Cloudflare Email Service"
+	case providerGmail:
+		return "Gmail（Google）"
 	}
 	return "SendGrid"
 }

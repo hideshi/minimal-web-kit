@@ -29,7 +29,7 @@ const (
 // メールの送信の失敗の種類（L-10 の kind。shop_mails の last_failure にも残す）。
 const (
 	mailTemporary   = "temporary"            // 時間をおいて送り直す
-	mailRateLimited = "rate_limited"         // 送信サービスが待ち時間を示した（429）。その時間より早く送り直さない
+	mailRateLimited = "rate_limited"         // 送信サービスが待ち時間を示したか（429）、Gmail の1日の上限に達した。その時間より早く送り直さない
 	mailPermanent   = "permanent"            // 送り直さない
 	mailUndelivered = "undelivered"          // 送信サービスが、宛先に届かなかったと示した。送り直さない
 	mailUnreadable  = "recipient_unreadable" // 宛先を Stripe から読めない（時間をおいて送り直す）

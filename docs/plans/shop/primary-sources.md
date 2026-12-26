@@ -16,6 +16,7 @@
 | Stripe の禁止・制限の業種の一覧 | 外部のサービスの利用規約・利用条件 | 物販の機能で売る商品の種類 | Stripe サービス契約の全文（読んでいない。PS-29） |
 | Cloudflare Email Service（Email Sending の REST API） | 外部のシステムと利用条件 | 承諾等の通知を1通ずつ送る | Email Routing、Workers のバインディング、SMTP |
 | Twilio SendGrid（v3 Mail Send） | 外部のシステムと利用条件 | 承諾等の通知を1通ずつ送る | マーケティングのメール、予約送信、統計 |
+| Gmail の送信サーバー（`smtp.gmail.com`）とアプリパスワード | 外部のシステムと利用条件 | 承諾等の通知を1通ずつ送る | Gmail API、OAuth、Workspace の SMTP リレー |
 
 未施行の改正: e-Gov 法令 API v2 の改正の一覧（`/api/2/law_revisions/{法令ID}`）で、未施行の版（UnEnforced）を取り、下の項目が引く条文を今の版と比べた（2026-12-19）。
 
@@ -79,6 +80,11 @@
 | PS-47 | Stripe | Stripe の OpenAPI の仕様（`https://github.com/stripe/openapi` の `spec3.json`。版 `2026-09-30.endive`）の `checkout.session`。取得日 2026-12-21 | `collected_information`・`shipping_details`・`address.state` はどの段も null がありうる。最上位の `shipping_details` は無い。`state` の説明は ISO 3166-2 に触れるだけで、日本の都道府県の書き方は書かれていない。`payment_status` は `paid`・`unpaid`・`no_payment_required`、`payment_intent` は展開しなければ文字列の識別子か null | 確認済み（日本の `state` の書き方は未確認） |
 | PS-48 | Stripe | Stripe Docs「API keys」の「Access policies」。`https://docs.stripe.com/keys`。取得日 2026-12-24 | 「Configure access policies on all live-mode keys.」「If someone attempts a request using a key they can’t access, Stripe blocks the request and notifies you.」種類は IP addresses（IPv4 か CIDR）と Advanced（ASN、国、遮る出どころ） | 確認済み |
 | PS-49 | Stripe | Stripe の API の `POST /v1/checkout/sessions` の `adaptive_pricing.enabled`（Stripe の MCP で読んだ）と、Stripe Docs「Adaptive Pricing」。`https://docs.stripe.com/payments/currencies/localize-prices/adaptive-pricing`。取得日 2026-12-24 | 「Defaults to your dashboard setting」「Your customers pay: 2–4%」API が返す決済の画面の通貨は、作ったときの通貨のまま | 確認済み |
+| PS-50 | Gmail | Google for Developers「IMAP, POP, and SMTP for Gmail」。`https://developers.google.com/workspace/gmail/imap/imap-smtp`。Google Workspace Help「Send email from a printer, scanner, or app」。`https://knowledge.workspace.google.com/admin/gmail/send-email-from-a-printer-scanner-or-app`。取得日 2026-12-26（要約で読んだ） | 送信サーバーは `smtp.gmail.com`。465番は最初から TLS、587番は STARTTLS。利用者名は完全なメールアドレス、2段階認証が有効ならパスワードはアプリパスワード。Workspace のアカウントの上限は1日2,000通 | 確認済み |
+| PS-51 | Google アカウント | Google Account Help「Sign in with app passwords」。`https://support.google.com/accounts/answer/185833`。取得日 2026-12-26（要約で読んだ） | 16桁の値。2段階認証が要る。セキュリティキーだけの2段階認証、会社や学校などのアカウント、高度な保護機能のアカウントでは、選べないことがある。アカウントのパスワードを変えると全部取り消される。「aren't recommended and are unnecessary in most cases」 | 確認済み |
+| PS-52 | Gmail | Gmail Help「Limits for sending & getting mail」。`https://support.google.com/mail/answer/22839`。取得日 2026-12-26（要約で読んだ） | 「more than 500 emails sent in a day」で送れなくなり、「within 1 to 24 hours」で戻る | 確認済み |
+| PS-53 | Gmail | Google Workspace Help「Gmail SMTP errors and codes」（Last updated: 2026-12-03）。`https://knowledge.workspace.google.com/admin/support/troubleshooting/gmail-smtp-errors-and-codes`。取得日 2026-12-26（要約で読んだ） | 535「Username and Password not accepted.」、534「Application-specific password required.」、530「Authentication required.」、454 4.7.0「Too many sign-in attempts, try again later.」、550 5.4.5「Daily user sending limit exceeded.」、421 4.7.0・4.7.28、450 4.2.1、452 4.2.2、550 5.1.1、550 5.2.1、552 5.2.2、553 5.1.2・5.1.3 | 確認済み |
+| PS-54 | Gmail | 公式の文書では見つけられなかった（取得日 2026-12-26） | SMTP で送ったメールの写しが、差出人のアカウントの「送信済みメール」に残ること | 未確認（人が本物の Gmail で確かめる。[real-service-check.md](real-service-check.md) の B） |
 
 ## 抽出と縛る判断
 
@@ -102,7 +108,7 @@
 | PS-16 | 白色申告者は、書類5年、記帳制度に基づく帳簿7年 | 同上 | タックスアンサーの更新 |
 | PS-17 | 電子取引の取引情報は電磁的記録で保存する | 同上。Stripe の決済の記録と注文の記録のどちらを保存の対象にするかは運営者が決める（キットは判断しない） | 電子帳簿保存法の改正の公布 |
 | PS-18 | 個人データは、使う必要がなくなったら遅滞なく消すよう努める | 届け先の氏名・住所・連絡先をサイトに保存しない設計（AC-42）。メールアドレスは送信の後に捨てる | 個人情報保護法の改正の公布 |
-| PS-19 | 利用目的の範囲で取扱いを委託して渡すときは、第三者への提供に当たらない | メールアドレスと通知の中身を送信サービス（Cloudflare・SendGrid）へ渡すこと、プライバシーポリシーの記載（AC-45）。委託に当たるかの当てはめは運営者 | 同上 |
+| PS-19 | 利用目的の範囲で取扱いを委託して渡すときは、第三者への提供に当たらない | メールアドレスと通知の中身を送信サービス（Cloudflare・SendGrid・Gmail）へ渡すこと、プライバシーポリシーの記載（AC-45）。委託に当たるかの当てはめは運営者 | 同上 |
 | PS-20 | 明細は100行まで。送料の選択肢は5つまで。決済の画面の期限は30分〜24時間（既定24時間）。既定の画面は Stripe の画面（`hosted_page`）。日本の住所を集められる。電話番号を集められる。価格をその場で渡せる（`price_data`） | カートの行の上限（商品の数×3 では100を超えない。設計で上限を確かめる）。送料は計算した1つだけを渡す。注文の期限切れ（AC-35）。電話番号を取る（Q-5） | Stripe API の版の更新、半年ごと |
 | PS-21 | 決済の画面から届け先と連絡先を読める。完了・期限切れ・後から確定する支払いの出来事がある | 注文の状態の遷移と通知の受け口（AC-31、AC-35）。届け先は開いたときに読む（AC-38、AC-40）。後から確定する支払いはカードだけにして扱わない（やらないこと） | 同上 |
 | PS-22 | 支払いに運送会社と送り状 No. を書き込める | 送り状 No. を Stripe にも書くか（設計で決める。書くなら外部通信が増える） | 同上 |
@@ -133,10 +139,15 @@
 | PS-47 | 届け先の都道府県は `collected_information.shipping_details.address.state`。日本の書き方は仕様に無い | 要確認の印（AC-36）。日本語・ローマ字・ISO の番号を読む。人が Stripe のテスト環境で確かめる項目 | Stripe API の版の更新 |
 | PS-48 | 鍵を使える場所を、IPv4 アドレスか、事業者（ASN）と国で絞れる | 本番の手順書の鍵の準備（漏れた鍵をほかの場所から使わせない） | 同上 |
 | PS-49 | 現地の通貨で払えるようにする機能は、要求で止められ、省くと管理画面の設定に従う | 決済の作成の要求（円の合計のまま払ってもらう） | 同上 |
+| PS-50 | 任意のサーバーから、TLS とアプリパスワードで送れる | `features/shop/mail_gmail.go`（465番。差出人のアドレスで認証） | 文書の更新、半年ごと |
+| PS-51 | アプリパスワードは16文字で、パスワードを変えると取り消される | 起動時の形の検証、手順書（専用のアカウント、取り消されたとき） | 同上 |
+| PS-52 | 1日500通まで。1〜24時間で戻る | 上限のときの送り直しの間隔（6時間） | 同上 |
+| PS-53 | 応答の番号で、認証・上限・宛先・一時的な失敗を分けられる | `smtpFailure` の分け方 | 同上 |
+| PS-54 | 送ったメールの写しが、お店のアカウントに残る | `/privacy` と手順書の記載 | 人の確かめの後 |
 
 ## 利用規約との照らし合わせ
 
-こちらの使い方: 運営者が、キットの物販の機能を有効にし、自分のサーバー（Go）から Stripe・Cloudflare・SendGrid の API を、運営者の鍵で呼ぶ。お客さんが買った商品の決済を作り、支払いの後に承諾等の通知を1通送る。
+こちらの使い方: 運営者が、キットの物販の機能を有効にし、自分のサーバー（Go）から Stripe・Cloudflare・SendGrid の API と Gmail の送信サーバーを、運営者の鍵で呼ぶ。お客さんが買った商品の決済を作り、支払いの後に承諾等の通知を1通送る。
 
 | 規約・条件 | 照らし合わせ | 根拠 |
 |---|---|---|
@@ -145,6 +156,7 @@
 | Cloudflare Email Service の用途の制限 | 沿う（承諾等の通知は取引のメール） | PS-34 |
 | Cloudflare の製品ごとの利用規約 | 未確認（本文を読んでいない） | PS-34 |
 | Twilio Acceptable Use Policy | 沿う（同意を取ってから送る）。改定の日は未確認 | PS-37 |
+| Gmail の利用条件（プログラム ポリシー） | 未確認（本文を読んでいない。運営者が確かめる） | PS-50 |
 | Stripe のプライバシーポリシー（Link） | 判断が要る（Link を有効にするサイトのプライバシーポリシーの書き方。運営者が決める。Q-28） | PS-44 |
 
 未確認のうち、設計の分岐に影響するもの:
@@ -161,6 +173,7 @@
 | Stripe | 翻訳して隔離する（注文・状態はサイトのモデル。Stripe の識別子だけを持つ） | 公開。API の版で管理（`Stripe-Version`） | こちらが合わせる。版を固定して送る |
 | Cloudflare Email Service | 翻訳して隔離する（`internal/mail` の送り方の1つ） | 公開。public beta で、版の番号は無い | こちらが合わせる。ベータのため変わりやすい |
 | SendGrid | 翻訳して隔離する（同上） | 公開。v3 の API | こちらが合わせる |
+| Gmail | 翻訳して隔離する（同上） | 公開。SMTP（標準の規格） | こちらが合わせる |
 
 ## 照合の手順
 

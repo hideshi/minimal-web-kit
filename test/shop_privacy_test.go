@@ -83,10 +83,12 @@ func TestShopPrivacy_Notice(t *testing.T) {
 	}{
 		{"mail for made-to-order, kept without limit", nil,
 			[]string{"自動では消しません", "Cloudflare Email Service", "ご注文受付のお知らせ"},
-			[]string{"SendGrid", "発送のお知らせ", "Link", "日を過ぎた後に"}},
+			[]string{"SendGrid", "Gmail", "送信済みメール", "発送のお知らせ", "Link", "日を過ぎた後に"}},
 		{"both mails by SendGrid, 7 years, Link", map[string]string{"SHOP_ACCEPTANCE_MAIL": "all", "SHOP_SHIPMENT_MAIL": "on", "MAIL_PROVIDER": "sendgrid", "SHOP_ORDER_RETENTION_DAYS": "2555", "SHOP_STRIPE_LINK": "on"},
 			[]string{"最後の更新から約7年（2555日）を過ぎた後に", "お届け先と送料の確認が済んでいないご注文は、済むまで残します", "SendGrid", "ご注文受付のお知らせ", "発送のお知らせ", "Link"},
 			[]string{"Cloudflare", "自動では消しません"}},
+		{"mail by Gmail", map[string]string{"SHOP_ACCEPTANCE_MAIL": "all", "MAIL_PROVIDER": "gmail", "SHOP_MAIL_API_BASE": "", "MAIL_API_KEY_FILE": writeShopKey(t, t.TempDir(), "app-password", gmailPassword, 0o600)},
+			[]string{"Gmail（Google）", "ご注文受付のお知らせ", "送信済みメール"}, []string{"Cloudflare", "SendGrid"}},
 		{"shipment mail only", map[string]string{"SHOP_ACCEPTANCE_MAIL": "none", "SHOP_SHIPMENT_MAIL": "on"},
 			[]string{"Cloudflare Email Service", "発送のお知らせ"}, []string{"ご注文受付のお知らせ"}},
 		{"no mail", map[string]string{"SHOP_ACCEPTANCE_MAIL": "none", "MAIL_PROVIDER": ""},
