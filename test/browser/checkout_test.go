@@ -201,7 +201,10 @@ func TestCheckout_BackFromStripeChangesNothing(t *testing.T) {
 	_ = evaluate[any](t, b, pressCheckout)
 	b.waitFor(t, `location.href === "https://checkout.stripe.com/c/pay/cs_test_1"`)
 	b.do(t, chromedp.Click("#back"))
-	b.waitFor(t, `location.href === "`+f.origin+`/cart" && document.getElementById("cart-fields")`)
+	b.waitFor(t, `location.href === "`+f.origin+`/cart?back=1" && document.getElementById("cart-fields")`)
+	if !evaluate[bool](t, b, `document.querySelector('input[name="method"][value="1"]').checked && document.getElementById("cart-pref").value === "13" && !document.getElementById("cart-consent").checked`) {
+		t.Error("the choice was not kept, or the consent was")
+	}
 	if f.qty(f.glove) != 1 || f.qty(f.stick) != 1 {
 		t.Errorf("cart = glove %d, stick %d", f.qty(f.glove), f.qty(f.stick))
 	}

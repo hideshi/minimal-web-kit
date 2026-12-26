@@ -494,7 +494,7 @@ func (f *Feature) checkoutForm(o newOrder) url.Values {
 	v.Set("metadata[order_number]", o.Number)
 	v.Set("expires_at", strconv.FormatInt(o.ExpiresAt, 10))
 	v.Set("success_url", f.cfg.SiteURL+"/shop/thanks?session_id={CHECKOUT_SESSION_ID}")
-	v.Set("cancel_url", f.cfg.SiteURL+"/cart")
+	v.Set("cancel_url", f.cfg.SiteURL+"/cart?back=1") // 受け取り方と都道府県は載せず、handleCart が注文から読む
 	for i, l := range o.Lines {
 		p := "line_items[" + strconv.Itoa(i) + "]"
 		v.Set(p+"[price_data][currency]", "jpy")
