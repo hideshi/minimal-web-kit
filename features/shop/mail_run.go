@@ -96,11 +96,13 @@ func (f *Feature) RunMailOnce(ctx context.Context) error {
 }
 
 // mailFailure は、1通を送れなかったことです。Kind は L-10 の種類の語、Shared は残りの行でも同じになる失敗かです。
+// Blocked は、鍵か設定の誤りで、直すまでどの行も送れない相手（mail は送信サービス、stripe は宛先の読み取り）です。ほかの失敗では空です。
 type mailFailure struct {
-	Kind   string
-	Status int
-	Wait   time.Duration
-	Shared bool
+	Kind    string
+	Status  int
+	Wait    time.Duration
+	Shared  bool
+	Blocked string
 }
 
 // sendMail は、権利を取った1通を送り、結果を残します。stop は、残りの行でも同じになる失敗で、この回をやめることです。
@@ -118,6 +120,7 @@ func (f *Feature) sendMail(ctx context.Context, m mailJob) (stop bool, err error
 		if err := f.store.FinishMail(saving, m, "sent", "", now, now); err != nil {
 			return false, err
 		}
+		f.mailBlocked.Store(false)
 		f.logger.Info("shop mail sent", slog.String("order", m.Number), slog.String("mail", m.Kind), slog.Int("attempt", m.Attempt))
 		return false, nil
 	}
@@ -129,6 +132,10 @@ func (f *Feature) sendMail(ctx context.Context, m mailJob) (stop bool, err error
 		return false, err
 	}
 	f.logMailFailed(m, failure.Kind, failure.Status, status == "failed")
+	if failure.Blocked != "" && !f.mailBlocked.Swap(true) {
+		// 運営者への通知が数える。続く間は繰り返さず、1通でも送れたら次の誤りをまた知らせる。不変条件: SHOP-INV-90
+		f.logger.Error("shop mail blocked", slog.String("service", failure.Blocked), slog.Int("status", failure.Status))
+	}
 	return failure.Shared, nil
 }
 
@@ -142,6 +149,9 @@ func (f *Feature) deliverMail(ctx context.Context, o orderDetail, mail string) *
 		var e *stripeError
 		if errors.As(err, &e) {
 			failure.Status, failure.Shared = e.Status, sharedFailure(e.Kind)
+			if e.Kind == kindAuth {
+				failure.Blocked = "stripe"
+			}
 		}
 		return failure
 	}
@@ -161,7 +171,11 @@ func (f *Feature) deliverMail(ctx context.Context, o orderDetail, mail string) *
 		case e.Kind == mailUndelivered:
 			kind = mailUndelivered
 		}
-		return &mailFailure{Kind: kind, Status: e.Status, Wait: e.Wait, Shared: e.shared()}
+		failure := &mailFailure{Kind: kind, Status: e.Status, Wait: e.Wait, Shared: e.shared()}
+		if e.Kind == kindAuth || e.Status == http.StatusNotFound {
+			failure.Blocked = "mail"
+		}
+		return failure
 	}
 	return nil
 }

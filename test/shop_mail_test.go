@@ -515,6 +515,55 @@ func TestShopMail_StopsAtASharedFailure(t *testing.T) {
 	}
 }
 
+// TestShopMail_BlockedIsLoggedOnce は、鍵か設定の誤りでは最初の失敗で「shop mail blocked」を1行だけ残し、続く間は繰り返さず、
+// 直って送れた後にまた誤れば、もう1行残すことを確かめます。時間をおけば直る失敗と、1通だけの失敗では残しません。
+// 不変条件: SHOP-INV-90
+func TestShopMail_BlockedIsLoggedOnce(t *testing.T) {
+	const event = "shop mail blocked"
+	for _, status := range []int{503, 429, 400} {
+		e := newMailShop(t, nil, nil)
+		e.mail.set(func(f *fakeMail) { f.always = status })
+		e.waiting("T-OTHER")
+		e.runOnce()
+		if n := len(e.logLines(event)); n != 0 {
+			t.Errorf("%d: logged %d times", status, n)
+		}
+	}
+	for _, status := range []int{401, 403, 404} {
+		e := newMailShop(t, nil, nil)
+		fail := func(code int) { e.mail.set(func(f *fakeMail) { f.always = code }) }
+		run := func(want int) {
+			t.Helper()
+			e.now = e.now.Add(time.Hour)
+			e.runOnce()
+			lines := e.logLines(event)
+			if len(lines) != want {
+				t.Fatalf("%d: logged %d times, want %d", status, len(lines), want)
+			}
+			if !strings.Contains(lines[0], "service=mail") || !strings.Contains(lines[0], "status="+strconv.Itoa(status)) {
+				t.Errorf("line = %q", lines[0])
+			}
+		}
+		fail(status)
+		e.waiting("T-ONE")
+		run(1)
+		run(1)
+		fail(0)
+		run(1)
+		fail(status)
+		e.waiting("T-TWO")
+		run(2)
+	}
+	// 宛先を読む Stripe の鍵の誤りでも、メールは全部止まる
+	e := newMailShop(t, nil, nil)
+	e.stripe.set(func(f *fakeStripe) { f.readStatus = http.StatusUnauthorized })
+	e.waiting("T-STRIPE")
+	e.runOnce()
+	if lines := e.logLines(event); len(lines) != 1 || !strings.Contains(lines[0], "service=stripe") {
+		t.Errorf("stripe: %q", lines)
+	}
+}
+
 // TestShopMail_MarkedManual は、送信に失敗した注文で自分で知らせたことを記録すると、印が消え、注文の状態が変わらないことを確かめます（TC-159）。
 // 不変条件: SHOP-INV-62
 func TestShopMail_MarkedManual(t *testing.T) {

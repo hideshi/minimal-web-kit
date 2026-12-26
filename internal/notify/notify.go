@@ -45,6 +45,8 @@ const (
 	kindPanic
 	kindShopOrder
 	kindShopPaymentLost
+	kindShopMailFailed
+	kindShopMailBlocked
 	numKinds
 )
 
@@ -78,6 +80,8 @@ var rules = []rule{
 	{message: "panic recovered", kind: kindPanic},
 	{message: "shop order paid", kind: kindShopOrder},
 	{message: "shop payment without order", kind: kindShopPaymentLost},
+	{message: "shop mail failed", kind: kindShopMailFailed, attr: "final", value: "true"},
+	{message: "shop mail blocked", kind: kindShopMailBlocked},
 }
 
 // Messages は、拾うログの名前を返します。表の名前がコードに実在するかの試験に使います。
@@ -106,6 +110,8 @@ var immediate = map[kind]string{
 	kindPanic:              "予期しないエラーで処理が止まりました（%d件）。サーバーのログを確かめてください。",
 	kindShopOrder:          "注文の新着（%d件）。管理画面で確かめてください。",
 	kindShopPaymentLost:    "注文の無い支払いがありました（%d件）。Stripe の管理画面で確かめてください。",
+	kindShopMailFailed:     "注文に関するメールを送れませんでした（%d件）。管理画面の「注文の管理」で「送信に失敗」の注文を確かめ、お客さまに知らせてください。",
+	kindShopMailBlocked:    "注文に関するメールの送信が、設定か鍵の誤りで止まっています（%d件）。サーバーのログと、送信サービスか Stripe の鍵と設定を確かめてください。",
 }
 
 const (
@@ -286,10 +292,11 @@ func (n *Notifier) observe(r slog.Record, grouped bool) {
 	}
 }
 
+// hasAttr は、最上位の属性 key が、文字列か真偽の値 value かです。
 func hasAttr(r slog.Record, key, value string) bool {
 	found := false
 	r.Attrs(func(a slog.Attr) bool {
-		if a.Key == key && a.Value.Kind() == slog.KindString && a.Value.String() == value {
+		if a.Key == key && (a.Value.Kind() == slog.KindString || a.Value.Kind() == slog.KindBool) && a.Value.String() == value {
 			found = true
 			return false
 		}

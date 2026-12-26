@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"minimal-web-kit/features"
@@ -50,6 +51,8 @@ type Feature struct {
 	// mailer は、選んだ送信サービスの呼び手です。メールを送らない設定なら nil です。mailTimeout は試験が差し替えた時間切れ（0 なら既定）です。
 	mailer      *mailer
 	mailTimeout time.Duration
+	// mailBlocked は、鍵か設定の誤りでメールが止まっていることを、もう記録したかです（プロセスの中だけ。SHOP-INV-90）。
+	mailBlocked atomic.Bool
 	// checkoutLocks は、所有者ごとに決済の開始を1つずつにする排他です（SHOP-INV-55。プロセスの中だけ）。
 	// 使っている間だけ所有者の欄を持ち、使い終えたら消す（数が増え続けず、違う所有者どうしは待たない）
 	checkoutMu sync.Mutex
