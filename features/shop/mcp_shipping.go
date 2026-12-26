@@ -329,7 +329,7 @@ func overlayZones(now shipping, next *shipping, in shippingArgs) error {
 	for _, z := range next.Zones {
 		for _, c := range z.Codes {
 			if other, taken := owner[c]; taken {
-				return inputError("zones", prefectureName(c)+"が2つの地域（「"+other+"」と「"+z.Name+"」）に入ります。1つの地域だけに入れてください。移すときは、元の地域の prefectures も同じ呼び出しで直してください。")
+				return inputError("zones", prefectureName(c)+"が2つの地域（"+features.MCPName(other)+"と"+features.MCPName(z.Name)+"）に入ります。1つの地域だけに入れてください。移すときは、元の地域の prefectures も同じ呼び出しで直してください。")
 			}
 			owner[c] = z.Name
 		}

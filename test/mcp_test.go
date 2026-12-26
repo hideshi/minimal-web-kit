@@ -172,8 +172,13 @@ func (e *mcpEnv) ask(tool string, args map[string]any) (string, string) {
 	if r["resultType"] != "input_required" {
 		e.t.Fatalf("%s: %+v", tool, r)
 	}
-	message := r["inputRequests"].(map[string]any)["confirm"].(map[string]any)["params"].(map[string]any)["message"].(string)
-	return r["requestState"].(string), message
+	return r["requestState"].(string), confirmText(e.t, r)
+}
+
+// confirmText は、入力を求める応答から、利用者に見せる確認の文を返します。
+func confirmText(t *testing.T, r map[string]any) string {
+	t.Helper()
+	return r["inputRequests"].(map[string]any)["confirm"].(map[string]any)["params"].(map[string]any)["message"].(string)
 }
 
 func (e *mcpEnv) accept(tool string, args map[string]any, state string) map[string]any {
