@@ -296,7 +296,7 @@ func (f *Feature) HandleFallback(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
 	}
-	buf, err := f.render(r.Context(), w, p, "/"+p.Slug)
+	buf, err := f.render(w, r, p, "/"+p.Slug)
 	if err != nil {
 		f.logger.Error("pages render failed", slog.Int64("page_id", p.ID), slog.String("stage", err.Error()), web.RequestIDAttr(w))
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
@@ -320,7 +320,8 @@ const (
 
 // render は、公開中のページを描いた応答の本文を作ります。書き出す前に作るので、失敗しても応答は書きかけにならない。
 // canonical は、そのページの正規のパス（トップページなら /）。
-func (f *Feature) render(ctx context.Context, w http.ResponseWriter, p Page, canonical string) (*bytes.Buffer, error) {
+func (f *Feature) render(w http.ResponseWriter, r *http.Request, p Page, canonical string) (*bytes.Buffer, error) {
+	ctx := r.Context()
 	doc, err := richtext.ParseForPages(p.Body)
 	if err != nil {
 		// 保存のときに検査しているため、ここには来ない想定
@@ -341,6 +342,7 @@ func (f *Feature) render(ctx context.Context, w http.ResponseWriter, p Page, can
 		"Doc":           doc,
 	}
 	f.AddNavigation(data)
+	f.AddHeaderCounts(r, data)
 	f.AddAnalytics(w, data)
 	f.addOGImage(data, p, doc)
 	if f.layout != nil && f.layout.Data != nil {

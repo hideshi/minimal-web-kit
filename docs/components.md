@@ -63,7 +63,7 @@ func (f *Feature) handleSave(w http.ResponseWriter, r *http.Request) {
 |---|---|---|
 | `notice` | 文字列 | 完了メッセージ。`role="status"` で読み上げソフトに穏やかに伝える。空なら何も出さない |
 | `error` | 文字列 | 画面全体のエラー。`role="alert"` ですぐに伝える。空なら何も出さない |
-| `public-shell` の `public-header-extra` | 画面のデータの `HeaderLinks` | 機能がメニューの外に置くリンク（物販の「カート」）。サイト名の下に置き、メニューの開閉と独立して Tab で届く。今いるページに `aria-current`。リンクが無いサイトでは枠ごと出さない。利用者ごとの個数や中身は出さない |
+| `public-shell` の `public-header-extra` | 画面のデータの `HeaderLinks` | 機能がメニューの外に置くリンク（物販の「カート」）。サイト名の下に置き、メニューの開閉と独立して Tab で届く。今いるページに `aria-current`。リンクが無いサイトでは枠ごと出さない。閲覧者ごとの数は、下の「ヘッダーの数」 |
 | `public-menu` | 画面のデータ | 公開ページの共通メニュー。ホーム、`NavLinks`、有効な `Contact`、プライバシーポリシーを1組だけ描く。管理画面は対象外 |
 | `pagination` | `page.Page` | 前後のページへのリンクを `<nav aria-label>` で出す。検索の条件を残すときは `Params` に入れる。`rel="prev"`・`rel="next"` 付き。1ページだけなら何も出さない |
 | `field` | `form.Field` | ラベル・説明・エラーを入力欄に関連付ける（`for`、`aria-describedby`、`aria-invalid`）。`Required` なら「（必須）」、`Optional` なら「（任意）」を同じ見た目で表示する（ラベルの文字に直接書かない）。`Rows` が1以上なら複数行、`Options` があれば選択（`select`）、`Type: "checkbox"` なら単独のチェックボックス（`Checked`）。`Type: "file"` と `Accept` でファイルの選択。`LabelHidden` は表の中の欄のようにラベルを読み上げ専用にし、`Readonly` は登録URLのような表示用の値に使う。`Autofocus` は画面を開いたときにその欄へフォーカスを移す（明細の表で「行を足す」で足した行、誤りのある最初の欄。1画面に1つだけ）。ほかの画面から `#欄のID` で直接移ると、欄の名前と説明も見える所で止まる（`.form-group :target` の余白） |
@@ -86,6 +86,13 @@ func (f *Feature) handleSave(w http.ResponseWriter, r *http.Request) {
 **CSSとアイコンの読み込み**: 同梱のレイアウトは、枠の部品（`public-shell`・`admin-shell`）の中の `static-head` から読み込みます。共通部品は登録されるだけでレイアウトに自動では入らないため、枠を使わない自作のレイアウトでは `<head>` に `{{template "static-head"}}` を書きます。`/static/...` を直接書いたレイアウトも動きますが、版が付かず、CSSの更新が届くまでキャッシュの期間（10分。前段のCDNが引き上げることがある）だけ遅れます。テーマも読み込まれません。`/static/` の他のファイルは、`{{asset "js/combobox.js"}}` で版付きのURLにします。`asset` の引数は文字列だけで、`/static/` に無いファイルや文字列以外の引数は、実行しない分岐の中でも解析（`web.ParseWithComponents`・`web.ParsePage`）でエラーになります。版はファイルごとの中身のSHA-256の先頭12桁で、CSSを変えてもアイコンのURLは変わりません。
 
 **ヘッダーのリンク**: `features.HeaderLinkFeature` を実装した機能（物販）のリンクを、起動時に Core の画面と `web.PublicNavigation` を埋め込んだ機能（と Site）に配り、`AddNavigation(data)` が `HeaderLinks` に入れます。
+
+**ヘッダーの数**: `features.HeaderCountFeature` を実装した機能（物販）は、ヘッダーのリンクに閲覧者ごとの数を添えられます（「カート 3点」）。0のときは要素ごと出ません。
+
+- 出す画面: 機能は `web.PublicNavigation`（か `web.HeaderCountSlot`）を埋め込み、描画の前に `AddHeaderCounts(r, data)` を呼びます。`AddNavigation(data)` だけでは出ません。自作の公開の画面にも、この1行を足します。お問い合わせの画面は、Cookieを読まない約束（CONTACT-INV-1）のため呼びません。
+- 見た目: 要素は `<a href="/cart">カート<span class="public-header-count"> 3<span class="public-header-count-unit">点</span></span></a>` です。サイトのCSSは `public-header-count`（数と単位）と `public-header-count-unit`（単位）で整えます。単位を見せないときも、`display: none` ではなく `.visually-hidden` と同じ指定で隠し、読み上げに残します。
+- 枠の部品を使わない自作のレイアウトでは、`{{range .HeaderLinks}}` の中で `{{with headerCount $.HeaderCounts .Href}}{{.N}}{{.Unit}}{{end}}` と書きます。カートの画面で数量を変えたときにも数を直すには、リンクの枠に `id="public-header-extra"{{if $.HeaderSwap}} hx-swap-oob="true"{{end}}` を付けます。
+- キャッシュ: この機能が1つでも有効なサイトでは、HTMLの応答の `public` のキャッシュの指定を、経路の側（`noCacheHTML`）がまとめて `no-store` に替えます。CSS・画像・`sitemap.xml`・APIは変わりません。
 
 **公開メニュー**: 公開レイアウトのヘッダーで `{{template "public-menu" .}}` を呼びます。ヘッダーの内枠は `site-header-inner public-header`、部品のクラスは `public-nav`・`public-menu`・`public-menu-links`・`public-menu-policy` です。機能側は `web.PublicNavigation` を埋め込み、描画前に `AddNavigation(data)` を呼ぶと、起動時に配られた機能のリンクとお問い合わせ先が入ります。外部のお問い合わせには新しいタブの説明と `noopener noreferrer` を付けます。Siteのレイアウトも同じリンクを使い、トップ内の目次（`page-contents`）やGitHubへの案内は本文に置きます。以前の「開く階層がないのでメニューを折りたたまない」方針は、リンクが増えた狭い画面での移動を整理するため変更しました。
 

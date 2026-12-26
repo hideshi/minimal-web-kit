@@ -31,6 +31,7 @@ type Handler struct {
 	layout    *Layout
 	privacy   []PrivacyNotice
 	AnalyticsSlot
+	HeaderCountSlot
 	contact  *ContactLink
 	fallback http.Handler
 	taken    func(path string) bool
@@ -251,7 +252,11 @@ func (h *Handler) RoutesWithIsolated(rootHandler http.HandlerFunc, registerFeatu
 		}
 	}
 
-	handler = AccessLog(h.logger)(rootMux)
+	handler = rootMux
+	if h.counts != nil {
+		handler = noCacheHTML(handler)
+	}
+	handler = AccessLog(h.logger)(handler)
 	handler = maxBytesByRoute(rootMux, bodyLimits, defaultMaxBody)(handler)
 	handler = SecurityHeaders(handler)
 	if h.sm != nil && h.sm.secureFlag {
@@ -400,6 +405,7 @@ func (h *Handler) SetLayout(layout Layout) error {
 // {{template "confirm-actions" (confirm "/admin/x/1/delete" "/admin/x/1" .CSRFToken)}}
 // asset は /static/ のファイルの版付きの URL を作る: {{asset "js/combobox.js"}}（引数は文字列だけ。解析時に実在を確かめる）
 // navCurrent はナビのリンクの aria-current の値を返す（NavCurrent を参照）
+// headerCount はヘッダーのリンクに添える閲覧者ごとの数を返す（無ければ nil。HeaderCountSlot を参照）
 // siteName はサイトの名前（SITE_NAME。未設定なら minimal-web-kit）を返す
 // catalogLabel・catalogListLabel は公開ページに出すカタログの呼び名と、その一覧の呼び名（CATALOG_LABEL。未設定なら「カタログ」「カタログの一覧」）を返す
 var componentFuncs = template.FuncMap{
@@ -428,6 +434,7 @@ var componentFuncs = template.FuncMap{
 	"catalogLabel":     CatalogLabel,
 	"catalogListLabel": CatalogListLabel,
 	"navCurrent":       NavCurrent,
+	"headerCount":      headerCount,
 }
 
 // ParseWithComponents は、共通の画面部品（views/components.html の notice・error・pagination・field・choices・
@@ -494,6 +501,7 @@ func (h *Handler) handleIndex(w http.ResponseWriter, r *http.Request) {
 		"CSRFToken":     GetCSRFToken(r.Context()),
 	}
 	h.AddAnalytics(w, data)
+	h.AddHeaderCounts(r, data)
 	h.Render(w, "index.html", data)
 }
 
@@ -513,6 +521,7 @@ func (h *Handler) handlePrivacy(w http.ResponseWriter, r *http.Request, siteMode
 		"CSRFToken":     GetCSRFToken(r.Context()),
 	}
 	h.AddAnalytics(w, data)
+	h.AddHeaderCounts(r, data)
 	h.Render(w, "privacy.html", data)
 }
 
@@ -520,11 +529,13 @@ func (h *Handler) handleDeleteConfirm(w http.ResponseWriter, r *http.Request) {
 	ownerID := GetOwnerID(r.Context())
 	hasSession := ownerID != ""
 
-	h.Render(w, "confirm_delete.html", map[string]any{
+	data := map[string]any{
 		"Title":      "セッション破棄の確認",
 		"HasSession": hasSession,
 		"Confirm":    form.Confirm{Action: "/account/delete-all", Back: "/", CSRFToken: GetCSRFToken(r.Context()), Submit: "はい、破棄します"},
-	})
+	}
+	h.AddHeaderCounts(r, data)
+	h.Render(w, "confirm_delete.html", data)
 }
 
 func (h *Handler) handleDeleteAll(w http.ResponseWriter, r *http.Request) {

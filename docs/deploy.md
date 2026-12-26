@@ -456,6 +456,8 @@ MAIL_API_KEY_FILE=/etc/minimal-web-kit/mail-api-key
 
 「決済へ進む」（`/cart/checkout`）は、押すたびに Stripe を呼びます。サイトには、IP ごとの回数の上限がありません。連打や機械の送信は、リバースプロキシや CDN で抑えます（例: 同じ IP から `/cart/checkout` へ10秒に5回まで）。`/shop/stripe/webhook` は**絞りません**（6節の表）。カートと完了の案内（`/cart`・`/shop/`）は、前段でキャッシュさせません。
 
+公開ページのヘッダーに、お客さんごとのカートの点数が出ます。アプリはHTMLの応答を全部 `no-store` で返すので、**前段のCDNでHTMLをキャッシュする規則（Cloudflare の「Cache Everything」等）を作らないでください**。作ると、ほかの人の点数や古い点数が見えることがあります。CSS・画像・`sitemap.xml` のキャッシュは今までどおりです。公開ページもアプリに毎回届くので、確かめるには `curl -sI https://example.com/` で `Cache-Control: no-store` を見ます。
+
 ### Stripe Link
 
 Link は、カードと届け先を Stripe に保存し、次の買い物で自動で入れる、Stripe のサービスです。このキットは**既定で止めています**。カードのほかの支払い方法を足すものではなく、注文の処理も変わりません。

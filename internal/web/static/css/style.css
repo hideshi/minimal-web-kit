@@ -1263,6 +1263,11 @@ select[aria-invalid="true"] {
   min-height: 2.75rem;
   padding-block: 0.625rem;
 }
+/* リンクに添える、閲覧者ごとの数（物販の「カート 3点」）。0のときは要素ごと無い。 */
+.public-header-count {
+  font-weight: 700;
+  white-space: nowrap;
+}
 .public-nav {
   display: block;
   margin: 0;

@@ -149,6 +149,14 @@ func (s *Store) CartQuantity(ctx context.Context, owner string, itemID int64) (i
 	return n, err
 }
 
+// CartCount は、所有者のカートの数量の合計です。空なら0です。今は買えない行も、カートに残っている間は数えます。
+// 不変条件: SHOP-INV-7、SHOP-INV-12
+func (s *Store) CartCount(ctx context.Context, owner string) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT COALESCE(SUM(quantity), 0) FROM shop_cart_lines WHERE owner_id = ?`, owner).Scan(&n)
+	return n, err
+}
+
 // AddToCart は、所有者のカートに項目を qty 個足します。足して上限（1回の注文の上限か売れる数の小さい方）を超えるなら
 // 何も変えず limitError を返します。
 // 行の単価は、今の価格（この要求で見せた価格）にそろえます。

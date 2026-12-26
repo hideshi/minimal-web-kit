@@ -97,7 +97,7 @@ type NavLinkFeature interface {
 }
 
 // HeaderLinkFeature は、公開の画面のヘッダーで、メニューの外にリンクを置く機能が実装します（例: 物販の「カート」）。
-// リンクは起動時に決まり、利用者ごとに変えません（個数や中身を出さない。公開の画面をキャッシュできるようにするため）。
+// リンクは起動時に決まり、閲覧者ごとに変えません。閲覧者ごとの数を添えるなら HeaderCountFeature も実装します。
 type HeaderLinkFeature interface {
 	Feature
 	HeaderLinks() []web.NavLink
@@ -108,6 +108,20 @@ type HeaderLinkFeature interface {
 type HeaderLinkConsumer interface {
 	Feature
 	SetHeaderLinks(links []web.NavLink)
+}
+
+// HeaderCountFeature は、ヘッダーのリンクに閲覧者ごとの数を添える機能が実装します（例: 物販の「カート 3点」）。
+// 実装した機能が有効なサイトでは、公開の画面（HTML）を全部キャッシュさせなくなります。数だけを渡し、中身は渡しません。
+type HeaderCountFeature interface {
+	Feature
+	HeaderCounts() []web.HeaderCount
+}
+
+// HeaderCountConsumer は、公開の画面を描く機能が実装します（web.PublicNavigation か web.HeaderCountSlot を埋め込む）。
+// 数を出す画面は、描画の前に AddHeaderCounts(r, data) を呼びます。
+type HeaderCountConsumer interface {
+	Feature
+	SetHeaderCounts(counts *web.HeaderCounts)
 }
 
 // PrivacyFeature は、保存する情報を説明する機能が実装します。

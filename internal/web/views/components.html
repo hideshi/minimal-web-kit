@@ -249,7 +249,7 @@
     <div class="site-header-inner public-header">
       <div>
         {{block "site-brand" .}}<div class="site-title"><a href="/" class="brand-link">{{siteName}}</a></div>{{end}}
-        {{with .HeaderLinks}}<p class="public-header-extra">{{range .}}<a href="{{.Href}}"{{with navCurrent $.CanonicalPath .Href}} aria-current="{{.}}"{{end}}>{{.Label}}</a>{{end}}</p>{{end}}
+        {{with .HeaderLinks}}<p class="public-header-extra" id="public-header-extra"{{if $.HeaderSwap}} hx-swap-oob="true"{{end}}>{{range .}}<a href="{{.Href}}"{{with navCurrent $.CanonicalPath .Href}} aria-current="{{.}}"{{end}}>{{.Label}}{{with headerCount $.HeaderCounts .Href}}<span class="public-header-count"> {{.N}}<span class="public-header-count-unit">{{.Unit}}</span></span>{{end}}</a>{{end}}</p>{{end}}
       </div>
       {{template "public-menu" .}}
     </div>

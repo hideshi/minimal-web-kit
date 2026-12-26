@@ -22,7 +22,7 @@ func (f *Feature) isHome(slug string) bool { return f.homeSlug != "" && slug == 
 
 // ServeHomePage は、トップページのページが公開中なら / に描いて真を返します。無い・下書き・予約中と、描けない失敗のときは、
 // 何も書かずに偽を返し、Coreが今のトップを返します（500にしない）。失敗はページのIDと固定の分類だけを記録します。
-// Cookieは照合も発行もしない（Coreが / をセッションに通さない。PAGES-INV-16）。
+// Cookieは照合も発行もしない（Coreが / をセッションに通さない。PAGES-INV-16。ヘッダーに数を出すサイトだけ、数のために読む）。
 func (f *Feature) ServeHomePage(w http.ResponseWriter, r *http.Request) bool {
 	if f.homeSlug == "" || f.store == nil {
 		return false
@@ -34,7 +34,7 @@ func (f *Feature) ServeHomePage(w http.ResponseWriter, r *http.Request) bool {
 		f.logger.Error("pages home load failed", web.RequestIDAttr(w))
 		return false
 	}
-	buf, err := f.render(r.Context(), w, p, "/")
+	buf, err := f.render(w, r, p, "/")
 	if err != nil {
 		f.logger.Error("pages home render failed", slog.Int64("page_id", p.ID), slog.String("stage", err.Error()), web.RequestIDAttr(w))
 		return false

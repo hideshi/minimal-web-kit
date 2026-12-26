@@ -52,7 +52,7 @@ stateDiagram-v2
 | CATALOG-INV-4 | 項目とタグ関連、拡張の値（物販の販売条件など、`CatalogExtension` の `SaveItem`）は同一トランザクションで保存し、失敗時は部分保存しない。拡張が保存の時に見つけた欄の誤り（開いた後に値が変わったなど）も、項目ごと取りやめて欄のエラーで返す | `Store.save`・`Store.write` |
 | CATALOG-INV-5 | 分類削除は項目を消さず、項目削除はその関連だけを消す。孤立した関連行を残さない | `DeleteClassification`・`Store.Delete`・`migration.sql` の外部キー |
 | CATALOG-INV-6 | 項目・カテゴリ・タグのIDを再利用せず、同種の正規化済み分類名は重複させない | `AUTOINCREMENT`・`UNIQUE` |
-| CATALOG-INV-7 | 公開閲覧で匿名セッションを照合・発行・消去せず、Cookieを追加しない | `RegisterIsolatedRoutes` |
+| CATALOG-INV-7 | 公開閲覧で匿名セッションを照合・発行・消去せず、Cookieを追加しない（例外: 物販が有効なときだけ、ヘッダーのカートの点数のために読む。SHOP-INV-12） | `RegisterIsolatedRoutes` |
 | CATALOG-INV-8 | 内容はCoreのGC・アカウント削除・機能無効化では削除しない | `migration.sql`（所有者の列を持たない） |
 | CATALOG-INV-9 | 内容・検索語・入力値をログやエラー文言に含めない | `Item.LogValue`・`Input.LogValue`・`Filter.LogValue` |
 | CATALOG-INV-10 | 一覧の通常HTMLと断片で公開判定と検索条件を共有し、JSなしでも全ての重要操作が可能 | `handleList`・`filterSQL` |

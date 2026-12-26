@@ -94,6 +94,25 @@ func (sm *SessionManager) ResolveOwner(next http.Handler) http.Handler {
 	})
 }
 
+// PeekOwner は、要求の閲覧者のOwnerIDを読むだけで返します。セッションが無いか失効していれば空です。
+// ResolveOwner と違い、Cookieの延長・消去も、最終アクセス日時の更新もしません（閲覧だけの画面で、書き込みと Set-Cookie を起こさないため）。
+// ResolveOwner を通った要求では、その結果を使います。
+func (sm *SessionManager) PeekOwner(r *http.Request) (store.OwnerID, error) {
+	if owner := GetOwnerID(r.Context()); owner != "" {
+		return owner, nil
+	}
+	cookie, err := r.Cookie(sessionCookieName)
+	if err != nil || cookie.Value == "" {
+		return "", nil
+	}
+	h := sha256.Sum256([]byte(cookie.Value))
+	owner, err := sm.store.PeekSessionOwner(r.Context(), hex.EncodeToString(h[:]))
+	if errors.Is(err, store.ErrNotFound) {
+		return "", nil
+	}
+	return owner, err
+}
+
 // EnsureSession はセッションが存在しない場合にのみ新規発行し、Cookieを設定してOwnerIDを返します。
 func (sm *SessionManager) EnsureSession(w http.ResponseWriter, r *http.Request) (store.OwnerID, string, error) {
 	if ownerID := GetOwnerID(r.Context()); ownerID != "" {

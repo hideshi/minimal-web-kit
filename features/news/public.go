@@ -54,8 +54,9 @@ func (f *Feature) SetLayout(layout web.Layout) error {
 }
 
 // render はテンプレートをバッファに描画してから送信します（途中失敗で壊れたHTMLを返さないため）。
-func (f *Feature) render(w http.ResponseWriter, page string, data map[string]any) {
+func (f *Feature) render(w http.ResponseWriter, r *http.Request, page string, data map[string]any) {
 	f.AddNavigation(data)
+	f.AddHeaderCounts(r, data)
 	f.AddAnalytics(w, data)
 	if f.layout != nil && f.layout.Data != nil {
 		f.layout.Data(data)
@@ -144,7 +145,7 @@ func (f *Feature) handleNewsList(w http.ResponseWriter, r *http.Request) {
 	}
 	data["Posts"] = posts
 	web.PublicCache(w, web.PublicCacheSeconds)
-	f.render(w, "news_list.html", data)
+	f.render(w, r, "news_list.html", data)
 }
 
 func (f *Feature) handleNewsShow(w http.ResponseWriter, r *http.Request) {
@@ -172,7 +173,7 @@ func (f *Feature) handleNewsShow(w http.ResponseWriter, r *http.Request) {
 		cover = images[post.CoverFile]
 	}
 	web.PublicCache(w, web.PublicCacheSeconds)
-	f.render(w, "news_show.html", map[string]any{
+	f.render(w, r, "news_show.html", map[string]any{
 		"Title":         post.Title,
 		"Cover":         cover,
 		"Description":   excerpt(post.Body, post.Title),

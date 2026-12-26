@@ -172,6 +172,9 @@ func change(id, value string) string {
 // idle は、htmx の送信が終わっていることです（送信中は送った要素に htmx-request が付く）。
 const idle = `!document.querySelector(".htmx-request")`
 
+// headerCart は、ヘッダーの「カート」のリンクの文字です（SHOP-INV-12）。
+const headerCart = `document.querySelector('header a[href="/cart"]').textContent`
+
 const totalCell = `[...document.querySelectorAll("#cart-total th")].find(th => th.textContent === "送料").nextElementSibling.textContent`
 
 // TestCartHTMX_RecalculatesWhenFieldsChange は、受け取り方・都道府県・数量・同意を変えると、ボタンを押さずに
@@ -194,6 +197,9 @@ func TestCartHTMX_RecalculatesWhenFieldsChange(t *testing.T) {
 	_ = evaluate[any](t, b, change("cart-pref", "13"))
 	b.waitFor(t, `(`+totalCell+`) === "¥800（東京都）"`)
 	b.waitFor(t, `document.getElementById("cart-status").textContent === "合計 ¥12,800（税込）・2点。送料: ¥800"`)
+	if got := evaluate[string](t, b, headerCart); got != "カート 2点" {
+		t.Errorf("header = %q", got)
+	}
 	if got := evaluate[string](t, b, `document.getElementById("cart-summary").textContent`); !strings.Contains(got, "合計 ¥12,800（税込）・2点") {
 		t.Errorf("summary = %q", got)
 	}
@@ -216,6 +222,9 @@ func TestCartHTMX_RecalculatesWhenFieldsChange(t *testing.T) {
 	if got := f.qty(f.glove); got != 3 {
 		t.Errorf("glove quantity = %d, want 3", got)
 	}
+	if got := evaluate[string](t, b, headerCart); got != "カート 4点" {
+		t.Errorf("header after the change = %q", got)
+	}
 	if strings.Contains(evaluate[string](t, b, `location.href`), "consent") {
 		t.Error("the consent is in the URL")
 	}
@@ -225,6 +234,9 @@ func TestCartHTMX_RecalculatesWhenFieldsChange(t *testing.T) {
 	b.waitFor(t, `!document.getElementById("`+qty+`")`)
 	_ = evaluate[any](t, b, change(fmt.Sprintf("qty-%d", f.stick), "0"))
 	b.waitFor(t, `document.body.textContent.includes("カートに商品はありません。")`)
+	if got := evaluate[string](t, b, headerCart); got != "カート" {
+		t.Errorf("header of the empty cart = %q", got)
+	}
 	b.noErrors(t)
 }
 

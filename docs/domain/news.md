@@ -90,7 +90,7 @@ stateDiagram-v2
 | NEWS-INV-3 | 記事のIDは、削除した後も再利用しない（APIの利用側の誤参照を防ぐ） | `news_posts` の AUTOINCREMENT |
 | NEWS-INV-4 | タイトルは改行とタブのない1〜200字、本文は50,000字以内の文章で、満たさない入力は保存しない | `normalizePost` |
 | NEWS-INV-5 | タイトル・本文はプレーンテキストとして扱い、HTMLは文字として表示する。本文で読む記法は行の中のリンク `[文字](URL)` だけで、URLは許可したもの（`https://` とサイト内のパス）だけをリンクにする | `html/template` の自動エスケープ（`template.HTML` を使わない）、`LinkLine`（[本文の書き方](../richtext.md) 7節） |
-| NEWS-INV-6 | 公開側は、Coreの匿名セッションのCookieを照合・発行・消去しない | 独立経路（`RegisterIsolatedRoutes`） |
+| NEWS-INV-6 | 公開側は、Coreの匿名セッションのCookieを照合・発行・消去しない（例外: 物販が有効なときだけ、ヘッダーのカートの点数のために読む。SHOP-INV-12） | 独立経路（`RegisterIsolatedRoutes`） |
 | NEWS-INV-7 | APIが返す項目は、公開用の `id`・`title`・`body`・`published_at`・`updated_at` だけ | `apiPost` |
 | NEWS-INV-8 | 別のオリジンからのAPIの読み取りは、`NEWS_CORS_ORIGINS` で許可した接続元だけに許す。既定は許可なし、資格情報は許可しない。`Vary: Origin` を付け、事前要求（OPTIONS）に答える。HTMLのページにはCORSのヘッダーを出さない | `LoadConfig`・APIのハンドラ |
 | NEWS-INV-9 | 管理側の画面と送信は、すべて管理者認証の `Page`・`Form`（ログイン・同一オリジン・CSRF）で守る。管理者認証が無ければ起動を止める | `registerPostAdminRoutes`・`registerCategoryAdminRoutes`、`internal/app` の `BuildRoutes` |

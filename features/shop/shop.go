@@ -2,6 +2,7 @@
 package shop
 
 import (
+	"context"
 	"database/sql"
 	"embed"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"minimal-web-kit/features"
+	"minimal-web-kit/internal/store"
 	"minimal-web-kit/internal/web"
 )
 
@@ -142,10 +144,18 @@ func (f *Feature) SetLayout(layout web.Layout) error {
 	return nil
 }
 
-// HeaderLinks は、公開の画面のヘッダーに「カート」のリンクだけを置きます。個数や中身は出しません（SHOP-INV-12）。
+// HeaderLinks は、公開の画面のヘッダーに「カート」のリンクを置きます。点数は HeaderCounts が添えます。
 // 不変条件: SHOP-INV-12
 func (*Feature) HeaderLinks() []web.NavLink {
 	return []web.NavLink{{Label: "カート", Href: "/cart"}}
+}
+
+// HeaderCounts は、「カート」のリンクに、閲覧者のカートの点数（数量の合計）を添えます。商品の名前や額は出しません。
+// 不変条件: SHOP-INV-12
+func (f *Feature) HeaderCounts() []web.HeaderCount {
+	return []web.HeaderCount{{Href: "/cart", Unit: "点", Read: func(ctx context.Context, owner store.OwnerID) (int, error) {
+		return f.store.CartCount(ctx, string(owner))
+	}}}
 }
 
 func (f *Feature) Name() string { return "shop" }

@@ -429,7 +429,7 @@ func (f *Feature) renderCart(w http.ResponseWriter, r *http.Request, p cartPage)
 	if len(lines) > 0 && p.notice == cartMessages[cartRemoved] {
 		removed, p.notice = p.notice, ""
 	}
-	data := map[string]any{"Title": "カート", "Cart": v, "Notice": p.notice, "Removed": removed, "FormError": p.formError, "Failures": p.failures, "HideCheckout": p.previousPaid, "Live": live, "Scripts": len(v.Rows) > 0}
+	data := map[string]any{"Title": "カート", "Cart": v, "Notice": p.notice, "Removed": removed, "FormError": p.formError, "Failures": p.failures, "HideCheckout": p.previousPaid, "Live": live, "HeaderSwap": live, "Scripts": len(v.Rows) > 0}
 	if live {
 		// 欄を変えたときの自動の計算し直しでは、入力の欄をサーバーから書き戻さない（送信中に変えた値と同意の印を消さない。Q-46 の案A）。
 		// 数量の欄を書き戻すのは、何も変えなかった応答（上限・形の誤り）だけ。保存したカートの数量を見せる
@@ -626,6 +626,7 @@ func (f *Feature) renderCartPage(w http.ResponseWriter, r *http.Request, status 
 		data["CanonicalPath"] = "/cart"
 	}
 	f.AddNavigation(data)
+	f.AddHeaderCounts(r, data)
 	if f.layout.Data != nil {
 		f.layout.Data(data)
 	}
