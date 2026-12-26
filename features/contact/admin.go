@@ -41,23 +41,39 @@ func (f *Feature) SetAdmin(admin features.Admin) error {
 	return nil
 }
 
-// AdminNavLinks は、管理画面のナビに「お問い合わせの管理」を、システム管理者にだけ出します（CONTACT-INV-3）。
+// AdminNavLinks は、管理画面のナビに「お問い合わせの管理」を、受信箱を開ける役割にだけ出します（CONTACT-INV-3）。
 func (f *Feature) AdminNavLinks() []web.NavLink {
-	return []web.NavLink{{Label: "お問い合わせの管理", Href: "/admin/contact", AdminOnly: true}}
+	return []web.NavLink{{Label: "お問い合わせの管理", Href: "/admin/contact", AdminOnly: !f.cfg.SiteAdminInbox}}
 }
 
-// registerAdmin は受信箱の経路を、システム管理者だけに許す AdminPage・AdminForm で登録します。
+// inboxPage は、受信箱の画面（GET）を、設定（CONTACT_ROLES）で開くことにした役割だけに守る包みです（CONTACT-INV-3）。
+func (f *Feature) inboxPage(next func(http.ResponseWriter, *http.Request, features.AdminSession)) http.HandlerFunc {
+	if f.cfg.SiteAdminInbox {
+		return f.admin.Page(next)
+	}
+	return f.admin.AdminPage(next)
+}
+
+// inboxAction は、受信箱の操作（POST）を inboxPage と同じ役割だけに守り、CSRFの値を確かめる包みです（CONTACT-INV-3）。
+func (f *Feature) inboxAction(next func(http.ResponseWriter, *http.Request, features.AdminSession)) http.HandlerFunc {
+	if f.cfg.SiteAdminInbox {
+		return f.admin.Form(next)
+	}
+	return f.admin.AdminForm(next)
+}
+
+// registerAdmin は受信箱の経路を登録します。削除を含む全部の経路を inboxPage か inboxAction に通します（CONTACT-INV-3）。
 // 経路は文字列のリテラルで書く（管理画面の検査が、ソースに書いた経路と登録された経路を突き合わせる）。
 func (f *Feature) registerAdmin(mux *web.IsolatedMux) {
-	mux.HandleFunc("GET /admin/contact", f.admin.AdminPage(f.handleList))
-	mux.HandleFunc("GET /admin/contact/all", f.admin.AdminPage(f.handleListAll))
-	mux.HandleFunc("GET /admin/contact/spam/delete", f.admin.AdminPage(f.handleSpamDeletePage))
-	mux.HandleFunc("POST /admin/contact/spam/delete", f.admin.AdminForm(f.handleSpamDelete))
-	mux.HandleFunc("GET /admin/contact/{id}", f.admin.AdminPage(f.handleShow))
-	mux.HandleFunc("POST /admin/contact/{id}/status", f.admin.AdminForm(f.handleStatus))
-	mux.HandleFunc("POST /admin/contact/{id}/note", f.admin.AdminForm(f.handleNote))
-	mux.HandleFunc("GET /admin/contact/{id}/delete", f.admin.AdminPage(f.handleDeletePage))
-	mux.HandleFunc("POST /admin/contact/{id}/delete", f.admin.AdminForm(f.handleDelete))
+	mux.HandleFunc("GET /admin/contact", f.inboxPage(f.handleList))
+	mux.HandleFunc("GET /admin/contact/all", f.inboxPage(f.handleListAll))
+	mux.HandleFunc("GET /admin/contact/spam/delete", f.inboxPage(f.handleSpamDeletePage))
+	mux.HandleFunc("POST /admin/contact/spam/delete", f.inboxAction(f.handleSpamDelete))
+	mux.HandleFunc("GET /admin/contact/{id}", f.inboxPage(f.handleShow))
+	mux.HandleFunc("POST /admin/contact/{id}/status", f.inboxAction(f.handleStatus))
+	mux.HandleFunc("POST /admin/contact/{id}/note", f.inboxAction(f.handleNote))
+	mux.HandleFunc("GET /admin/contact/{id}/delete", f.inboxPage(f.handleDeletePage))
+	mux.HandleFunc("POST /admin/contact/{id}/delete", f.inboxAction(f.handleDelete))
 }
 
 func (f *Feature) renderAdmin(w http.ResponseWriter, status int, name string, data map[string]any) {
