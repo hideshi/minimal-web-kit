@@ -177,6 +177,10 @@ func (f *Feature) Init(db *sql.DB) error {
 		// テスト用の鍵のまま公開すると、本物のカードで支払えない（Q-83）。鍵の値は出さない
 		f.logger.Warn("shop config_warning", slog.String("setting", "SHOP_STRIPE_SECRET_KEY_FILE"), slog.String("reason", "test mode key; real cards will be declined"))
 	}
+	if len(cfg.MailAllowedTo) > 0 {
+		// 本番に残ると、お客さんにお知らせが届かない。宛先の値は出さない
+		f.logger.Warn("shop config_warning", slog.String("setting", "SHOP_MAIL_ALLOWED_TO"), slog.String("reason", "set; order mail to any other address is not sent"))
+	}
 	if _, err := db.Exec(migrationSQL); err != nil {
 		return fmt.Errorf("shop migration: %w", err)
 	}

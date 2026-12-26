@@ -124,6 +124,13 @@ func (f *Feature) sendMail(ctx context.Context, m mailJob) (stop bool, err error
 		f.logger.Info("shop mail sent", slog.String("order", m.Number), slog.String("mail", m.Kind), slog.Int("attempt", m.Attempt))
 		return false, nil
 	}
+	if failure.Kind == mailRestricted {
+		if err := f.store.FinishMail(saving, m, "cancelled", mailRestricted, now, now); err != nil {
+			return false, err
+		}
+		f.logger.Info("shop mail withheld", slog.String("order", m.Number), slog.String("mail", m.Kind))
+		return false, nil
+	}
 	status, next := "failed", now
 	if (failure.Kind == mailTemporary || failure.Kind == mailRateLimited || failure.Kind == mailUnreadable) && m.Attempt < mailMaxAttempts {
 		status, next = "waiting", now+int64(max(mailRetryWaits[m.Attempt-1], failure.Wait)/time.Second)
@@ -154,6 +161,9 @@ func (f *Feature) deliverMail(ctx context.Context, o orderDetail, mail string) *
 			}
 		}
 		return failure
+	}
+	if !f.cfg.mayMail(to) { // 送信サービスにつなぐ前に止める。不変条件: SHOP-INV-91
+		return &mailFailure{Kind: mailRestricted}
 	}
 	message := acceptanceMessage
 	if mail == mailShipment {

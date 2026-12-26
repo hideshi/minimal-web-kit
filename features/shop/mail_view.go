@@ -81,6 +81,9 @@ func mailStatusLabel(m mailState, cancelled string) string {
 	case "manual":
 		return "手で知らせた"
 	}
+	if m.Failure == mailRestricted {
+		return "送っていません（テスト用の設定で、送る宛先を限っているため）"
+	}
 	return cancelled
 }
 

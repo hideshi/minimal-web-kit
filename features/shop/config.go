@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -55,6 +56,9 @@ type Config struct {
 	SiteAdminOrders bool
 	// RetentionDays は、終わった注文（発送済み・受け渡し済み・キャンセル）を、最後の更新から残す日数です（S-8。0 なら自動で消さない。SHOP-INV-49）。
 	RetentionDays int64
+	// MailAllowedTo は、メールを送ってよい宛先です（S-15。空なら、どの宛先にも送る）。試験のサイトのための設定で、ログには値を出しません。
+	// 不変条件: SHOP-INV-91
+	MailAllowedTo []string
 	keys          stripeKeys
 	mail          mailSettings
 }
@@ -72,6 +76,12 @@ func (c Config) sendsMail() bool { return c.AcceptanceMail != acceptanceNone || 
 // sendsAcceptance は、注文に承諾等の通知を送るかです（madeToOrder は、受注生産か、ご注文後に用意する行があるか。どちらも先に受け取って、送るまで日が空く）。
 func (c Config) sendsAcceptance(madeToOrder bool) bool {
 	return c.AcceptanceMail == acceptanceAll || (c.AcceptanceMail == acceptanceMadeToOrder && madeToOrder)
+}
+
+// mayMail は、宛先に送ってよいかです。大文字と小文字は区別しません。
+// 不変条件: SHOP-INV-91
+func (c Config) mayMail(to string) bool {
+	return len(c.MailAllowedTo) == 0 || slices.ContainsFunc(c.MailAllowedTo, func(a string) bool { return strings.EqualFold(a, to) })
 }
 
 // stripeKeys は Stripe の秘密鍵と Webhook の署名の秘密です。ログには値を出しません。
@@ -257,6 +267,15 @@ func (cfg *Config) loadMailSettings(getenv func(string) string) error {
 	} {
 		if s.value == "" || utf8.RuneCountInString(s.value) > maxSellerRunes || oneLine(s.value) != s.value {
 			return configError(s.name, "must be a one-line text of 1 to 200 characters when the shop sends mail")
+		}
+	}
+	if raw := strings.TrimSpace(getenv("SHOP_MAIL_ALLOWED_TO")); raw != "" {
+		for _, address := range strings.Split(raw, ",") {
+			address = strings.TrimSpace(address)
+			if !mailAddress(address) {
+				return configError("SHOP_MAIL_ALLOWED_TO", "must be comma-separated mail addresses")
+			}
+			cfg.MailAllowedTo = append(cfg.MailAllowedTo, address)
 		}
 	}
 	cfg.mail.provider = getenv("MAIL_PROVIDER")
