@@ -160,7 +160,7 @@ func runAgentClient(ctx context.Context, db *sql.DB, args []string, _ io.Reader,
 	fs.SetOutput(out)
 	create := fs.Bool("create", false, "register an AI agent client")
 	label := fs.String("label", "", "name shown on the consent screen")
-	redirect := fs.String("redirect", "", "loopback callback URL without a port (http://localhost/callback)")
+	redirect := fs.String("redirect", "", "loopback callback URL without a port (http://localhost/callback), or "+features.AgentRedirectClaudeAI)
 	client := fs.String("client", "", "client ID")
 	grant := fs.Bool("grant", false, "allow -account to use the client")
 	revoke := fs.Bool("revoke", false, "take the permission away from -account")

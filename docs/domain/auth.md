@@ -112,7 +112,7 @@ stateDiagram-v2
 | AUTH-INV-21 | パスキーを登録した直後にセッションを発行しない。登録トークンが有効なうちに、登録したパスキーでログインできるかを確かめさせる | `handleRegisterFinish` |
 | AUTH-INV-22 | エージェントのコードは一回限り・60秒で、クライアント・戻り先・`resource`・PKCEに結びつく。公開クライアントの `client_id` は秘密ではないので、これらがすべて一致した要求だけがコードの状態を変える。一致したうえでの再利用は、そのコードのトークンを取り消し、利用許可の世代は進めない。OIDCのコードの経路とは表を分ける | `ExchangeAgentCode` |
 | AUTH-INV-23 | エージェントのトークンは、発行時の世代と `resource` に固定する。要求ごとに今の世代と比べ、停止・削除・利用許可の取り消し・クライアントの停止で直ちに無効になる。確認できないときは無効と同じく実行させない。期限は発行から8時間で固定し、更新の手段を持たない | `VerifyAgentToken` |
-| AUTH-INV-24 | クライアントの種類は登録で決まる。秘密値の無い要求を公開クライアントとして扱わず、OIDCの連携先は `/agent/token` で使えず、公開クライアントはOIDCのログインに使えない。公開クライアントの戻り先は、登録と同じスキーム・ホスト・パスに限り、ポートだけ可変にする。不正な戻り先へは転送しない | `CreateAgentClient`・`LoginClient`・`agentRedirectMatches`・`authorize` |
+| AUTH-INV-24 | クライアントの種類は登録で決まる。秘密値の無い要求を公開クライアントとして扱わず、OIDCの連携先は `/agent/token` で使えず、公開クライアントはOIDCのログインに使えない。公開クライアントの戻り先に登録できるのは、手元のループバックのHTTPと、claude.ai の `https://claude.ai/api/mcp/auth_callback`（`features.AgentRedirectClaudeAI`）の1つだけ。ループバックは登録と同じスキーム・ホスト・パスに限り、ポートだけ可変にする。claude.ai は登録も要求も文字列の完全一致だけを通し、ほかのhttpsのURLは登録できない。不正な戻り先へは転送しない | `validAgentRedirect`・`CreateAgentClient`・`LoginClient`・`agentRedirectMatches`・`authorize` |
 | AUTH-INV-25 | エージェントの同意は、画面に出した要求だけを承認できる。Cookieの要求とフォームの要求が違えば、何も発行しない | `approve` |
 | AUTH-INV-26 | 一般ユーザーは、`AccountPage`・`AccountForm` の画面、自分のパスキーの管理、ログアウト、エージェントの接続の同意だけを使える。公開サイトの編集、アカウントの管理はできず、ナビにも出ない。MCPは `AllRoles` のツールだけを使える。`Page`・`Form` とMCPは許可の一覧で判定し、未知のロールも通さない。ロールを下げると、発行済みのエージェントのトークンも次の要求から狭まる | `CanManageSite`・`Known`・`siteOnly`・`handle`・`usable` |
 | AUTH-INV-27 | ロールの移行で、アカウント、参照する行、トリガーを失わず、削除済みのIDも再利用しない。旧称の `member` は `site_admin` に写す。移行の前に複製を作り、失敗したら元のままで起動を止める。外部キーを止めた接続はプールへ返さない | `migrateRoles`・`migrate`・`RebuildTable`・`setForeignKeys` |
@@ -122,6 +122,7 @@ stateDiagram-v2
 | AUTH-INV-31 | エージェントの認可要求の `resource` は、このシステムのMCPか、`agent_resource` を持つ有効な連携先の値だけを受け付ける。受け付けの判断は要求の保存のトランザクションの中で行い、同じトランザクションで対象の連携先を固定し、同じブラウザの進行中の要求の置き換えも行う（拒むときは置き換えない）。`agent_resource` は、その連携先の戻り先と同じオリジン＋MCPのパスだけで、既定は無し、NULL以外は一意で、このシステムのMCPと重ならない（このシステムのオリジンは小文字・既定のポートを省いた形で比べ、空かオリジンでなければ `on` にしない）。`off` は、その連携先を対象とする要求・コード・トークンを同じトランザクションで消す | `NewAgentRequest`・`SetAgentResource`・`migrateAgentTargets` |
 | AUTH-INV-32 | 対象の連携先を持つコードは、承認の時点で本人がその連携先を使えるときだけ出し、その連携先の世代（`client_epoch`・本人の `grant_epoch`）を固定する。承認・交換・照会のたびに、連携先が有効で `agent_resource` が一致し、固定した世代が今の値と同じことを確かめ、違えば無効。連携先の停止・再開、利用許可の取り消し・再付与、漏洩の更新、`oidc-revoke-all` の後も、古いコード・トークンは戻らない | `ApproveAgent`・`ExchangeAgentCode`・`VerifyTargetAgentToken` |
 | AUTH-INV-33 | 対象の連携先を持つトークンの世代の値（MCPの確認の結びつけに使う）は、`t.`＋5つの世代（10進）＋要求のIDの16進（64字）で、トークンごとに違う。このシステムのMCPのトークンの値は今の形のまま | `agentGeneration` |
+| AUTH-INV-34 | エージェントの同意の画面には、戻り先のホスト名を単独で強調して出す。戻り先が claude.ai のときは、自分の claude.ai で始めた接続だけを許可するよう注意を出す。`client_id` は秘密ではなく、claude.ai の戻り先は誰の接続でも同じなので、他人が始めた接続のリンクを利用者に開かせて同意させる攻撃を、戻り先の一致では防げない | `continueFlow`・`admin_agent_flow.html` |
 
 前提: AUTH-INV-1・AUTH-INV-4・AUTH-INV-7・AUTH-INV-8 は、判定と更新を1つの文（またはトランザクション）で行い、同時操作でも破れないようにしています。これは、SQLiteが書き込みを1つずつしか通さないことに頼っています。DBを替えるときは見直してください。たとえばPostgreSQLの既定の分離レベル（READ COMMITTED）では、2人のシステム管理者が同時にお互いを降格すると、どちらの文も相手を有効なシステム管理者と数えて通り、有効なシステム管理者が0人になりえます。その場合は `SERIALIZABLE` にするか、対象の行をロック（`SELECT ... FOR UPDATE`）してから判定します。
 

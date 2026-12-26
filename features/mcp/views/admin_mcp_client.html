@@ -9,9 +9,17 @@
     </tbody>
   </table>
 </div>
+{{if .ClaudeAI}}
+<h2>claude.aiに入れる値</h2>
+<p>claude.aiの「カスタマイズ」の「コネクタ」で、カスタムコネクタを追加し、次の値を入れます。OAuth Client Secretは空のままにします。追加した後、「接続」を押して認証します。</p>
+{{if .Unreachable}}<p><strong>このサイトのURLはhttpsではないため、claude.aiからは接続できません。</strong>httpsで公開したサイトで使ってください。</p>{{end}}
+{{template "field" .URLField}}
+{{template "field" .IDField}}
+{{else}}
 {{template "field" .IDField}}
 {{template "field" .CommandField}}
 <p>コマンドを実行した後、Claude Codeの <code>/mcp</code> から認証します。</p>
+{{end}}
 
 <h2>利用を許可するアカウント</h2>
 {{if .Client.Accounts}}

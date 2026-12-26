@@ -704,6 +704,40 @@ func TestMCP_ClientManagementIsAdminOnly(t *testing.T) {
 	}
 }
 
+// TestMCP_ClaudeAIClient は、claude.ai を選ぶと決まった戻り先で登録し、カスタムコネクタに入れる値を出すことを確かめます。
+// ユースケース: UC-MCP-5
+// 不変条件: MCP-INV-10
+func TestMCP_ClaudeAIClient(t *testing.T) {
+	e := newMCPEnv(t)
+	// 送られた戻り先は使わない
+	w := e.formPost(e.admin, e.csrf, "/admin/mcp/clients", "label=claude.ai&app=claude_ai&redirect=https%3A%2F%2Fevil.example%2Fcb")
+	if w.Code != http.StatusSeeOther {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	path := strings.Split(w.Header().Get("Location"), "?")[0]
+	id := strings.TrimPrefix(path, "/admin/mcp/clients/")
+	var redirect string
+	if err := e.core.DB().QueryRow("SELECT redirect_uri FROM auth_oidc_clients WHERE client_id = ?", id).Scan(&redirect); err != nil || redirect != "https://claude.ai/api/mcp/auth_callback" {
+		t.Fatal(redirect, err)
+	}
+	body := e.adminGet(path).Body.String()
+	for _, want := range []string{`value="http://localhost:8080/mcp"`, `value="` + id + `"`, "OAuth Client ID", "OAuth Client Secretは空のまま", "httpsではないため"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	if strings.Contains(body, "claude mcp add") {
+		t.Error("the Claude Code command is shown for claude.ai")
+	}
+	if w := e.formPost(e.admin, e.csrf, "/admin/mcp/clients", "label=x&app=other&redirect=http%3A%2F%2Flocalhost%2Fcallback"); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "接続するアプリを選んでください") {
+		t.Fatal(w.Code)
+	}
+	// 誤りの後も、選んだアプリを残す
+	if w := e.formPost(e.admin, e.csrf, "/admin/mcp/clients", "label=&app=claude_ai&redirect=x"); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), `<option value="claude_ai" selected>`) {
+		t.Fatal(w.Code)
+	}
+}
+
 // TestMCP_StaleClientPagesChangeNothing は、古い画面からの操作が409で止まり、生きているトークンを消さないことを確かめます。
 // 不変条件: MCP-INV-10
 func TestMCP_StaleClientPagesChangeNothing(t *testing.T) {

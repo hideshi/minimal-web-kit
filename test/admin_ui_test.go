@@ -149,6 +149,11 @@ func setupAdminUI(t *testing.T, full bool) *adminUI {
 		t.Fatal(err)
 	}
 	ui.ids["agent_client"] = agent.ID
+	claude, err := auth.NewFederationStore(db).CreateAgentClient(ctx, "見本のclaude.ai", features.AgentRedirectClaudeAI)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ui.ids["agent_claude"] = claude.ID
 	ui.ids["agent_query"] = url.Values{"client_id": {agent.ID}, "redirect_uri": {"http://localhost:18767/callback"}, "response_type": {"code"}, "scope": {"mcp:read"},
 		"state": {"sample-state"}, "code_challenge": {strings.Repeat("A", 43)}, "code_challenge_method": {"S256"}, "resource": {"http://localhost:8080/mcp"}}.Encode()
 	if err := auth.NewFederationStore(db).NewAgentRequest(ctx, "sample-flow", auth.AgentRequest{ID: "sample-request", Client: agent.ID, Redirect: "http://localhost:18767/callback",
@@ -570,6 +575,7 @@ var adminSamples = []adminSample{
 	{"GET /admin/mcp", "/admin/mcp", "admin", "admin_mcp.html", kindListAdd},
 	{"GET /admin/mcp/features/{feature}/enable", "/admin/mcp/features/documents/enable", "admin", "admin_mcp_enable.html", kindOther},
 	{"GET /admin/mcp/clients/{id}", "/admin/mcp/clients/{agent_client}", "admin", "admin_mcp_client.html", kindDetail},
+	{"GET /admin/mcp/clients/{id}", "/admin/mcp/clients/{agent_claude}", "admin", "admin_mcp_client.html", kindDetail},
 	{"GET /admin/mcp", "/admin/mcp", "site_admin", "admin_mcp.html", kindList},
 	// 認可の要求は同じブラウザの古い手続きを消すので、続きの画面を先に開く
 	{"GET /admin/agent/continue", "/admin/agent/continue", "admin", "admin_agent_flow.html", kindOther},
