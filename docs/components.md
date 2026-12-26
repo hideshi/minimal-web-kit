@@ -131,6 +131,7 @@ func (f *Feature) handleSave(w http.ResponseWriter, r *http.Request) {
 | 本文（固定ページ）のLPの部品 | `hero`（`hero-title`・`hero-lead`・`hero-cta`）、`action-bar` の `btn`、`grid-2`・`grid-3` の `card` | 本文の `ヒーロー: `・`ボタン: `・`カード: ` の行から部品 `richtext` が描く。正本は [richtext.md](richtext.md) の2.2節。本文のカードの題名と説明の余白は `.richtext .card-title`・`.richtext .card-content` で詰める |
 | ボタンの並び | `action-bar`（中央寄せは `action-bar-center`） | 送信と取り消しのボタン等。フォームを並べるときは `inline-form`。幅40rem未満ではボタンが全幅になる |
 | 表 | `table-container` で `<table>` を囲む | 狭い画面では表だけが横に動く。`<th scope="col">` と `<caption>` を付ける。下の「表の横スクロール」を参照 |
+| 値が変わる2列の表 | `table-totals`（`table` に付ける） | 見出しと値の2列の表で、画面を開いたまま値の文が変わっても列の幅を動かさない（物販のカートの合計）。見出しの列は表の幅の40% |
 | 入力 | `form-group`、`field-hint`、`field-error` | 直接書くより、部品の `field` を使う |
 | ページ送り | `pagination` | 部品の `pagination` を使う |
 | 区切り | `section`、`section-header`、`section-lead` | LP等の大きな区切り |
@@ -141,7 +142,7 @@ func (f *Feature) handleSave(w http.ResponseWriter, r *http.Request) {
 
 **表の横スクロール**: `table-container` の枠の中に、枠の外へはみ出して見せる部品（絶対位置の一覧など）を置きません。枠で切られるためです。表はまず折り返して画面に収め、列の下限の合計が画面より広いときだけ `table-container` の中で横に動かします。CSSだけでは「何px超えたら」と判定できないため、しきい値は列の下限で決めます。
 
-- 列の下限は `--table-col-min`（3.75em）、表の中の入力欄の列は `--table-input-min`（10rem）、数量の選択は `--table-qty-min`（4.5em）。どれも `style.css` の `:root` にあり、値を変えるのはここだけです。列ごとに幅を指定しません。
+- 列の下限は `--table-col-min`（3.75em）、表の中の入力欄の列は `--table-input-min`（10rem）、数量の選択は `--table-qty-min`（4.5em）。どれも `style.css` の `:root` にあり、値を変えるのはここだけです。列ごとに幅を指定しません（例外は、値の文が変わっても列を動かさない `table-totals` だけ）。
 - 日時は、日付と時刻の間でだけ折り返します。
 - 長い文の列があり、5列以上か、長い文の列が2つ以上で、狭い画面では列が細くなって縦長になる表には、`<table class="table-stack" role="table">` を使います（注文の一覧と明細）。幅40rem未満で1行が1枚のカードになり、「項目名　値」が縦に並びます。それ以上の幅ではふつうの表です。`td` に `data-label`（見出しと同じ文字。値に重ならないように6文字まで）を書き、`table`・`thead`・`tbody`・`tr`・`th`・`td` に `role`（`table`・`rowgroup`・`row`・`columnheader`・`cell`）を書きます（表示を変えると表の意味を失うブラウザがあるため）。
 - 幅40rem未満では、セルの左右の余白を詰めます。
