@@ -250,7 +250,10 @@ func TestAgentClient_KindComesFromRegistration(t *testing.T) {
 	if _, err := a.store.AgentClient(ctx, oidc.ID); err == nil {
 		t.Fatal("confidential client treated as an agent client")
 	}
-	for _, bad := range []string{"https://b.example/cb", "http://example.com/cb", "http://localhost:1/cb", "http://localhost/cb?x=1", "http://localhost/cb#f", "http://u@localhost/cb", "http://localhost"} {
+	for _, bad := range []string{"https://b.example/cb", "http://example.com/cb", "http://localhost:1/cb", "http://localhost/cb?x=1", "http://localhost/cb#f", "http://u@localhost/cb", "http://localhost",
+		"http://claude.ai/api/mcp/auth_callback", "https://claude.ai/api/mcp/auth_callback/", "https://claude.ai/api/mcp/auth_callback?x=1", "https://claude.ai/api/mcp/auth_callback#f",
+		"https://claude.ai/", "https://claude.ai:443/api/mcp/auth_callback", "https://u@claude.ai/api/mcp/auth_callback", "https://CLAUDE.ai/api/mcp/auth_callback",
+		"https://claude.ai.evil.example/api/mcp/auth_callback", "https://evil.claude.ai/api/mcp/auth_callback", "https://claude.com/api/mcp/auth_callback"} {
 		if _, err := a.store.CreateAgentClient(ctx, "x", bad); !errors.Is(err, ErrInvalidInput) {
 			t.Errorf("%s: %v", bad, err)
 		}
@@ -268,6 +271,26 @@ func TestAgentClient_KindComesFromRegistration(t *testing.T) {
 		if got := agentRedirectMatches("http://localhost/callback", requested); got != want {
 			t.Errorf("%s: %v", requested, got)
 		}
+	}
+	// claude.ai の戻り先は、登録も要求も完全一致だけを通す
+	if _, err := a.store.CreateAgentClient(ctx, "claude.ai", features.AgentRedirectClaudeAI); err != nil {
+		t.Fatal(err)
+	}
+	for requested, want := range map[string]bool{
+		features.AgentRedirectClaudeAI:                         true,
+		"https://claude.ai:443/api/mcp/auth_callback":          false,
+		"https://claude.ai/api/mcp/auth_callback?x=1":          false,
+		"https://claude.ai/api/mcp/other":                      false,
+		"http://claude.ai/api/mcp/auth_callback":               false,
+		"https://claude.ai.evil.example/api/mcp/auth_callback": false,
+		"http://localhost:1234/callback":                       false,
+	} {
+		if got := agentRedirectMatches(features.AgentRedirectClaudeAI, requested); got != want {
+			t.Errorf("claude.ai: %s: %v", requested, got)
+		}
+	}
+	if agentRedirectMatches("http://localhost/callback", features.AgentRedirectClaudeAI) {
+		t.Error("a loopback client accepted the claude.ai callback")
 	}
 }
 
@@ -351,6 +374,70 @@ func TestAgentHTTP_AuthorizeToToken(t *testing.T) {
 	}
 	if strings.Contains(a.fx.logs.String(), got.AccessToken) || strings.Contains(a.fx.logs.String(), back.Query().Get("code")) {
 		t.Fatal("secret in logs")
+	}
+}
+
+// TestAgentHTTP_ClaudeAI は、claude.ai の接続で、同意の画面に戻り先のホストと注意が出て、
+// 決まった戻り先へだけコードを返し、トークンに換えられることを確かめます。
+// 不変条件: AUTH-INV-24, AUTH-INV-34
+func TestAgentHTTP_ClaudeAI(t *testing.T) {
+	a := newAgentFixture(t)
+	h := agentHTTP(t, a)
+	const caution = "今この接続を始めたときだけ許可してください"
+	client, err := a.store.CreateAgentClient(context.Background(), "claude.ai", features.AgentRedirectClaudeAI)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.store.Grant(context.Background(), client.ID, a.account); err != nil {
+		t.Fatal(err)
+	}
+	open := func(id, redirect string) (*http.Cookie, string) {
+		t.Helper()
+		q := url.Values{"client_id": {id}, "redirect_uri": {redirect}, "response_type": {"code"}, "scope": {"mcp:read mcp:write"},
+			"state": {"state-state"}, "code_challenge": {agentChallenge(agentVerifier)}, "code_challenge_method": {"S256"}, "resource": {agentResource}}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/admin/agent/authorize?"+q.Encode(), nil))
+		if rec.Code != 200 || len(rec.Result().Cookies()) != 1 {
+			t.Fatal(rec.Code, rec.Body.String())
+		}
+		flow := rec.Result().Cookies()[0]
+		get := httptest.NewRequest(http.MethodGet, "/admin/agent/continue", nil)
+		get.AddCookie(a.cookie)
+		get.AddCookie(flow)
+		rec = httptest.NewRecorder()
+		h.ServeHTTP(rec, get)
+		return flow, rec.Body.String()
+	}
+	if _, body := open(a.client.ID, agentRedirect); !strings.Contains(body, "<strong>localhost</strong>") || strings.Contains(body, caution) {
+		t.Fatal(body)
+	}
+	flow, body := open(client.ID, features.AgentRedirectClaudeAI)
+	if !strings.Contains(body, "<strong>claude.ai</strong>") || !strings.Contains(body, features.AgentRedirectClaudeAI) || !strings.Contains(body, caution) {
+		t.Fatal(body)
+	}
+	post := httptest.NewRequest(http.MethodPost, "/admin/agent/approve", strings.NewReader(url.Values{"csrf_token": {hiddenValue(body, "csrf_token")}, "request_id": {hiddenValue(body, "request_id")}, "decision": {"allow"}}.Encode()))
+	post.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	post.Header.Set("Origin", "http://localhost:8080")
+	post.Header.Set("Sec-Fetch-Site", "same-origin")
+	post.AddCookie(a.cookie)
+	post.AddCookie(flow)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, post)
+	refresh := rec.Header().Get("Refresh")
+	if rec.Code != 200 || !strings.HasPrefix(refresh, "0; url="+features.AgentRedirectClaudeAI+"?") {
+		t.Fatal(rec.Code, refresh)
+	}
+	back, err := url.Parse(strings.TrimPrefix(refresh, "0; url="))
+	if err != nil {
+		t.Fatal(err)
+	}
+	form := url.Values{"grant_type": {"authorization_code"}, "code": {back.Query().Get("code")}, "redirect_uri": {features.AgentRedirectClaudeAI}, "code_verifier": {agentVerifier}, "client_id": {client.ID}, "resource": {agentResource}}
+	tok := httptest.NewRequest(http.MethodPost, "/agent/token", strings.NewReader(form.Encode()))
+	tok.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, tok)
+	if rec.Code != 200 {
+		t.Fatal(rec.Code, rec.Body.String())
 	}
 }
 

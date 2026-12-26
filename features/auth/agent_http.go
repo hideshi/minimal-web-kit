@@ -316,6 +316,10 @@ func (a *agentAuth) continueFlow(w http.ResponseWriter, r *http.Request, s featu
 	data["ClientLabel"] = client.Label
 	data["Resource"] = req.Resource
 	data["Redirect"] = req.Redirect
+	if u, err := url.Parse(req.Redirect); err == nil {
+		data["RedirectHost"] = u.Hostname()
+	}
+	data["ClaudeAI"] = req.Redirect == features.AgentRedirectClaudeAI
 	data["Scopes"] = labels
 	a.render(w, http.StatusOK, data)
 }

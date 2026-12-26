@@ -616,6 +616,11 @@ type AgentAccount struct {
 	Allowed bool
 }
 
+// AgentRedirectClaudeAI は、claude.ai（Web・デスクトップ・スマホ）のカスタムコネクタの戻り先です。
+// 手元のループバックのほかに登録できる戻り先はこの1つだけで、登録も要求も完全一致で確かめます（AUTH-INV-24）。
+// 出典: https://claude.com/docs/connectors/building/authentication.md の Callback URLs
+const AgentRedirectClaudeAI = "https://claude.ai/api/mcp/auth_callback"
+
 // AgentClient は、登録したエージェントのクライアントです。ID は秘密の値ではありません。
 type AgentClient struct {
 	ID, Label, Redirect string

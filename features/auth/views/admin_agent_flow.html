@@ -18,9 +18,14 @@
   {{range .Scopes}}<dd>{{.}}</dd>{{end}}
   <dt>接続先</dt>
   <dd>{{.Resource}}</dd>
-  <dt>戻り先</dt>
+  <dt>戻り先のホスト</dt>
+  <dd><strong>{{.RedirectHost}}</strong></dd>
+  <dt>戻り先のURL</dt>
   <dd>{{.Redirect}}</dd>
 </dl>
+{{if .ClaudeAI}}
+<p><strong>自分のclaude.aiで、今この接続を始めたときだけ許可してください。</strong>ほかの人から届いたリンクで開いた場合に許可すると、その人のclaude.aiから、あなたの権限で操作されるおそれがあります。</p>
+{{end}}
 <p>書き込みのたびに、AIエージェントの画面でも確認を求めます。</p>
 <form method="post" action="/admin/agent/approve">
   <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">

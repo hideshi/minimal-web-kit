@@ -48,15 +48,23 @@ func loopbackHost(host string) bool {
 	return host == "localhost" || host == "127.0.0.1" || host == "::1"
 }
 
-// validAgentRedirect は、登録する戻り先を検査します。ループバックのHTTPで、ポートは書きません。
+// validAgentRedirect は、登録する戻り先を検査します。ループバックのHTTP（ポートは書かない）か、
+// claude.ai の決まった1つとの完全一致だけを許します。ほかのhttpsのURLは許しません。
 func validAgentRedirect(raw string) bool {
+	if raw == features.AgentRedirectClaudeAI {
+		return true
+	}
 	u, err := url.Parse(raw)
 	return err == nil && len(raw) <= 2048 && u.Scheme == "http" && loopbackHost(u.Hostname()) && u.Port() == "" &&
 		u.User == nil && u.RawQuery == "" && u.Fragment == "" && strings.HasPrefix(u.Path, "/")
 }
 
-// agentRedirectMatches は、要求の戻り先が登録と同じスキーム・ホスト・パスかを確かめます。ポートだけ可変です（RFC 8252）。
+// agentRedirectMatches は、要求の戻り先が登録と同じスキーム・ホスト・パスかを確かめます。ループバックはポートだけ可変です（RFC 8252）。
+// claude.ai の戻り先は、文字列の完全一致だけを通します。
 func agentRedirectMatches(registered, requested string) bool {
+	if registered == features.AgentRedirectClaudeAI {
+		return requested == registered
+	}
 	r, err := url.Parse(registered)
 	if err != nil {
 		return false

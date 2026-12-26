@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"minimal-web-kit/features"
 	"minimal-web-kit/internal/store"
@@ -18,6 +19,10 @@ import (
 const (
 	defaultRedirect = "http://localhost/callback"
 	callbackPort    = 18767
+
+	// 接続するアプリの選択の値。戻り先を決めるためだけに使い、保存しない
+	appLocal    = "local"
+	appClaudeAI = "claude_ai"
 )
 
 var clientMessages = notice.Messages{
@@ -30,20 +35,26 @@ var clientMessages = notice.Messages{
 
 // clientInput は、接続の追加のフォームの値です。
 type clientInput struct {
-	Label, Redirect string
-	Invalid         string
+	Label, App, Redirect string
+	Invalid              string
 }
 
 func (c clientInput) fields() []form.Field {
 	label := form.Field{ID: "client-label", Name: "label", Label: "名前", Value: c.Label, Required: true, MaxLength: 100, Hint: "同意の画面に出ます。例: Claude Code"}
-	redirect := form.Field{ID: "client-redirect", Name: "redirect", Label: "戻り先", Value: c.Redirect, Required: true, MaxLength: 200, Hint: "手元のアプリのURLです。ポートは書きません。Claude Codeはこのままで動きます"}
+	app := form.Field{ID: "client-app", Name: "app", Label: "接続するアプリ", Required: true, Options: []form.Option{
+		{Value: appLocal, Label: "手元のアプリ（Claude Codeなど）", Selected: c.App != appClaudeAI},
+		{Value: appClaudeAI, Label: "claude.ai（Web・デスクトップ・スマホ）", Selected: c.App == appClaudeAI},
+	}}
+	redirect := form.Field{ID: "client-redirect", Name: "redirect", Label: "戻り先", Value: c.Redirect, Required: true, MaxLength: 200, Hint: "手元のアプリのURLです。ポートは書きません。Claude Codeはこのままで動きます。claude.aiを選んだときは使いません（決まったURLになります）"}
 	switch c.Invalid {
 	case "label":
 		label.Error = "名前を100文字以内で入力してください。"
+	case "app":
+		app.Error = "接続するアプリを選んでください。"
 	case "redirect":
 		redirect.Error = "http://localhost/ で始まるURLを入力してください。ポートは書きません。"
 	}
-	return []form.Field{label, redirect}
+	return []form.Field{label, app, redirect}
 }
 
 type clientRow struct {
@@ -82,7 +93,15 @@ func (f *Feature) serverError(w http.ResponseWriter, err error) {
 
 // handleAddClient は接続を追加します。同じトランザクションで、操作したシステム管理者に利用を許可します。
 func (f *Feature) handleAddClient(w http.ResponseWriter, r *http.Request, s features.AdminSession) {
-	in := clientInput{Redirect: r.PostForm.Get("redirect")}
+	in := clientInput{App: r.PostForm.Get("app"), Redirect: r.PostForm.Get("redirect")}
+	redirect := in.Redirect
+	switch in.App {
+	case "", appLocal: // 選択の無い要求は、これまでどおり手元のアプリとして扱う
+	case appClaudeAI:
+		redirect = features.AgentRedirectClaudeAI
+	default:
+		in.Invalid = "app"
+	}
 	label, err := form.Line(r.PostForm.Get("label"), 100, true)
 	if err != nil {
 		in.Label, in.Invalid = r.PostForm.Get("label"), "label"
@@ -91,7 +110,7 @@ func (f *Feature) handleAddClient(w http.ResponseWriter, r *http.Request, s feat
 	}
 	var client features.AgentClient
 	if in.Invalid == "" {
-		client, err = f.auth.AddAgentClient(r.Context(), in.Label, in.Redirect, s.AccountID())
+		client, err = f.auth.AddAgentClient(r.Context(), in.Label, redirect, s.AccountID())
 		if errors.Is(err, features.ErrAgentInvalid) {
 			in.Invalid = "redirect"
 		} else if err != nil {
@@ -124,7 +143,7 @@ func (f *Feature) renderSettingsError(w http.ResponseWriter, r *http.Request, s 
 	f.render(w, http.StatusBadRequest, "admin_mcp.html", data)
 }
 
-// handleClient は接続の詳細です。client_id と、登録のコマンドを出します。
+// handleClient は接続の詳細です。client_id と、手元のアプリなら登録のコマンドを、claude.aiならカスタムコネクタに入れる値を出します。
 func (f *Feature) handleClient(w http.ResponseWriter, r *http.Request, s features.AdminSession) {
 	f.renderClient(w, r, s, http.StatusOK, "")
 }
@@ -143,6 +162,15 @@ func (f *Feature) renderClient(w http.ResponseWriter, r *http.Request, s feature
 	data["Error"] = message
 	if status == http.StatusOK {
 		data["Notice"] = clientMessages.From(r)
+	}
+	if client.Redirect == features.AgentRedirectClaudeAI {
+		resource := f.auth.Resource()
+		data["ClaudeAI"] = true
+		data["Unreachable"] = !strings.HasPrefix(resource, "https://")
+		data["URLField"] = form.Field{ID: "client-url", Name: "url", Label: "リモートMCPサーバーのURL", Value: resource, Readonly: true}
+		data["IDField"] = form.Field{ID: "client-id", Name: "client_id", Label: "OAuth Client ID", Value: client.ID, Readonly: true, Hint: "秘密の値ではありません"}
+		f.render(w, status, "admin_mcp_client.html", data)
+		return
 	}
 	data["IDField"] = form.Field{ID: "client-id", Name: "client_id", Label: "client_id", Value: client.ID, Readonly: true, Hint: "秘密の値ではありません"}
 	data["CommandField"] = form.Field{ID: "client-command", Name: "command", Label: "Claude Codeに登録するコマンド", Rows: 3, Readonly: true,
