@@ -730,6 +730,7 @@ CL-7 のとおり。接続できない・時間切れ・409・429・5xx と、�
 | L-19 | `shop cart failed`・`shop admin failed` | 公開の画面・管理画面の、DB の読み書きの失敗（TASK-19 の点検で、前からある記録を表に足した） | `request_id`、`error_kind`（Go の型の名前。エラーの文と値は出さない。`shop admin failed` にも Q-85 で足した） |
 | L-20 | `shop render failed` | 管理画面のテンプレートを描けなかった（同じ） | `request_id` |
 | L-21 | `shop config invalid`・`shop config_warning` | 起動の設定の不備と、公開に向かない設定（DD-5。同じ） | `reason`（設定の名前と、満たすべき形）、`setting`（`config_warning` だけ） |
+| L-22 | `shop mail blocked` | 鍵か設定の誤り（401・403・404）で、メールが止まり始めた（運営者への通知が数える。続く間は繰り返さない。SHOP-INV-90） | `service`（`mail`・`stripe`）、`status` |
 
 - 段と種類の語の正本は、コードの定義（`features/shop/logging.go` の定数の一覧）。この表は名前の案で、実装の後はコードを正とする。一覧に無い値は出さない。
 - 成功は1件ごとに出すが、どれも業務の操作1回に1行（決済、支払い、更新、送信）。定期の処理は L-13 に集約する。

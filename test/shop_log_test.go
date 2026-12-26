@@ -43,6 +43,7 @@ var shopLogEvents = map[string]map[string]string{
 	"shop order update rejected": {"request_id": logRequest, "order": logOrder, "account": logCount, "reason": `shared_mismatch|shared_unreadable|shared_changed`, "with": logOrder + `(?:,` + logOrder + `)*`},
 	"shop mail sent":             {"order": logOrder, "mail": logMail, "attempt": logCount},
 	"shop mail failed":           {"order": logOrder, "mail": logMail, "attempt": logCount, "kind": `temporary|rate_limited|permanent|undelivered|recipient_unreadable|abandoned|mail_off`, "status?": logStatus, "final": logBool},
+	"shop mail blocked":          {"service": `mail|stripe`, "status": logStatus},
 	"shop mail queued":           {"order": logOrder, "mail": logMail, "account": logCount},
 	"shop mail resend requested": {"order": logOrder, "mail": `shipment`, "account": logCount},
 	"shop mail cancelled":        {"order": logOrder, "mail": logMail, "account?": logCount},
@@ -289,6 +290,13 @@ func TestShopLog_EachSceneWritesItsEvents(t *testing.T) {
 		status(http.StatusSeeOther, e.resend(admin, second).Code)
 		e.runOnce()
 	})
+	scene("鍵の誤りで送れない", []string{"shop mail failed", "shop mail blocked"}, func() {
+		e.waiting("T-BLOCKED")
+		e.mail.set(func(f *fakeMail) { f.always = http.StatusUnauthorized })
+		e.runOnce()
+		e.mail.set(func(f *fakeMail) { f.always = 0 })
+	})
+	scene("鍵を直して送れた", []string{"shop mail sent"}, func() { e.now = e.now.Add(time.Hour); e.runOnce() })
 	other := e.seedOrder(orderSeed{number: "T-OTHER"})
 	scene("同じ番号で届け先が違う", []string{"shop order update rejected"}, func() {
 		e.stripe.set(func(f *fakeStripe) {
