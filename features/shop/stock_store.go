@@ -92,8 +92,8 @@ func stockOf(ctx context.Context, q rowsQuerier, itemIDs []int64, owner string) 
 	return out, rows.Err()
 }
 
-// onHandOf は、書き込みのトランザクションの中で、今の在庫数を読みます。数えない商品と、まだ販売条件の無い項目は nil です。
-func onHandOf(ctx context.Context, c *sql.Conn, itemID int64) (*int, error) {
+// onHandOf は、今の在庫数を読みます。保存では、書き込みのトランザクション（c）の中で読みます。数えない商品と、まだ販売条件の無い項目は nil です。
+func onHandOf(ctx context.Context, c querier, itemID int64) (*int, error) {
 	var n sql.NullInt64
 	err := c.QueryRowContext(ctx, "SELECT on_hand FROM shop_item_terms WHERE item_id = ?", itemID).Scan(&n)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && !n.Valid {

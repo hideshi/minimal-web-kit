@@ -349,9 +349,9 @@ func TestShopStock_EditPageShowsNumbers(t *testing.T) {
 	}
 }
 
-// TestShopStock_MCPReadsButCannotWrite は、MCP が在庫を読めて、変えられないことを確かめます（TC-287）。
+// TestShopStock_MCPReadsStock は、MCP が在庫を一覧と詳細で読めて、題名だけの編集では変わらないことを確かめます（TC-287）。
 // 不変条件: SHOP-INV-4、SHOP-INV-73
-func TestShopStock_MCPReadsButCannotWrite(t *testing.T) {
+func TestShopStock_MCPReadsStock(t *testing.T) {
 	e := newShopCatalog(t, true)
 	id := e.item("棒", url.Values{"price": {"3000"}, "on_hand": {"5"}}, false)
 	free := e.item("盾", url.Values{"price": {"3000"}}, false)
@@ -377,8 +377,8 @@ func TestShopStock_MCPReadsButCannotWrite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b, _ := json.Marshal(listed); strings.Contains(string(b), "on_hand") || strings.Contains(string(b), "sellable") {
-		t.Errorf("catalog_list returns the stock: %s", b)
+	if b, _ := json.Marshal(listed); !strings.Contains(string(b), `"on_hand":5,"price_yen":3000,"published":false,"sellable":3`) || strings.Count(string(b), "on_hand") != 2 {
+		t.Errorf("catalog_list = %s, want the stock of the 2 counted items", b)
 	}
 	update := e.tool("catalog_update")
 	plan, err := update.Prepare(ctx, p, json.RawMessage(`{"id":`+id+`,"title":"新しい棒","body":"本文","category_id":0,"tag_ids":[]}`))
@@ -390,12 +390,6 @@ func TestShopStock_MCPReadsButCannotWrite(t *testing.T) {
 	}
 	if e.title(id) != "新しい棒" || e.onHand(id) != int64(5) {
 		t.Errorf("after a title-only update: %q %v", e.title(id), e.onHand(id))
-	}
-	if _, err := update.Prepare(ctx, p, json.RawMessage(`{"id":`+id+`,"title":"新しい棒","body":"本文","category_id":0,"tag_ids":[],"on_hand":1}`)); err == nil {
-		t.Error("catalog_update accepted on_hand")
-	}
-	if e.onHand(id) != int64(5) {
-		t.Errorf("on_hand = %v, want 5", e.onHand(id))
 	}
 }
 

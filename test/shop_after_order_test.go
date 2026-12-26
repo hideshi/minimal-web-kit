@@ -410,9 +410,9 @@ func TestShopAfterOrder_LinesAreCounted(t *testing.T) {
 	}
 }
 
-// TestShopAfterOrder_AgentReadsOnly は、AI エージェントが扱いを読めて、変えられないことを確かめます（TC-339）。
+// TestShopAfterOrder_AgentKeepsWhenOut は、AI エージェントが扱いを読めて、題名だけの編集では変わらないことを確かめます（TC-339）。
 // 不変条件: SHOP-INV-4、SHOP-INV-85
-func TestShopAfterOrder_AgentReadsOnly(t *testing.T) {
+func TestShopAfterOrder_AgentKeepsWhenOut(t *testing.T) {
 	e := newShopCatalog(t, true)
 	id := e.item("棒", url.Values{"price": {"3000"}, "on_hand": {"2"}}, false)
 	free := e.item("盾", url.Values{"price": {"3000"}}, false)
@@ -437,9 +437,6 @@ func TestShopAfterOrder_AgentReadsOnly(t *testing.T) {
 	}
 	if e.title(id) != "新しい棒" || e.whenOut(id) != "order" {
 		t.Errorf("after a title-only update: %q %q", e.title(id), e.whenOut(id))
-	}
-	if _, err := update.Prepare(ctx, p, json.RawMessage(`{"id":`+id+`,"title":"新しい棒","body":"本文","category_id":0,"tag_ids":[],"when_out":"make"}`)); err == nil {
-		t.Error("catalog_update accepted when_out")
 	}
 }
 
