@@ -177,6 +177,7 @@ minimal-web-kit federated-account -sub <sub> -role admin
 - 公開一覧だけhtmx 2.0.11（Coreに1つ置き、貸出の記録の画面と共有）とcatalog.jsを読み込みます。JavaScriptなしでもリンク・GETフォームで検索と移動ができ、管理操作も通常フォームです。項目の作成・編集画面のタグ選択は、Coreのコンボボックス部品で入力しながら絞り込めます（JSなしではチェックボックスの一覧）。Alpine.jsは比較試作（`experiment/catalog-tags` ブランチ、[比較計画と結果](docs/plans/catalog-ui-comparison-plan.md)）で評価し、採用していません。
 - 公開・非公開の反映遅れを避けるため、カタログでは公開キャッシュを使いません。全文LIKE検索には走査コストがあり、大規模な検索基盤は提供しません。
 - 項目の詳細ページの説明文（検索結果・SNSのカード）は、本文の冒頭から作ります（120文字まで。本文が空なら題名）。お知らせの記事と同じ作り方です。
+- メニュー・一覧の見出しと題名・説明文・「カタログの一覧へ戻る」のリンクに出る「カタログ」は、環境変数 `CATALOG_LABEL` で変えられます（例: `CATALOG_LABEL=ギア一覧`）。物販のカートと注文の完了の画面のリンクも変わります。URL（`/catalog`）、管理画面、MCPの呼び名は変わりません。
 - カタログまたはNewsが有効な間はAuthを外せません。作者IDや操作履歴は保存せず、データは明示削除まで保持します。
 
 仕様と不変条件は [domain/catalog.md](docs/domain/catalog.md)、保存内容は[データ台帳](docs/data-inventory.md)の6節、ブラウザ依存の記録は [カタログのJavaScript](features/catalog/static/README.md) を参照してください。独自レイアウトで強化UIを使う場合は、head内に空の `{{block "page_head" .}}{{end}}` を用意します（Siteと既定レイアウトには用意済み）。
@@ -399,6 +400,7 @@ minimal-web-kit federated-account -sub <sub> -role admin
 | `NEWS_CORS_ORIGINS` | 未設定（許可なし）。`/api/` を別ドメインから読むことを許す接続元をカンマ区切りで指定。`*` は不可 |
 | `LINE_CHANNEL_ID` / `LINE_CHANNEL_SECRET_FILE` | 未設定（LINEで一斉配信しない）。LINE の Messaging API のチャネル ID（数字）と、チャネルシークレットを1行で書いた、所有者だけが読めるファイルのパス（[お知らせ機能](#お知らせ機能)）。両方そろえて設定し、`SITE_URL` と `SITE_NAME` も必須。誤りは起動時にエラー |
 | `SITE_NAME` | `minimal-web-kit`。サイトの名前。管理画面のヘッダー・題名・フッター、公開ページの既定の題名・ヘッダー・フッター・`og:site_name`、パスキーの登録で認証器に出る名前に使う（40文字まで。空白だけ・制御文字は起動時にエラー）。Siteの `layout.html` で `site-brand` 等を書き換えたブロックはその文面のまま |
+| `CATALOG_LABEL` | `カタログ`。公開ページに出す[カタログ](#カタログ機能)の呼び名（例: `ギア一覧`）。メニュー、一覧の見出し・題名・説明文、一覧へ戻るリンクに使う。リンクは「〜の一覧へ戻る」で、「一覧」で終わる呼び名には「の一覧」を足さない。20文字まで。空白だけ・制御文字は、カタログが有効なら起動時にエラー |
 | `SITE_URL` | 未設定。Siteを公開するURL（例: `https://example.com`）。設定するとcanonical・OGP・Xカード・`sitemap.xml` を出力する（絶対URLが必要なため）。LINEで一斉配信する記事の URL にも使う。物販を有効にしたときは必須 |
 | `SHOP_STRIPE_SECRET_KEY_FILE` / `SHOP_STRIPE_WEBHOOK_SECRET_FILE` | 未設定。物販を有効にしたときに必須。Stripe の秘密鍵と、Webhook の署名の秘密を1行で書いた、所有者だけが読めるファイルのパス（[物販](#物販)）。無い・誰でも読める・空のときは起動時にエラー |
 | `SHOP_STRIPE_API_BASE` | `https://api.stripe.com`。物販が要求を送る Stripe の接続先。https のオリジンだけ。試験で偽の Stripe に向けるときに変える |

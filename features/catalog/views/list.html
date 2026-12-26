@@ -4,7 +4,7 @@
 <script src="{{.CatalogScriptURL}}" defer></script>
 {{end}}
 {{define "content"}}
-<h1>カタログ</h1>
+<h1>{{catalogLabel}}</h1>
 <div id="catalog-browser" hx-sync="#catalog-browser:replace">
 <form id="catalog-filter" method="get" action="/catalog" hx-get="/catalog" hx-target="#catalog-results" hx-push-url="true" class="card" aria-describedby="catalog-search-hint">
   <p id="catalog-search-hint" class="form-lead">公開中の項目を絞り込みます。検索条件はURLとブラウザ履歴に残るので、秘密の情報は入力しないでください。</p>
@@ -23,7 +23,7 @@
 <h2 id="catalog-results-heading" tabindex="-1">検索結果</h2>
 <p id="catalog-summary">このページに{{len .Items}}件{{if .NextURL}}・次のページがあります{{end}}（{{.Page.Number}}ページ目）</p>
 <ul class="card-list" role="list">{{range .Items}}<li class="card card-link">{{template "media-image" (index $.Covers .CoverFile)}}<h3 class="card-title"><a href="/catalog/{{.ID}}">{{.Title}}</a></h3>{{if .Category}}<p class="text-meta">{{.Category}}</p>{{end}}{{(index $.Extensions .ID).Card}}</li>{{else}}<li>条件に一致する項目はありません。</li>{{end}}</ul>
-{{if or .PrevURL .NextURL}}<nav class="pagination" aria-label="カタログのページ送り">
+{{if or .PrevURL .NextURL}}<nav class="pagination" aria-label="{{catalogLabel}}のページ送り">
 {{if .PrevURL}}<a href="{{.PrevURL}}" hx-get="{{.PrevURL}}" hx-target="#catalog-results" hx-push-url="true" data-catalog-page rel="prev">前のページ</a>{{end}}
 {{if .NextURL}}<a href="{{.NextURL}}" hx-get="{{.NextURL}}" hx-target="#catalog-results" hx-push-url="true" data-catalog-page rel="next">次のページ</a>{{end}}
 </nav>{{end}}

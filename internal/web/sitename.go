@@ -1,7 +1,7 @@
 package web
 
 import (
-	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"unicode"
@@ -45,16 +45,22 @@ func siteNameFromEnv() (string, error) {
 	if !ok {
 		return "", nil
 	}
+	return displayName("SITE_NAME", raw, maxSiteNameRunes)
+}
+
+// displayName は、環境変数 key で受け取った、画面に出す1行の名前を検査し、前後の空白を除いて返します。
+// エラーに値を含めません。
+func displayName(key, raw string, maxRunes int) (string, error) {
 	name := strings.TrimSpace(raw)
 	if name == "" {
-		return "", errors.New("SITE_NAME must not be blank (unset it to use the default)")
+		return "", fmt.Errorf("%s must not be blank (unset it to use the default)", key)
 	}
-	if !utf8.ValidString(name) || utf8.RuneCountInString(name) > maxSiteNameRunes {
-		return "", errors.New("SITE_NAME must be valid UTF-8 and at most 40 characters")
+	if !utf8.ValidString(name) || utf8.RuneCountInString(name) > maxRunes {
+		return "", fmt.Errorf("%s must be valid UTF-8 and at most %d characters", key, maxRunes)
 	}
 	for _, r := range name {
 		if unicode.IsControl(r) {
-			return "", errors.New("SITE_NAME must not contain control characters")
+			return "", fmt.Errorf("%s must not contain control characters", key)
 		}
 	}
 	return name, nil

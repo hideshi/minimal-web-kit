@@ -111,6 +111,11 @@ func Migrate(db *sql.DB) error {
 	return nil
 }
 func (f *Feature) Init(db *sql.DB) error {
+	// 呼び名（CATALOG_LABEL）が不正なら、値をログに出さずに起動を止める（CATALOG-INV-15）
+	if err := web.CheckCatalogLabel(); err != nil {
+		f.logger.Error("catalog label invalid", slog.String("reason", err.Error()))
+		return err
+	}
 	if err := Migrate(db); err != nil {
 		return err
 	}
@@ -157,7 +162,7 @@ func (f *Feature) covers(ctx context.Context, items []Item) (map[string]features
 }
 func (*Feature) RegisterRoutes(*http.ServeMux, *web.SessionManager) {}
 func (*Feature) NavLinks() []web.NavLink {
-	return []web.NavLink{{Label: "カタログ", Href: "/catalog"}}
+	return []web.NavLink{{Label: web.CatalogLabel(), Href: "/catalog"}}
 }
 func (*Feature) AdminNavLinks() []web.NavLink {
 	return []web.NavLink{{Label: "カタログの管理", Href: "/admin/catalog"}}
@@ -305,7 +310,7 @@ func (f *Feature) handleList(w http.ResponseWriter, r *http.Request) {
 		pg.Prev = 0
 		pg.Next = 0
 	}
-	data := map[string]any{"CatalogScriptURL": catalogScriptURL, "Title": "カタログ", "Description": "公開中のカタログです。", "CanonicalPath": "/catalog", "Items": items, "Filter": filter, "Page": pg}
+	data := map[string]any{"CatalogScriptURL": catalogScriptURL, "Title": web.CatalogLabel(), "Description": "公開中の" + web.CatalogLabel() + "です。", "CanonicalPath": "/catalog", "Items": items, "Filter": filter, "Page": pg}
 	shown := filter
 	if invalidFilter {
 		// 公開候補に無い分類の指定は、存在しないものと同じ扱い（CATALOG-INV-1）。選択の状態は出さない
