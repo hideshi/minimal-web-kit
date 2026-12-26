@@ -227,7 +227,7 @@ func TestShopOrders_DetailReadsRecipient(t *testing.T) {
 		body := w.Body.String()
 		mustContain(t, body, "<h1>注文: T-ONE</h1>", "発送済み", "宅配便（東京都）", "ヤマト運輸", "送り状番号（2個口）", "1111-2222-3333", "4444-5555-6666",
 			"試験の手袋", "在庫品: 5日以内に発送", "¥3,000", "¥800", "¥3,800",
-			"<h2>お届け先</h2>", "見本 花子", "〒100-0001", "東京都", "見本市", "1-1-1", "見本ビル&lt;2階&gt;", "&#43;819000000000", `<span class="select-all">hanako@example.invalid</span>`, `<a href="/admin/shop/orders">注文の一覧へ戻る</a>`)
+			"<h2>お届け先</h2>", "見本 花子", "〒100-0001", "東京都", "見本市", "1-1-1", "見本ビル&lt;2階&gt;", "&#43;819000000000", `<span id="order-email" class="select-all">hanako@example.invalid</span>`, `<a href="/admin/shop/orders">注文の一覧へ戻る</a>`)
 		mustNotContain(t, body, "cs_test_", "支払 太郎", "要確認</strong>")
 		if cc := w.Header().Get("Cache-Control"); !strings.Contains(cc, "no-store") {
 			t.Errorf("Cache-Control = %q", cc)
@@ -252,6 +252,39 @@ func TestShopOrders_DetailReadsRecipient(t *testing.T) {
 			}
 		}
 	}
+}
+
+// TestShopOrders_CopyScriptOnlyWithEmail は、メールアドレスを出す注文の詳細だけがコピーの部品を1つ読み込み、その応答だけ
+// script-src を 'self' にすることを確かめます。Stripe から読めないときと、アドレスが無いときと、一覧と編集では読み込みません。
+// 不変条件: SHOP-INV-88
+func TestShopOrders_CopyScriptOnlyWithEmail(t *testing.T) {
+	e := newCheckoutShop(t, checkoutOpts{})
+	admin := e.session("admin")
+	detail := ordersPath + "/" + e.seedOrder(orderSeed{number: "T-COPY", status: "paid"})
+	check := func(name, path string, want bool) {
+		t.Helper()
+		w := e.getAs(admin, path)
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s = %d", name, w.Code)
+		}
+		body, csp, scripts, policy := w.Body.String(), w.Header().Get("Content-Security-Policy"), 0, "script-src 'none';"
+		if want {
+			scripts, policy = 1, "script-src 'self';"
+			mustContain(t, body, "/static/js/copy.js?v=", `data-copy="order-email"`, `aria-label="メールアドレスをコピーする" hidden>`)
+		}
+		if strings.Count(body, "<script") != scripts || !strings.Contains(csp, policy) || strings.Contains(csp, "unsafe") {
+			t.Errorf("%s: %d scripts, CSP %q", name, strings.Count(body, "<script"), csp)
+		}
+	}
+	e.stripe.set(func(f *fakeStripe) {
+		f.shipping = shippingTo("東京都")
+		f.customer = map[string]any{"name": "見本 花子", "email": "hanako@example.invalid", "phone": nil}
+	})
+	check("detail", detail, true)
+	check("list", ordersPath, false)
+	check("edit", detail+"/edit", false)
+	e.stripe.set(func(f *fakeStripe) { f.customer = map[string]any{"name": "見本 花子", "email": nil, "phone": nil} })
+	check("no email", detail, false)
 }
 
 // TestShopOrders_DetailWithoutAddress は、手渡しの注文では連絡先だけを出し、住所と発送の節を出さないことを確かめます。

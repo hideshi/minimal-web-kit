@@ -1386,6 +1386,29 @@ select[aria-invalid="true"] {
   user-select: all;
 }
 
+/* アイコンだけのボタン。名前は aria-label で付ける */
+.btn-icon {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0.5rem;
+  line-height: 1;
+  vertical-align: middle;
+}
+
+/* コピーの知らせ（「コピーしました」）。先に場所を取り、文が出ても表の列の幅と行の高さを動かさない */
+.copy-status {
+  display: block;
+  min-height: 1lh;
+  contain: inline-size;
+}
+
+.copy-icon {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  vertical-align: middle;
+}
+
 /* アクセス解析の同意の案内。本文に重ねず、ページの先頭に置く */
 .consent {
   background: var(--color-surface);

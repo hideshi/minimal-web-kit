@@ -109,6 +109,7 @@
 | SHOP-INV-85 | 在庫がなくなったときの扱いは、売り切れにする（初めの状態）、作って送る、取り寄せて送る、のどれか。後の2つは、在庫数と発送までの目安の両方がある商品だけが持てる（受注生産の商品は持てない） | `shop_item_terms`（`migrateStock`）・`checkWhenOut`・`SaveItemTerms` |
 | SHOP-INV-86 | 作って送るか取り寄せて送る商品は、売れる数以下の行を在庫品として、売れる数より多い行を行ごと全部「ご注文後に用意する」として、その商品の発送までの目安で、1回の注文の上限まで売る。どちらで売ったかを注文の行に持ち、どちらの行も売約済みと決済中に数える。ご注文後に用意する行のある注文は、目安の表示と、承諾等の通知を送る範囲で、受注生産の行のある注文と同じに扱う | `afterOrder`・`quantityLimit`・`stockOf`・`buildCart`・`ItemViews`・`Later`・`MarkPaid`・`SavePendingOrder` |
 | SHOP-INV-87 | カートの画面で見せた行の売り方（在庫品か、作って送るか、取り寄せて送るか）が、「決済へ進む」を押した時か注文を保存する時に変わっていたら、決済の画面へ移さず、計算し直したカートの画面で新しい目安を示す。作った決済の画面は終わらせる | `shownMatches`・`checkStock`・`renderMoved` |
+| SHOP-INV-88 | 管理画面で JavaScript を読み込むのは、メールアドレスを出す注文の詳細だけ（コピーのボタンの `copy.js` の1本）。その応答だけ `script-src` を `'self'` にする。Stripe から読めないか、アドレスが無いときは読み込まない | `handleOrder`・`renderAdmin` |
 | SHOP-INV-23 | 決済へ進むボタンの前に、ご注文の条件（商品・数量・価格、送料、お支払いの方法と時期、発送の時期、返品・キャンセル）を示す。申込みの期間は持たないので出さない。特定商取引法に基づく表記のページのパスは設定に持ち、同じサイトのパスでなければ起動しない | `buildTotals`・`views/cart.html`・`loadCartSettings`・`sitePath` |
 | SHOP-INV-37 | 承諾等の通知を送る範囲は、設定が「全注文」ならすべて、「受注生産だけ」なら受注生産の印のある項目か、ご注文後に用意する行を含む注文、「送らない」なら無い。通知は、支払いが確かめられた時の設定でこの範囲に入り、同意のある注文だけに作る | `buildTotals`・`loadCartSettings`・`sendsAcceptance`・`MarkPaid` |
 | SHOP-INV-38 | 承諾等の通知を送る注文では、同意の欄を必須で出し、方法（電子メール）・送り元・形式（テキスト）を示す。同意が無ければ決済へ進めず、同意の有無と時刻を注文に残す | `buildTotals`（`Consent`）・`checkoutFailures`・`SavePendingOrder` |

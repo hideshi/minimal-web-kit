@@ -27,6 +27,10 @@ func (f *Feature) renderAdmin(w http.ResponseWriter, status int, name string, da
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 		return
 	}
+	if name == "admin_order.html" && data["Scripts"] == true {
+		// メールアドレスを出す注文の詳細だけ、コピーの部品（copy.js）を読み込むため自サイトのJSを許す。不変条件: SHOP-INV-88
+		web.AllowScripts(w)
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	_, _ = b.WriteTo(w)
