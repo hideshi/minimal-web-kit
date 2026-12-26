@@ -141,7 +141,7 @@
 | R-8 | フォームの値の解釈と形の検査、画面の描画、応答の見出し | 入出力 | `features/shop/public.go`、`admin.go`、`views/` | SHOP-INV-1・6・51 |
 | R-9 | SQLite への読み書き、同時の保存の排他 | 具体の仕組み | `features/shop/store.go`、`migration.sql` | DD-6 の制約 |
 | R-10 | Stripe の API の呼び出し（作成、終わらせる、読む）と署名の検証 | 具体の仕組み | `features/shop/stripe.go`（標準の `net/http` と `crypto/hmac` だけで書く。Stripe の SDK を足さない） | SHOP-INV-24・47・67 |
-| R-11 | 送信サービスへの送信（`cloudflare`・`sendgrid`） | 具体の仕組み | `features/shop/mail.go`（送信サービスごとの小さな実装を1つの口の後ろに置く。Q-10 の回答の Core の `internal/mail` から変えることを、Q-36 の P-2 で人が採った。使う2つ目の機能が出たら Core へ移す） | SHOP-INV-45・46 |
+| R-11 | 送信サービスへの送信（`cloudflare`・`sendgrid`・`gmail`） | 具体の仕組み | `features/shop/mail.go`・`mail_gmail.go`（送信サービスごとの小さな実装を1つの口の後ろに置く。Q-10 の回答の Core の `internal/mail` から変えることを、Q-36 の P-2 で人が採った。使う2つ目の機能が出たら Core へ移す） | SHOP-INV-45・46 |
 | R-12 | 今の時刻と乱数（注文番号） | 具体の仕組み | 手順の調整に時刻の関数と乱数の読み手を渡す（試験で差し替える） | SHOP-INV-53 |
 
 - 業務の判断（R-1〜R-5）は、DB も Stripe も時刻も呼ばない。手順の調整が読んだ値（カートの行、項目の今の価格と区分、送料の設定、Stripe から読んだ届け先）を渡す。
@@ -196,7 +196,7 @@
 | S-8 | `SHOP_ORDER_RETENTION_DAYS` | 無し（自動で消さない） | 1〜36500（100年）の整数以外は起動しない（上限は、桁の多い値で時刻の計算があふれ、新しい注文まで消えるのを防ぐ。Q-80） | SHOP-INV-48・49 |
 | S-9 | `SHOP_ACCEPTANCE_MAIL` | `made_to_order` | `none`・`made_to_order`・`all` 以外は起動しない | SHOP-INV-37 |
 | S-10 | `SHOP_SHIPMENT_MAIL` | `off` | `on`・`off` 以外は起動しない | SHOP-INV-41 |
-| S-11 | `MAIL_PROVIDER`、`MAIL_API_KEY_FILE`、`SHOP_MAIL_FROM`、`MAIL_CLOUDFLARE_ACCOUNT_ID`（`cloudflare` のときだけ。送信の API の URL に要る。PS-30。Q-70） | 無し | S-9 が `none` 以外か S-10 が `on` のとき、どれかが無い・不備なら起動しない | SHOP-INV-46 |
+| S-11 | `MAIL_PROVIDER`、`MAIL_API_KEY_FILE`、`SHOP_MAIL_FROM`、`MAIL_CLOUDFLARE_ACCOUNT_ID`（`cloudflare` のときだけ。送信の API の URL に要る。PS-30。Q-70）。`gmail` では鍵はアプリパスワードで、差出人のアカウントで認証する（Q-92） | 無し | S-9 が `none` 以外か S-10 が `on` のとき、どれかが無い・不備なら起動しない | SHOP-INV-46 |
 | S-12 | `SHOP_SELLER_NAME`、`SHOP_SELLER_ADDRESS`、`SHOP_SELLER_PHONE` | 無し | S-9 が `none` 以外か S-10 が `on` のとき、空なら起動しない | SHOP-INV-39 |
 | S-13 | `SHOP_LEGAL_PAGE_PATH` | 無し（必須） | `/` で始まる同じサイトのパスでなければ起動しない | SHOP-INV-23 |
 | S-14 | `SITE_URL`（既存。`internal/web/siteurl.go`） | 無し（物販では必須） | 物販を有効にしたとき空か不備なら起動しない。決済の戻りの URL（`success_url`・`cancel_url`）とメールの返品の条件のリンクに使う（レビューの D-31） | SHOP-INV-23 |
@@ -614,7 +614,7 @@ SQLite。`PRAGMA foreign_keys = ON` を前提にする（Core の前提と同じ
 |---|---|---|---|
 | サイト（物販） | カート、送料と額の計算、注文の状態・送り状番号・明細、メールの送信の意図 | 届け先・メールアドレス・電話番号、カードの情報、支払いの記録の正本 | 注文の状態、明細、送料の設定 |
 | Stripe | 決済の画面、支払い、届け先と連絡先の入力と保管、領収のメール | サイトの注文の状態、送り状番号 | 支払いの事実、届け先、メールアドレス |
-| 送信サービス（`cloudflare`・`sendgrid`） | メールを届ける | 送った記録の業務の意味 | 送信の受け付けの記録 |
+| 送信サービス（`cloudflare`・`sendgrid`・`gmail`） | メールを届ける | 送った記録の業務の意味 | 送信の受け付けの記録 |
 | 運営者への通知の送り先（Slack・Discord） | 運営者に知らせる | 注文の中身 | — |
 
 相手の識別子: Stripe の決済の画面の識別子（`stripe_session_id`）と支払いの識別子（`stripe_payment_intent_id`）を注文に持つ。Stripe の顧客の識別子は持たない（顧客を作らない）。注文番号を Stripe の決済の画面の `metadata.order_number` と `client_reference_id` に入れ、Stripe の管理画面から注文番号で探せるようにする。
@@ -676,6 +676,20 @@ SQLite。`PRAGMA foreign_keys = ON` を前提にする（Core の前提と同じ
 
 CL-7 のとおり。接続できない・時間切れ・409・429・5xx と、鍵や設定の誤りの 401・403・404 は一時的（DD-7 の再試行。Q-72）、そのほかの 4xx は恒久的。成功は Cloudflare は 200、SendGrid は 202（受け付けたことで、届いたことではない。PS-30・PS-35）。相手の応答の本文は、Cloudflare の 200 のときだけ、`permanent_bounces` か `suppressed_recipients` が空でないかを見て、空でなければ恒久的な失敗とする（Q-71。宛先の値は取り出さない。64 KiB まで。読めなければ受け付けられたとして扱う）。ほかは状態コードだけを使う。転送の応答には従わず、恒久的な失敗とする。SendGrid では、開封とリンクの追跡と、配信停止の文の付け足しを要求で止める。鍵や設定の誤り（401・403・404）・429・届かない・時間切れでは、その回の残りをやめ、残りの行の回数を減らさない（J-2 と同じ。Q-70）。Cloudflare の 403 には宛先だけの理由（`recipient_plan_restricted`）もあるが、状態コードだけで分けるので同じに扱う。その行が試される回（6回まで）は、ほかの行が次の回に延びる（残る危険。R18-2）。429 の待ち時間は、`Retry-After` か `X-RateLimit-Reset`（SendGrid。PS-36）の長い方に、1日まで従う（Cloudflare の文書には、429 の待ち時間の見出しの記載が無い）。
 
+Gmail（Q-92）は、標準の `net/smtp` で `smtp.gmail.com` の465番へ最初から TLS でつなぎ、`SHOP_MAIL_FROM` とアプリパスワードで認証して1通ずつ送る（PS-50・PS-51）。依存は足さない。時間切れは1通で30秒（やり取りの回数が多く、受け付けの応答を待ちきれないと2通になりうるため。権利の5分より短い）。応答の番号の分け方は、`smtpFailure` のとおり。
+
+| 応答 | 分け方 | その回の残り |
+|---|---|---|
+| 530・534・535、認証の段の5xx | 鍵か設定の誤り。送り直し、L-22（`shop mail blocked`）を出す | やめる |
+| 5.4.5（1日の送信数の上限） | `rate_limited`。6時間以上あけて送り直す。上限は1〜24時間で戻る（PS-52）ので、残りの5回が24時間より後まで続くようにした | やめる |
+| 421、認証の段の4xx（サインインが多すぎる） | 一時的 | やめる |
+| つながらない・切れた・時間切れ | 一時的 | やめる |
+| ほかの4xx（相手の受信箱がいっぱい、など） | 一時的 | 続ける |
+| 5.1.1・5.1.2・5.1.3・5.2.1・5.2.2 | `undelivered` | 続ける |
+| ほかの5xx | 恒久的 | 続ける |
+
+L-10 の `status` には SMTP の番号を出し、応答の文は出さない。受け付けの後の切断（`QUIT` の失敗）は失敗にしない。受け付けた後の不達は Gmail の受信トレイに届くだけで、サイトには分からない（SendGrid と同じ）。
+
 ### 保証の宣言
 
 - 支払い: 支払い済みの注文は、署名の正しい完了の通知か、J-2 の照会で `complete` と分かったものだけ。決済の画面で払えるのは、サイトが保存した決済待ちの注文の画面だけ（作成に失敗した画面の URL は渡さない）。
@@ -718,7 +732,7 @@ CL-7 のとおり。接続できない・時間切れ・409・429・5xx と、�
 | L-7 | `shop order updated` | 運営者が注文の状態・運送会社・送り状番号・要確認・自分で知らせたを保存した | `action`（何をしたか。`edit`・`review`）、`order`、`account`（操作した管理者の識別子）、`from`、`to`（状態の語）、`parcels`（荷物の数）、`stock`（在庫数の増減の合計。発送で負、戻すと正） |
 | L-8 | `shop order update rejected` | 同じ送り状番号の照らし合わせで保存しなかった | `order`、`account`、`reason`（`shared_mismatch`・`shared_unreadable`・`shared_changed`）、`with`（相手の注文番号。複数なら「,」で並べる） |
 | L-9 | `shop mail sent` | 送信サービスが受け付けた | `order`、`mail`（`acceptance`・`shipment`）、`attempt` |
-| L-10 | `shop mail failed` | 送信の失敗（一時的・恒久的） | `order`、`mail`、`attempt`、`kind`（`temporary`・`rate_limited`（429 で相手が待ち時間を示した。Q-74）・`permanent`・`undelivered`（受け付けた応答の中で、宛先に届かなかったと示された。Q-72）・`recipient_unreadable`・`abandoned`（上限の回で送り始めた担当が落ち、それ以上送らずに失敗にした。届いたかは分からない。送信サービスが受け付けた後、結果の保存の前に落ちたなら届いている（形式モデルの I-3）。Q-39。送らない設定で起動したときの、送っている最中に止まった行も同じ。Q-76）・`mail_off`（メールを送らない設定なので、送らずに失敗にした。Q-76））、`status`、`final`（`failed` にしたなら true） |
+| L-10 | `shop mail failed` | 送信の失敗（一時的・恒久的） | `order`、`mail`、`attempt`、`kind`（`temporary`・`rate_limited`（429 で相手が待ち時間を示したか、Gmail の1日の上限に達した。Q-74・Q-92）・`permanent`・`undelivered`（受け付けた応答の中で、宛先に届かなかったと示された。Q-72）・`recipient_unreadable`・`abandoned`（上限の回で送り始めた担当が落ち、それ以上送らずに失敗にした。届いたかは分からない。送信サービスが受け付けた後、結果の保存の前に落ちたなら届いている（形式モデルの I-3）。Q-39。送らない設定で起動したときの、送っている最中に止まった行も同じ。Q-76）・`mail_off`（メールを送らない設定なので、送らずに失敗にした。Q-76））、`status`、`final`（`failed` にしたなら true） |
 | L-11 | `shop mail queued`（注文をキャンセルから戻し、取り消した承諾等の通知を待ちに戻した。Q-74。発送済みにして出荷の知らせを待ちにした。TASK-16）・`shop mail resend requested`・`shop mail cancelled`・`shop mail marked manual` | 運営者の送り直し、発送済みから戻した取り消し、自分で知らせた | `order`、`mail`、`account`（運営者の操作なら） |
 | L-12 | `shop stripe read failed` | 詳細・照らし合わせ・送信の前の届け先の読み取りの失敗 | `order`、`stage`（`detail`・`compare`・`mail`・`resend`（送り直しの確認の宛先。TASK-16））、`kind`、`status`、`code` |
 | L-13 | `shop sweep` | J-2〜J-5 の1回の終わり。消した・変えたものも失敗も無い回は出さない（TASK-10。Core の放置セッションの片づけと同じ） | `expired`、`paid`、`unbound`、`purged`（J-4）、`events`、`failed`（件数）。失敗があれば、最初の失敗の `kind`・`status`・`code`（L-2 と同じ） |

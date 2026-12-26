@@ -261,17 +261,26 @@ func (cfg *Config) loadMailSettings(getenv func(string) string) error {
 	}
 	cfg.mail.provider = getenv("MAIL_PROVIDER")
 	switch cfg.mail.provider {
-	case providerSendGrid:
+	case providerSendGrid, providerGmail:
 	case providerCloudflare:
 		cfg.mail.accountID = getenv("MAIL_CLOUDFLARE_ACCOUNT_ID")
 		if !cloudflareAccountID.MatchString(cfg.mail.accountID) {
 			return configError("MAIL_CLOUDFLARE_ACCOUNT_ID", "must be the 32-digit hexadecimal account ID when MAIL_PROVIDER is cloudflare")
 		}
 	default:
-		return configError("MAIL_PROVIDER", "must be cloudflare or sendgrid when the shop sends mail")
+		return configError("MAIL_PROVIDER", "must be cloudflare, sendgrid or gmail when the shop sends mail")
 	}
 	var err error
 	if cfg.mail.key, err = secretSetting(getenv, "MAIL_API_KEY_FILE"); err != nil {
+		return err
+	}
+	if cfg.mail.provider == providerGmail {
+		// 画面には4文字ずつ空白で区切って出るので、そのまま写しても使えるようにする
+		cfg.mail.key = strings.NewReplacer(" ", "", "\u00a0", "").Replace(cfg.mail.key)
+		if !appPassword.MatchString(cfg.mail.key) {
+			return configError("MAIL_API_KEY_FILE", "must name a file with one 16-character app password when MAIL_PROVIDER is gmail")
+		}
+		cfg.mail.apiBase, err = smtpsBase(getenv, "SHOP_MAIL_API_BASE")
 		return err
 	}
 	if strings.ContainsFunc(cfg.mail.key, func(r rune) bool { return r <= ' ' || r > '~' }) {
@@ -346,6 +355,20 @@ func httpsBase(getenv func(string) string, name, def string) (string, error) {
 		return "", configError(name, "must be an https origin")
 	}
 	return "https://" + u.Host, nil
+}
+
+// smtpsBase は、SMTP の接続先（smtps://ホスト:ポート。最初から TLS）を「ホスト:ポート」にします。空なら空を返します。
+// 暗号の無い接続先と、ほかの送信サービスのために書いた https の接続先は断ります。
+func smtpsBase(getenv func(string) string, name string) (string, error) {
+	raw := getenv(name)
+	if raw == "" {
+		return "", nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "smtps" || u.Hostname() == "" || u.Port() == "" || u.User != nil || strings.TrimSuffix(u.Path, "/") != "" || u.RawQuery != "" || u.Fragment != "" {
+		return "", configError(name, "must be smtps://host:port when MAIL_PROVIDER is gmail")
+	}
+	return u.Host, nil
 }
 
 var errNoCatalog = errors.New("shop config_invalid: the shop needs the catalog feature (run: make add-shop, which also enables the catalog)")

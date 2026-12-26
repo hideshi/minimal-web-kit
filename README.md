@@ -413,12 +413,12 @@ minimal-web-kit federated-account -sub <sub> -role admin
 | `SHOP_LEGAL_PAGE_PATH` | 未設定。物販を有効にしたときに必須。特定商取引法に基づく表記のページの、同じサイトのパス（例: `/legal`）。カートのご注文の条件からリンクする |
 | `SHOP_ACCEPTANCE_MAIL` | `made_to_order`。ご注文受付のお知らせ（承諾等の通知）を送る範囲。`none`・`made_to_order`（受注生産の商品か、在庫が足りずご注文後に用意する商品を含む注文だけ）・`all`。送るときは、カートに同意の欄（必須）が出る。出荷の知らせも送らない設定にして起動すると、送信待ちだったお知らせは「失敗」になり、注文の詳細にご自分で送るためのひな形が出る（ひな形に載るので、`SHOP_SELLER_*` は消さずに残す）。設定を戻しても、失敗になったお知らせは自動では送られません |
 | `SHOP_SHIPMENT_MAIL` | `off`。発送のお知らせ（運送会社と送り状番号）を送るか。`on`・`off`。`on` で住所の要る受け取り方を選んだとき、カートに同意の欄が出る。同意のある注文を「発送済み」にして保存すると、1通送る（設定は、発送済みにした時に見る）。送り状番号を直した後は、注文の詳細から送り直せる |
-| `SHOP_MAIL_FROM` | 未設定。上の2つのどちらかでメールを送るときに必須。差出人のメールアドレス1つ（名前は付けない）。同意の欄にも示す。送信サービスで送れるようにしたドメインのもの |
+| `SHOP_MAIL_FROM` | 未設定。上の2つのどちらかでメールを送るときに必須。差出人のメールアドレス1つ（名前は付けない）。同意の欄にも示す。送信サービスで送れるようにしたドメインのもの（`gmail` では、送るアカウントの Gmail のアドレス） |
 | `SHOP_SELLER_NAME` / `SHOP_SELLER_ADDRESS` / `SHOP_SELLER_PHONE` | 未設定。メールを送るときに必須。販売業者の名称・住所・電話番号（それぞれ1〜200文字・1行）。承諾等の通知に、特定商取引法の通知の事項として書く。名称は同意の欄にも示す |
-| `MAIL_PROVIDER` | 未設定。メールを送るときに必須。送信サービス。`cloudflare`（Cloudflare Email Service）・`sendgrid`（SendGrid）。ほかの値は起動時にエラー |
-| `MAIL_API_KEY_FILE` | 未設定。メールを送るときに必須。送信サービスの API の鍵を1行で書いた、所有者だけが読めるファイルのパス。無い・誰でも読める・空のときは起動時にエラー |
+| `MAIL_PROVIDER` | 未設定。メールを送るときに必須。送信サービス。`cloudflare`（Cloudflare Email Service）・`sendgrid`（SendGrid）・`gmail`（Gmail。`SHOP_MAIL_FROM` のアカウントから、アプリパスワードで送る。手順と注意は [deploy.md](docs/deploy.md#gmail-から送る場合)）。ほかの値は起動時にエラー |
+| `MAIL_API_KEY_FILE` | 未設定。メールを送るときに必須。送信サービスの API の鍵（`gmail` では16文字のアプリパスワード。画面に出るとおりの空白があってもよい）を1行で書いた、所有者だけが読めるファイルのパス。無い・誰でも読める・空のときは起動時にエラー |
 | `MAIL_CLOUDFLARE_ACCOUNT_ID` | 未設定。`MAIL_PROVIDER` が `cloudflare` のとき必須。Cloudflare のアカウントの識別子（32桁の16進の小文字）。送信の API の URL に入れる |
-| `SHOP_MAIL_API_BASE` | 未設定（`https://api.cloudflare.com` か `https://api.sendgrid.com`）。メールを送る接続先。https のオリジンだけ。SendGrid の EU の地域（`https://api.eu.sendgrid.com`）を使うときや、試験で偽のサーバーに向けるときに変える |
+| `SHOP_MAIL_API_BASE` | 未設定（`https://api.cloudflare.com` か `https://api.sendgrid.com`）。メールを送る接続先。https のオリジンだけ。SendGrid の EU の地域（`https://api.eu.sendgrid.com`）を使うときや、試験で偽のサーバーに向けるときに変える。`gmail` では `smtp.gmail.com` の465番で、変えるなら `smtps://ホスト:ポート` の形だけ（ほかの形は起動時にエラー） |
 | `HOME_PAGE_SLUG` | 未設定（今のトップのまま）。トップページ（`/`）に使う固定ページのスラッグ（[固定ページ](#固定ページ)）。そのページが公開中のときだけ `/` に出し、それ以外は今のトップを出す。設定中は `/` をキャッシュさせない。形が違う・固定ページの機能が無い・既存の経路（`privacy` 等）に当たるときは起動時にエラー |
 | `CONTACT_FORM_URL` | 未設定。Siteのお問い合わせリンク先（外部のフォーム。`https://` のみ有効。未設定時はボタン非表示）。お問い合わせ機能と同時に有効にすると起動時にエラー |
 | `CONTACT_RETENTION_DAYS` | 90。お問い合わせの保持日数（1〜365。範囲外・数字以外は起動時にエラー） |

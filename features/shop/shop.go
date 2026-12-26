@@ -51,7 +51,7 @@ type Feature struct {
 	stripe        *stripeClient
 	stripeTimeout time.Duration
 	// mailer は、選んだ送信サービスの呼び手です。メールを送らない設定なら nil です。mailTimeout は試験が差し替えた時間切れ（0 なら既定）です。
-	mailer      *mailer
+	mailer      mailClient
 	mailTimeout time.Duration
 	// mailBlocked は、鍵か設定の誤りでメールが止まっていることを、もう記録したかです（プロセスの中だけ。SHOP-INV-90）。
 	mailBlocked atomic.Bool
@@ -191,11 +191,7 @@ func (f *Feature) Init(db *sql.DB) error {
 	}
 	f.stripe = newStripeClient(cfg.StripeAPIBase, cfg.keys.secret, timeout)
 	if cfg.sendsMail() {
-		timeout := defaultMailTimeout
-		if f.mailTimeout > 0 {
-			timeout = f.mailTimeout
-		}
-		f.mailer = newMailer(cfg.mail, timeout, func() time.Time { return time.Unix(f.now(), 0) })
+		f.mailer = newMailClient(cfg.mail, f.mailTimeout, func() time.Time { return time.Unix(f.now(), 0) })
 	}
 	if f.ext, err = newCatalogExtension(f.store, cfg.StockLeadTime); err != nil {
 		return fmt.Errorf("shop views: %w", err)

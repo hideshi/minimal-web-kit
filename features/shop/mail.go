@@ -2,6 +2,7 @@ package shop
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"io"
@@ -13,7 +14,7 @@ import (
 	"unicode"
 )
 
-// 送信サービスへの送信（Cloudflare Email Service と SendGrid）。標準の net/http で呼びます。
+// 送信サービスへの送信。Cloudflare Email Service と SendGrid は、標準の net/http で API を呼びます（Gmail は mail_gmail.go）。
 // 応答の本文は、Cloudflare が受け付けたときの不達の有無だけを見ます（undelivered）。
 // 宛先・本文・鍵は、記録にもエラーの文にも出しません。
 
@@ -21,6 +22,7 @@ import (
 const (
 	providerCloudflare = "cloudflare"
 	providerSendGrid   = "sendgrid"
+	providerGmail      = "gmail"
 )
 
 // defaultMailTimeout は、送信サービスへの1回の要求の時間切れです（DD-7）。実行の権利（mailLeaseSeconds）より短くします。
@@ -36,9 +38,9 @@ const maxMailWait = 24 * time.Hour
 // 不変条件: SHOP-INV-46
 type mailSettings struct {
 	provider  string
-	key       string
+	key       string // 送信の API の鍵。Gmail ではアプリパスワード
 	accountID string // Cloudflare のアカウントの識別子（送信の API の経路に要る）
-	apiBase   string // 空なら、送信サービスの本番の接続先
+	apiBase   string // 空なら、送信サービスの本番の接続先。Gmail では「ホスト:ポート」
 }
 
 // LogValue は、鍵と識別子を伏せます。
@@ -51,8 +53,8 @@ type mailMessage struct{ To, From, Subject, Text string }
 // 不変条件: SHOP-INV-45
 func (mailMessage) LogValue() slog.Value { return slog.StringValue("[redacted]") }
 
-// mailError は、送信サービスへの要求の失敗です。Kind は種類の語（logging.go の一覧）、Status は相手の状態コード（あれば）、
-// Wait は相手が示した待ち時間（429 のとき。無ければ 0）です。
+// mailError は、送信サービスへの要求の失敗です。Kind は種類の語（logging.go の一覧）、Status は相手の状態コード（あれば。Gmail では SMTP の応答の番号）、
+// Wait は、間隔より長くあける待ち時間（429 で相手が示したか、Gmail の1日の上限のとき。無ければ 0）です。
 type mailError struct {
 	Kind   string
 	Status int
@@ -77,7 +79,21 @@ func (e *mailError) shared() bool {
 	return sharedFailure(e.Kind) || e.Status == http.StatusNotFound
 }
 
-// mailer は、選んだ送信サービスの呼び手です。
+// mailClient は、選んだ送信サービスの呼び手です。
+type mailClient interface {
+	// send は、1通を送信サービスに渡します。受け付けられなければ mailError を返します。
+	send(ctx context.Context, msg mailMessage) *mailError
+}
+
+// newMailClient は、選んだ送信サービスの呼び手を作ります。timeout が 0 なら、送信サービスごとの既定の時間切れです。
+func newMailClient(s mailSettings, timeout time.Duration, now func() time.Time) mailClient {
+	if s.provider == providerGmail {
+		return newGmailMailer(s, cmp.Or(timeout, gmailTimeout), now)
+	}
+	return newMailer(s, cmp.Or(timeout, defaultMailTimeout), now)
+}
+
+// mailer は、API で送る送信サービス（Cloudflare と SendGrid）の呼び手です。
 type mailer struct {
 	url      string
 	key      string
