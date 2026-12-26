@@ -1,4 +1,4 @@
-.PHONY: all build run test test-ui lint sbom verify vuln hooks clean add-site remove-site add-auth remove-auth add-news remove-news auth-setup auth-recover add-catalog remove-catalog add-contact remove-contact add-pages remove-pages add-media remove-media add-documents remove-documents add-mcp remove-mcp add-oidcop remove-oidcop add-federatedauth remove-federatedauth add-analytics remove-analytics records-inventory add-records remove-records add-lending remove-lending
+.PHONY: all build run test test-ui test-mcp-live lint sbom verify vuln hooks clean add-site remove-site add-auth remove-auth add-news remove-news auth-setup auth-recover add-catalog remove-catalog add-contact remove-contact add-pages remove-pages add-media remove-media add-documents remove-documents add-mcp remove-mcp add-oidcop remove-oidcop add-federatedauth remove-federatedauth add-analytics remove-analytics records-inventory add-records remove-records add-lending remove-lending add-shop remove-shop
 
 BIN_NAME := minimal-web-kit
 
@@ -65,6 +65,11 @@ hooks:
 # 画面部品をChrome・Chromiumで操作するテスト（別モジュール。Chromeが無ければ飛ばす。CHROME_PATHで指定可）
 test-ui:
 	cd test/browser && go vet ./... && go test -count=1 ./...
+
+# 本物のAI（Claude Code の CLI）に普段の言葉で頼み、MCPの道具を使わせるテスト（docs/mcp-live-test.md）。
+# モデルを呼ぶので費用がかかる。CIでは走らせない。
+test-mcp-live:
+	MCP_LIVE=1 go test ./test -run '^TestMCPLive$$' -count=1 -timeout 0 -v
 
 clean:
 	rm -rf bin/ data/
@@ -166,6 +171,12 @@ add-lending:
 
 remove-lending:
 	go run ./cmd/kit remove-lending
+
+add-shop:
+	go run ./cmd/kit add-shop
+
+remove-shop:
+	go run ./cmd/kit remove-shop
 
 add-mcp:
 	go run ./cmd/kit add-mcp

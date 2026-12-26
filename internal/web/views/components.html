@@ -80,18 +80,19 @@
 {{end}}
 
 {{/* field の内部用。説明とエラーを関連付け、エラーがあれば aria-invalid を付ける。Autofocus なら autofocus を付ける */}}
-{{define "field-described"}}{{if or .Hint .Error}} aria-describedby="{{if .Hint}}{{.ID}}-hint{{end}}{{if and .Hint .Error}} {{end}}{{if .Error}}{{.ID}}-error{{end}}"{{end}}{{if .Error}} aria-invalid="true"{{end}}{{if .Autofocus}} autofocus{{end}}{{end}}
+{{define "field-described"}}{{if or .Hint .Error .DescribedBy}} aria-describedby="{{if .Hint}}{{.ID}}-hint{{end}}{{if and .Hint .Error}} {{end}}{{if .Error}}{{.ID}}-error{{end}}{{if and (or .Hint .Error) .DescribedBy}} {{end}}{{.DescribedBy}}"{{end}}{{if .Error}} aria-invalid="true"{{end}}{{if .Autofocus}} autofocus{{end}}{{end}}
 
 {{/*
   同じ名前のラジオ・チェックボックスの組。引数は form.Choices。fieldset と legend で囲み、説明・エラーを組に関連付ける。
-  選択肢が1つだけのチェックボックスには使わない（ラベルで囲んだ input を直接書く代わりに field を使う）
+  選択肢が1つだけのチェックボックスには使わない（ラベルで囲んだ input を直接書く代わりに field を使う）。
+  最初の選択肢の input に ID を付ける（誤りの一覧のページ内のリンクから、組の最初の欄へ移れるように）
 */}}
 {{define "choices"}}
 <fieldset class="form-group choices{{if .Inline}} choices-inline{{end}}"{{if or .Hint .Error}} aria-describedby="{{if .Hint}}{{.ID}}-hint{{end}}{{if and .Hint .Error}} {{end}}{{if .Error}}{{.ID}}-error{{end}}"{{end}}>
   <legend>{{.Legend}}{{if .Required}}<span class="field-mark">（必須）</span>{{end}}</legend>
   {{if .Hint}}<p class="field-hint" id="{{.ID}}-hint">{{.Hint}}</p>{{end}}
   {{if .Error}}<p class="field-error" id="{{.ID}}-error">{{.Error}}</p>{{end}}
-  <div class="choices-options">{{range .Options}}<label class="choice"><input type="{{if $.Multiple}}checkbox{{else}}radio{{end}}" name="{{$.Name}}" value="{{.Value}}"{{if .Selected}} checked{{end}}{{if and $.Required (not $.Multiple)}} required{{end}}> {{.Label}}</label>{{else}}{{if $.Empty}}<p>{{$.Empty}}</p>{{end}}{{end}}</div>
+  <div class="choices-options">{{range $i, $o := .Options}}<label class="choice"><input type="{{if $.Multiple}}checkbox{{else}}radio{{end}}"{{if and (eq $i 0) $.ID}} id="{{$.ID}}"{{end}}{{if and (eq $i 0) $.Autofocus}} autofocus{{end}} name="{{$.Name}}" value="{{$o.Value}}"{{if $o.Selected}} checked{{end}}{{if and $.Required (not $.Multiple)}} required{{end}}{{if $o.Invalid}} aria-invalid="true"{{end}}> {{$o.Label}}</label>{{else}}{{if $.Empty}}<p>{{$.Empty}}</p>{{end}}{{end}}</div>
 </fieldset>
 {{end}}
 
@@ -104,7 +105,7 @@
   {{if .Hint}}<p class="field-hint" id="{{.ID}}-hint">{{.Hint}}</p>{{end}}
   {{if .Error}}<p class="field-error" id="{{.ID}}-error">{{.Error}}</p>{{end}}
   <div class="image-choices">
-    <label class="image-choice"><input type="radio" name="{{.Name}}" value=""{{if .NoneSelected}} checked{{end}}> なし</label>
+    <label class="image-choice"><input type="radio" id="{{.ID}}" name="{{.Name}}" value=""{{if .NoneSelected}} checked{{end}}{{if .Autofocus}} autofocus{{end}}> なし</label>
     {{range .Options}}<label class="image-choice"><input type="radio" name="{{$.Name}}" value="{{.Value}}"{{if .Selected}} checked{{end}}> <img src="{{.Src}}" alt="{{.Alt}}" loading="lazy" decoding="async"></label>
     {{end}}
   </div>
@@ -248,6 +249,7 @@
     <div class="site-header-inner public-header">
       <div>
         {{block "site-brand" .}}<div class="site-title"><a href="/" class="brand-link">{{siteName}}</a></div>{{end}}
+        {{with .HeaderLinks}}<p class="public-header-extra">{{range .}}<a href="{{.Href}}"{{with navCurrent $.CanonicalPath .Href}} aria-current="{{.}}"{{end}}>{{.Label}}</a>{{end}}</p>{{end}}
       </div>
       {{template "public-menu" .}}
     </div>

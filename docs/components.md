@@ -63,11 +63,12 @@ func (f *Feature) handleSave(w http.ResponseWriter, r *http.Request) {
 |---|---|---|
 | `notice` | 文字列 | 完了メッセージ。`role="status"` で読み上げソフトに穏やかに伝える。空なら何も出さない |
 | `error` | 文字列 | 画面全体のエラー。`role="alert"` ですぐに伝える。空なら何も出さない |
+| `public-shell` の `public-header-extra` | 画面のデータの `HeaderLinks` | 機能がメニューの外に置くリンク（物販の「カート」）。サイト名の下に置き、メニューの開閉と独立して Tab で届く。今いるページに `aria-current`。リンクが無いサイトでは枠ごと出さない。利用者ごとの個数や中身は出さない |
 | `public-menu` | 画面のデータ | 公開ページの共通メニュー。ホーム、`NavLinks`、有効な `Contact`、プライバシーポリシーを1組だけ描く。管理画面は対象外 |
 | `pagination` | `page.Page` | 前後のページへのリンクを `<nav aria-label>` で出す。検索の条件を残すときは `Params` に入れる。`rel="prev"`・`rel="next"` 付き。1ページだけなら何も出さない |
-| `field` | `form.Field` | ラベル・説明・エラーを入力欄に関連付ける（`for`、`aria-describedby`、`aria-invalid`）。`Required` なら「（必須）」、`Optional` なら「（任意）」を同じ見た目で表示する（ラベルの文字に直接書かない）。`Rows` が1以上なら複数行、`Options` があれば選択（`select`）、`Type: "checkbox"` なら単独のチェックボックス（`Checked`）。`Type: "file"` と `Accept` でファイルの選択。`LabelHidden` は表の中の欄のようにラベルを読み上げ専用にし、`Readonly` は登録URLのような表示用の値に使う。`Autofocus` は画面を開いたときにその欄へフォーカスを移す（明細の表で「行を足す」で足した行。1画面に1つだけ） |
-| `choices` | `form.Choices` | 同じ名前のラジオ（`Multiple` ならチェックボックス）の組。`fieldset`・`legend` で囲み、説明・エラーを組に関連付ける。選択肢が1つなら `field` の `checkbox` を使う |
-| `image-choices`・`image-pager` | `form.ImageChoices`（`features.CoverChoices` で作る） | 代表画像の選択。縮小表示つきのラジオの組で、先頭は「なし」。今選んでいる画像は一覧の範囲の外でも出す。`image-pager` はページ送りのボタンで、Enter で押されないよう保存のボタンより後ろに置く |
+| `field` | `form.Field` | ラベル・説明・エラーを入力欄に関連付ける（`for`、`aria-describedby`、`aria-invalid`）。`Required` なら「（必須）」、`Optional` なら「（任意）」を同じ見た目で表示する（ラベルの文字に直接書かない）。`Rows` が1以上なら複数行、`Options` があれば選択（`select`）、`Type: "checkbox"` なら単独のチェックボックス（`Checked`）。`Type: "file"` と `Accept` でファイルの選択。`LabelHidden` は表の中の欄のようにラベルを読み上げ専用にし、`Readonly` は登録URLのような表示用の値に使う。`Autofocus` は画面を開いたときにその欄へフォーカスを移す（明細の表で「行を足す」で足した行、誤りのある最初の欄。1画面に1つだけ）。ほかの画面から `#欄のID` で直接移ると、欄の名前と説明も見える所で止まる（`.form-group :target` の余白） |
+| `choices` | `form.Choices` | 同じ名前のラジオ（`Multiple` ならチェックボックス）の組。`fieldset`・`legend` で囲み、説明・エラーを組に関連付ける。エラーの原因が特定の選択肢にあるときは、その `form.Option` の `Invalid` で、その選択肢だけに `aria-invalid` を付ける。最初の選択肢の `input` に `ID` を付ける（誤りの一覧のページ内のリンクの先にする）。選択肢が1つなら `field` の `checkbox` を使う。`Autofocus` は最初の選択肢へフォーカスを移す（誤りのある最初の欄のとき。1画面に1つ） |
+| `image-choices`・`image-pager` | `form.ImageChoices`（`features.CoverChoices` で作る） | 代表画像の選択。縮小表示つきのラジオの組で、先頭は「なし」。`Autofocus` は「なし」へフォーカスを移す（誤りのある最初の欄のとき。1画面に1つ）。今選んでいる画像は一覧の範囲の外でも出す。`image-pager` はページ送りのボタンで、Enter で押されないよう保存のボタンより後ろに置く |
 | `media-image` | `features.MediaImage` | 記事の画像。`alt`・`width`・`height`・`loading="lazy"` を付ける。`Src` が空なら何も描かない |
 | `paragraphs` | `form.Paragraphs` の結果 | プレーンテキストの本文。空行で段落（`p`）、段落の中の改行は `br`。`text-body` で囲み、長い英数字も折り返す |
 | `datetime`・`date` | `time.Time` | 日時（「2026年1月2日 15:04」）と日付（「2026年1月2日」）を `<time datetime>` で出す。時刻帯は渡す側で決める（例: `time.Local`）。予定の短い表示（登録URLの期限「1月2日 15:04」）だけは画面で書く |
@@ -83,6 +84,8 @@ func (f *Feature) handleSave(w http.ResponseWriter, r *http.Request) {
 | `static-head` | なし | CSSとアイコンの `<link>`（CSS 1本、アイコン3つ。サイトがテーマ `static/css/theme.css` を置いたときだけ、`style.css` の後にもう1本）。URLは中身の版付き（`?v=`）で、CSSを変えるとすぐ新しい版が読まれる。レイアウトの `<head>` で `{{template "static-head"}}` と書く。予約名で、利用側で同じ名前を定義すると解析でエラーになる |
 
 **CSSとアイコンの読み込み**: 同梱のレイアウトは、枠の部品（`public-shell`・`admin-shell`）の中の `static-head` から読み込みます。共通部品は登録されるだけでレイアウトに自動では入らないため、枠を使わない自作のレイアウトでは `<head>` に `{{template "static-head"}}` を書きます。`/static/...` を直接書いたレイアウトも動きますが、版が付かず、CSSの更新が届くまでキャッシュの期間（10分。前段のCDNが引き上げることがある）だけ遅れます。テーマも読み込まれません。`/static/` の他のファイルは、`{{asset "js/combobox.js"}}` で版付きのURLにします。`asset` の引数は文字列だけで、`/static/` に無いファイルや文字列以外の引数は、実行しない分岐の中でも解析（`web.ParseWithComponents`・`web.ParsePage`）でエラーになります。版はファイルごとの中身のSHA-256の先頭12桁で、CSSを変えてもアイコンのURLは変わりません。
+
+**ヘッダーのリンク**: `features.HeaderLinkFeature` を実装した機能（物販）のリンクを、起動時に Core の画面と `web.PublicNavigation` を埋め込んだ機能（と Site）に配り、`AddNavigation(data)` が `HeaderLinks` に入れます。
 
 **公開メニュー**: 公開レイアウトのヘッダーで `{{template "public-menu" .}}` を呼びます。ヘッダーの内枠は `site-header-inner public-header`、部品のクラスは `public-nav`・`public-menu`・`public-menu-links`・`public-menu-policy` です。機能側は `web.PublicNavigation` を埋め込み、描画前に `AddNavigation(data)` を呼ぶと、起動時に配られた機能のリンクとお問い合わせ先が入ります。外部のお問い合わせには新しいタブの説明と `noopener noreferrer` を付けます。Siteのレイアウトも同じリンクを使い、トップ内の目次（`page-contents`）やGitHubへの案内は本文に置きます。以前の「開く階層がないのでメニューを折りたたまない」方針は、リンクが増えた狭い画面での移動を整理するため変更しました。
 
@@ -112,6 +115,10 @@ func (f *Feature) handleSave(w http.ResponseWriter, r *http.Request) {
 | 押せるカード | `card card-link` | カード全体が1つのリンクになる。リンクは `card-title` の中の `<a>` を1つだけにし、カードの中に別のリンク・ボタンを置かない（`<a>` の `::after` が全体を覆うため）。マウスの反応・フォーカスの枠・右下の矢印はCSSで付く |
 | 補足の文字 | `text-meta` | 日付・分類など。お知らせの公開日、カタログのカテゴリ等 |
 | カード | `card`、`card-title`、`card-content`、`card-badge` | 囲みの枠。角丸は `--radius-card`（ボタン・入力欄は `--radius`）。`<form class="card">` のようにフォームにも使える。直下の `btn` は、幅40rem未満では全幅、それ以上では文字の幅で左寄せになる |
+| 折り返さない | `nowrap` | 金額と「（税込）」の組を途中で折り返さない（カートの行のカードの単価と小計） |
+| カートの商品 | `cart-lines`、`cart-line`（`card` と併用）、`cart-line-info`、`cart-line-qty`、`cart-line-label`、`cart-line-subtotal` | 物販のカートの商品ごとのカード（`ul` の `li`）。商品名は `h3`。狭い画面は情報の下に数量と小計、幅40rem以上は横に並べる。小計は「小計 ¥…」と語を付ける |
+| 数量の選択 | `qty-select` | 数量の `select` を囲む（部品 `field` はクラスを持たないため）。幅を `--table-qty-min` に決める（閉じた `select` の幅は一番長い選択肢で決まり、狭い画面ではみ出すため。選んだ値は1〜10で、開いた一覧は全文を出す） |
+| 価格 | `price` | 物販の税込の価格（「¥5,000（税込）」）。太字で、途中で折り返さない。カタログの一覧のカードと詳細ページで使う |
 | タグの並び | `tag-list` | 印の無い横並びの `<ul>`。`role="list"` を付ける |
 | 並べる | `grid-2`、`grid-3` | 狭い画面では1列になる |
 | 本文（固定ページ）のLPの部品 | `hero`（`hero-title`・`hero-lead`・`hero-cta`）、`action-bar` の `btn`、`grid-2`・`grid-3` の `card` | 本文の `ヒーロー: `・`ボタン: `・`カード: ` の行から部品 `richtext` が描く。正本は [richtext.md](richtext.md) の2.2節。本文のカードの題名と説明の余白は `.richtext .card-title`・`.richtext .card-content` で詰める |
@@ -120,13 +127,16 @@ func (f *Feature) handleSave(w http.ResponseWriter, r *http.Request) {
 | 入力 | `form-group`、`field-hint`、`field-error` | 直接書くより、部品の `field` を使う |
 | ページ送り | `pagination` | 部品の `pagination` を使う |
 | 区切り | `section`、`section-header`、`section-lead` | LP等の大きな区切り |
+| 写して使う値 | `select-all` | 1回押すと全体が選ばれる文字（注文の詳細のメールアドレス等）。JavaScript を使わずにコピーしやすくする。コピーのアイコンのボタンを添えるときは、値に `id`、ボタンに `data-copy="その id"`・`aria-label`・`hidden`、知らせの `<span id="その id-status" class="copy-status" role="status">` を書き、`js/copy.js` を読み込む。読み込む画面を増やすのは承認境界4・5 |
+| アイコンだけのボタン | `btn-icon` | 名前は `aria-label` で付ける |
 | 読み上げ専用 | `visually-hidden` | 画面には出さず、読み上げソフトにだけ伝える文字（表の中の入力欄のラベル等） |
 | 開閉 | `faq-list`、`faq-item`、`faq-answer` | `<details>` と組み合わせる |
 
-**表の横スクロール**: 表はまず折り返して画面に収め、列の下限の合計が画面より広いときだけ `table-container` の中で横に動かします。CSSだけでは「何px超えたら」と判定できないため、しきい値は列の下限で決めます。
+**表の横スクロール**: `table-container` の枠の中に、枠の外へはみ出して見せる部品（絶対位置の一覧など）を置きません。枠で切られるためです。表はまず折り返して画面に収め、列の下限の合計が画面より広いときだけ `table-container` の中で横に動かします。CSSだけでは「何px超えたら」と判定できないため、しきい値は列の下限で決めます。
 
-- 列の下限は `--table-col-min`（3.75em）、表の中の入力欄の列は `--table-input-min`（10rem）。どちらも `style.css` の `:root` にあり、値を変えるのはここだけです。列ごとに幅を指定しません。
+- 列の下限は `--table-col-min`（3.75em）、表の中の入力欄の列は `--table-input-min`（10rem）、数量の選択は `--table-qty-min`（4.5em）。どれも `style.css` の `:root` にあり、値を変えるのはここだけです。列ごとに幅を指定しません。
 - 日時は、日付と時刻の間でだけ折り返します。
+- 長い文の列があり、5列以上か、長い文の列が2つ以上で、狭い画面では列が細くなって縦長になる表には、`<table class="table-stack" role="table">` を使います（注文の一覧と明細）。幅40rem未満で1行が1枚のカードになり、「項目名　値」が縦に並びます。それ以上の幅ではふつうの表です。`td` に `data-label`（見出しと同じ文字。値に重ならないように6文字まで）を書き、`table`・`thead`・`tbody`・`tr`・`th`・`td` に `role`（`table`・`rowgroup`・`row`・`columnheader`・`cell`）を書きます（表示を変えると表の意味を失うブラウザがあるため）。
 - 幅40rem未満では、セルの左右の余白を詰めます。
 - 目安は、幅600px以上で全部の表、幅360px以上で4列までの表が、横に動かずに収まることです。`make test-ui`（`test/browser/shots_test.go`）が同梱の管理画面の表で確かめます。
 - 本文の表（`richtext`）は、長いURLやコマンドを割らないよう、列の下限を6emのままにし、この目安の対象にしません。

@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"slices"
 
 	"minimal-web-kit/internal/store"
 	"minimal-web-kit/internal/web/form"
@@ -26,6 +27,7 @@ type Handler struct {
 	templates map[string]*template.Template
 	logger    *slog.Logger
 	navLinks  func() []NavLink
+	header    []NavLink
 	layout    *Layout
 	privacy   []PrivacyNotice
 	AnalyticsSlot
@@ -115,6 +117,12 @@ func (m *IsolatedMux) Handle(pattern string, handler http.Handler) {
 
 func (m *IsolatedMux) HandleFunc(pattern string, handler http.HandlerFunc) {
 	m.Handle(pattern, handler)
+}
+
+// HandleLimited は、本文の上限を決めた経路を登録します（ほかのサーバーからの通知等）。
+// 上限は全体の既定より広くても狭くてもよく、ハンドラの前に掛かります。超えた本文を読むと *http.MaxBytesError になります。
+func (m *IsolatedMux) HandleLimited(pattern string, maxBytes int64, handler http.HandlerFunc) {
+	m.routes = append(m.routes, isolatedRoute{pattern: pattern, handler: handler, maxBytes: maxBytes})
 }
 
 // HandleUpload は、全体の本文の上限より大きい本文を受ける経路を登録します（ファイルの送信等）。
@@ -287,6 +295,8 @@ type PrivacyNotice struct {
 	Rows  []PrivacyRow
 	// Internal は、ログインして使う人（社内の人）の情報に付ける。公開の /privacy には載せず、ログイン後の画面に出す
 	Internal bool
+	// UsesSession は、閲覧者の匿名セッションの Cookie を使う機能の節に付ける。Site の /privacy の「Cookie を発行しない」の文を合わせ、破棄の画面への案内を出す
+	UsesSession bool
 }
 
 // PrivacyRow は、PrivacyNotice の表の1行です。内容は docs/data-inventory.md と揃えます。
@@ -321,6 +331,11 @@ func (h *Handler) SetPrivacyNotices(notices []PrivacyNotice) {
 // SetNavLinks は、Coreの画面のナビゲーションに表示する機能のリンクを設定します。起動時に1回だけ呼びます。
 func (h *Handler) SetNavLinks(links func() []NavLink) {
 	h.navLinks = links
+}
+
+// SetHeaderLinks は、公開の画面のヘッダーでメニューの外に置くリンクを設定します。起動時に1回だけ呼びます。
+func (h *Handler) SetHeaderLinks(links []NavLink) {
+	h.header = links
 }
 
 // Layout は、サイト全体のヘッダー・フッターを持つレイアウトです（例: Siteが提供する）。
@@ -437,6 +452,9 @@ func (h *Handler) Render(w http.ResponseWriter, page string, data any) {
 		if h.navLinks != nil {
 			m["NavLinks"] = h.navLinks()
 		}
+		if len(h.header) > 0 {
+			m["HeaderLinks"] = h.header
+		}
 		if h.layout != nil && h.layout.Data != nil {
 			h.layout.Data(m)
 		}
@@ -487,6 +505,7 @@ func (h *Handler) handlePrivacy(w http.ResponseWriter, r *http.Request, siteMode
 		"CanonicalPath": "/privacy",
 		"SiteMode":      siteMode,
 		"Notices":       h.privacy,
+		"UsesSession":   slices.ContainsFunc(h.privacy, func(n PrivacyNotice) bool { return n.UsesSession }),
 		"Contact":       h.contact,
 		"CSRFToken":     GetCSRFToken(r.Context()),
 	}

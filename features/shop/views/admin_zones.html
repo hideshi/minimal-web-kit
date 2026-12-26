@@ -1,0 +1,38 @@
+{{define "content"}}
+{{template "list-header" (listHeader .Title .Notice)}}
+{{with .Missing}}<p class="alert alert-warning">どの地域にも入っていない都道府県があります（{{.}}）。この県へはお送りできません。</p>{{end}}
+<div class="action-bar"><a href="/admin/shop/zones/new" class="btn btn-primary">地域を作成する</a></div>
+{{if .Zones}}
+<div class="table-container">
+  <table>
+    <caption class="admin-caption">地域の一覧</caption>
+    <thead>
+      <tr>
+        <th scope="col">名前</th>
+        <th scope="col">都道府県</th>
+        <th scope="col">操作</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range .Zones}}
+      <tr>
+        <td>{{.Name}}</td>
+        <td>{{.Prefs}}</td>
+        <td><a href="/admin/shop/zones/{{.ID}}">編集<span class="visually-hidden">（{{.Name}}）</span></a></td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+</div>
+<h2>見本で作り直す</h2>
+<p>今の地域と送料の表を消して、見本に置き換えます。置き換えた後は、送料の表を入れ直すまで、住所の要る受け取り方ではご注文を受けられません。</p>
+<div class="action-bar">{{range .Presets}}<a href="/admin/shop/zone-presets/{{.Key}}" class="btn btn-secondary">{{.Name}}に置き換える</a>{{end}}</div>
+{{else}}
+<p>地域はまだありません。</p>
+<p>見本から作るか、地域を作成してください。</p>
+<h2>見本から作る</h2>
+<ul class="richtext-list">{{range .Presets}}<li>{{.Name}}: {{.Summary}}</li>{{end}}</ul>
+<div class="action-bar">{{range .Presets}}<form method="post" action="/admin/shop/zone-presets/{{.Key}}"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><button type="submit" class="btn btn-secondary">{{.Name}}で作る</button></form>{{end}}</div>
+{{end}}
+<p><a href="/admin/shop/methods">送料の設定の一覧へ戻る</a></p>
+{{end}}

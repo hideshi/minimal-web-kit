@@ -168,4 +168,27 @@ func TestMedia_ImagesFitTheLayout(t *testing.T) {
 		t.Error("wide image must fit the column")
 	}
 	b.noErrors(t)
+
+	// 選んだ画像がほかで消されていて保存できないと、代表画像の欄へ移り、欄の名前と誤りの文が見える（Q-112。TC-353）
+	for _, width := range []int64{1100, 360} {
+		b.do(t, chromedp.EmulateViewport(width, 800), chromedp.Navigate(srv.URL+"/admin/catalog/1"))
+		evaluate[bool](t, b, `(() => { const r = document.querySelector('input[name="cover"]:checked'); r.value = "`+strings.Repeat("c", 32)+`.jpg"; setTimeout(() => r.form.submit(), 0); return true; })()`)
+		b.waitFor(t, `document.readyState === "complete" && !!document.getElementById("cover-error")`)
+		b.waitFor(t, `document.activeElement.id === "cover"`)
+		if where := evaluate[string](t, b, `(() => {
+			const e = document.getElementById("cover"), box = e.closest("fieldset").querySelector("legend").getBoundingClientRect(), r = e.getBoundingClientRect();
+			return box.top >= 0 && r.bottom <= innerHeight ? "" : box.top + "〜" + r.bottom;
+		})()`); where != "" {
+			t.Errorf("at %dpx the cover choices are out of sight: %s", width, where)
+		}
+		ctx, cancel := context.WithTimeout(b.ctx, 20*time.Second)
+		buf, err := chromedp.Run(ctx, chromedp.CaptureScreenshot())
+		cancel()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("67-media-cover-error-%d.png", width)), buf, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
 }

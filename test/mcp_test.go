@@ -72,6 +72,12 @@ func newMCPEnv(t *testing.T) *mcpEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return connectMCP(t, core, routes, "news", "catalog", "pages")
+}
+
+// connectMCP は、組み立て済みのサーバーに管理者とクライアントを足し、機能を有効にして、トークンを発行します。
+func connectMCP(t *testing.T, core *store.SQLiteStore, routes http.Handler, enable ...string) *mcpEnv {
+	t.Helper()
 	ctx := context.Background()
 	db := core.DB()
 	cookie, account := authtest.NewAccountSession(t, db, "admin")
@@ -99,7 +105,7 @@ func newMCPEnv(t *testing.T) *mcpEnv {
 	}
 	e := &mcpEnv{t: t, routes: routes, token: grant.Token, admin: cookie, core: core, client: client.ID}
 	e.csrf = authtest.CSRFToken(t, routes, "/admin/mcp", cookie)
-	for _, name := range []string{"news", "catalog", "pages"} {
+	for _, name := range enable {
 		if w := e.adminPost("/admin/mcp/"+name+"/enable", ""); w.Code != http.StatusSeeOther {
 			t.Fatalf("enable %s: %d %s", name, w.Code, w.Body.String())
 		}
@@ -166,8 +172,13 @@ func (e *mcpEnv) ask(tool string, args map[string]any) (string, string) {
 	if r["resultType"] != "input_required" {
 		e.t.Fatalf("%s: %+v", tool, r)
 	}
-	message := r["inputRequests"].(map[string]any)["confirm"].(map[string]any)["params"].(map[string]any)["message"].(string)
-	return r["requestState"].(string), message
+	return r["requestState"].(string), confirmText(e.t, r)
+}
+
+// confirmText は、入力を求める応答から、利用者に見せる確認の文を返します。
+func confirmText(t *testing.T, r map[string]any) string {
+	t.Helper()
+	return r["inputRequests"].(map[string]any)["confirm"].(map[string]any)["params"].(map[string]any)["message"].(string)
 }
 
 func (e *mcpEnv) accept(tool string, args map[string]any, state string) map[string]any {
@@ -744,5 +755,103 @@ func TestMCP_LongJapaneseClientName(t *testing.T) {
 	w := e.formPost(e.admin, e.csrf, "/admin/mcp/clients", "label="+long+"&redirect=http%3A%2F%2Flocalhost%2Fcallback")
 	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "名前を100文字以内") {
 		t.Fatal(w.Code)
+	}
+}
+
+// TestMCP_CatalogPartialUpdateAndClassifications は、サーバーを通して、カタログの編集が渡した欄だけを変え、
+// カテゴリとタグを作成・改名でき、それで一覧を絞れることを確かめます。
+// ユースケース: UC-MCP-3, UC-MCP-4
+// 不変条件: MCP-INV-4, MCP-INV-7, CATALOG-INV-6, CATALOG-INV-11
+func TestMCP_CatalogPartialUpdateAndClassifications(t *testing.T) {
+	e := newMCPEnv(t)
+	ctx := context.Background()
+	items := catalog.NewStore(e.core.DB())
+	category := resultID(t, e.run("catalog_classification_create", map[string]any{"kind": "categories", "name": "木刀"}))
+	tag := resultID(t, e.run("catalog_classification_create", map[string]any{"kind": "tags", "name": "新作"}))
+	id := resultID(t, e.run("catalog_create", map[string]any{"title": "棒", "body": "本文", "category_id": category, "tag_ids": []int64{tag}}))
+	resultID(t, e.run("catalog_create", map[string]any{"title": "盾", "body": ""}))
+
+	args := map[string]any{"id": id, "title": "新しい棒"}
+	_, message := e.ask("catalog_update", args)
+	if strings.Split(message, "\n")[2] != "変更: タイトル" {
+		t.Errorf("summary = %q", message)
+	}
+	resultID(t, e.run("catalog_update", args))
+	item, err := items.Get(ctx, id, false)
+	if err != nil || item.Title != "新しい棒" || item.Body != "本文" || item.CategoryID != category || len(item.Tags) != 1 {
+		t.Fatalf("a title-only update changed other fields: %q %q %d %d %v", item.Title, item.Body, item.CategoryID, len(item.Tags), err)
+	}
+
+	rename := map[string]any{"kind": "categories", "id": category, "name": "木剣"}
+	_, message = e.ask("catalog_classification_update", rename)
+	if !strings.Contains(message, "項目1件") || !strings.Contains(strings.Split(message, "\n")[1], "「木刀」 → 「木剣」") {
+		t.Errorf("rename summary = %q", message)
+	}
+	state, _ := e.ask("catalog_classification_update", rename)
+	if _, err := items.SaveClassification(ctx, "categories", category, "管理画面"); err != nil {
+		t.Fatal(err)
+	}
+	if r := e.accept("catalog_classification_update", rename, state); r["isError"] != true {
+		t.Errorf("renamed over a change: %+v", r)
+	}
+	resultID(t, e.run("catalog_classification_update", rename))
+
+	read := func(tool string, args map[string]any) string {
+		t.Helper()
+		r := e.call("tools/call", tool, map[string]any{"name": tool, "arguments": args})
+		if r["isError"] != false {
+			t.Fatalf("%s %v: %+v", tool, args, r)
+		}
+		return resultText(t, r)
+	}
+	if got := read("catalog_classifications", nil); !strings.Contains(got, `"name":"木剣","items":1`) || !strings.Contains(got, `"name":"新作","items":1`) {
+		t.Errorf("classifications = %s", got)
+	}
+	for _, c := range []struct {
+		filter      map[string]any
+		stick, shld bool
+	}{
+		{map[string]any{}, true, true},
+		{map[string]any{"query": "棒"}, true, false},
+		{map[string]any{"query": "本文"}, true, false},
+		{map[string]any{"category_id": category}, true, false},
+		{map[string]any{"tag_ids": []int64{tag}}, true, false},
+		{map[string]any{"query": "盾", "category_id": category}, false, false},
+	} {
+		got := read("catalog_list", c.filter)
+		if strings.Contains(got, "新しい棒") != c.stick || strings.Contains(got, "盾") != c.shld {
+			t.Errorf("list %v = %s", c.filter, got)
+		}
+	}
+}
+
+// TestMCP_CatalogRefusesWrongInput は、カタログの道具が誤った入力を確認の前に断ることと、削除の道具が無いことを確かめます。
+// 不変条件: MCP-INV-7, CATALOG-INV-6, CATALOG-INV-11
+func TestMCP_CatalogRefusesWrongInput(t *testing.T) {
+	e := newMCPEnv(t)
+	category := resultID(t, e.run("catalog_classification_create", map[string]any{"kind": "categories", "name": "木剣"}))
+	id := resultID(t, e.run("catalog_create", map[string]any{"title": "棒", "body": "本文"}))
+	for _, c := range []struct {
+		tool string
+		args map[string]any
+	}{
+		{"catalog_classification_create", map[string]any{"kind": "categories", "name": "木剣"}},
+		{"catalog_classification_create", map[string]any{"kind": "items", "name": "x"}},
+		{"catalog_classification_create", map[string]any{"kind": "tags", "name": "a\nb"}},
+		{"catalog_classification_create", map[string]any{"kind": "tags", "name": ""}},
+		{"catalog_classification_update", map[string]any{"kind": "tags", "id": 999, "name": "x"}},
+		{"catalog_classification_update", map[string]any{"kind": "categories", "id": category, "name": "木剣"}},
+		{"catalog_list", map[string]any{"tag_ids": []int64{-1}}},
+		{"catalog_update", map[string]any{"id": id, "cover": "x.png"}},
+		{"catalog_update", map[string]any{"title": "x"}},
+	} {
+		if r := e.call("tools/call", c.tool, map[string]any{"name": c.tool, "arguments": c.args, "_meta": mcpCaps}); r["isError"] != true {
+			t.Errorf("%s %v was accepted: %+v", c.tool, c.args, r)
+		}
+	}
+	for _, v := range e.call("tools/list", "", nil)["tools"].([]any) {
+		if name := v.(map[string]any)["name"].(string); strings.Contains(name, "delete") || name == "catalog_images" {
+			t.Errorf("tools/list has %s", name)
+		}
 	}
 }

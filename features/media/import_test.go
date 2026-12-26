@@ -22,7 +22,6 @@ func TestImport_SameChecksAsUpload(t *testing.T) {
 	}
 	defer core.Close()
 	f := NewFeature(nil)
-	f.slotWait = time.Millisecond
 	if err := f.Init(core.DB()); err != nil {
 		t.Fatal(err)
 	}
@@ -63,11 +62,15 @@ func TestImport_SameChecksAsUpload(t *testing.T) {
 	}
 	f.store.limit = 1 << 40
 
+	// 待ちを短くするのは、枠が埋まっている間だけ。空いているときも短いと、混んだ機械では枠より先に時間切れが選ばれうる
+	wait := f.slotWait
+	f.slotWait = time.Millisecond
 	f.slots <- struct{}{}
 	if _, err := f.Import(ctx, jpegBytes(t, gradient(8, 8)), "説明"); !errors.Is(err, ErrImportBusy) {
 		t.Fatalf("busy: %v", err)
 	}
 	<-f.slots
+	f.slotWait = wait
 
 	var n int
 	if err := core.DB().QueryRow("SELECT COUNT(*) FROM media_items").Scan(&n); err != nil || n != 1 {

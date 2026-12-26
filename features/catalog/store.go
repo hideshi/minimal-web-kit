@@ -76,6 +76,17 @@ type Input struct {
 	Cover    string
 	// PublishAt は公開を始める日時です。ゼロ値なら今の値を変えません。
 	PublishAt time.Time
+	// Extensions は、拡張（物販など）の欄の値です。項目と同じトランザクションで書きます（CATALOG-INV-4）。
+	// MCP の書き込みの道具は、拡張の欄が渡されたときだけ入れます。空なら拡張の値は変わりません。
+	Extensions []extensionValue
+}
+
+// extensionValue は、拡張と、その拡張が検査した値の組です。
+type extensionValue struct {
+	ext   features.CatalogExtension
+	value any
+	// state は、MCP の確認の時点の拡張の値の状態です。空なら照合しません（管理画面の保存と、新規の作成）。
+	state string
 }
 
 func (Input) LogValue() slog.Value { return slog.StringValue("[catalog input]") }
@@ -224,7 +235,24 @@ func (s *Store) Save(ctx context.Context, id int64, in Input) (int64, error) {
 
 // SaveIfUnchanged は、確認の時点の状態のままのときだけ更新します。照合と更新は同じトランザクションです（MCP-INV-4）。
 func (s *Store) SaveIfUnchanged(ctx context.Context, id int64, in Input, state string) (int64, error) {
-	return s.save(ctx, id, in, func(c *sql.Conn) error { return s.expectState(ctx, c, id, state) })
+	return s.save(ctx, id, in, func(c *sql.Conn) error {
+		if err := s.expectState(ctx, c, id, state); err != nil {
+			return err
+		}
+		for _, e := range in.Extensions {
+			if e.state == "" {
+				continue
+			}
+			now, err := e.ext.MCPState(ctx, c, id)
+			if err != nil {
+				return err
+			}
+			if now != e.state {
+				return features.ErrMCPConflict
+			}
+		}
+		return nil
+	})
 }
 
 // mcpState は、確認に使う保存状態のハッシュです。公開状態と分類を含みます。
@@ -383,7 +411,14 @@ func (s *Store) save(ctx context.Context, id int64, in Input, check func(*sql.Co
 			}
 		}
 		if in.SetCover {
-			return s.saveCover(ctx, c, id, in.Cover)
+			if err := s.saveCover(ctx, c, id, in.Cover); err != nil {
+				return err
+			}
+		}
+		for _, e := range in.Extensions {
+			if err := e.ext.SaveItem(ctx, c, id, e.value); err != nil {
+				return err
+			}
 		}
 		return nil
 	})
@@ -445,9 +480,14 @@ func (s *Store) Get(ctx context.Context, id int64, public bool) (Item, error) {
 	return item, err
 }
 
-func filterSQL(f Filter, now time.Time) (string, []any) {
-	where := " WHERE " + publicItem
-	args := []any{now.Unix()}
+// filterSQL は、一覧の条件です。public が偽（管理用）なら、下書きも含めて検索の条件だけで絞ります。
+func filterSQL(public bool, f Filter, now time.Time) (string, []any) {
+	where := " WHERE 1=1"
+	var args []any
+	if public {
+		where = " WHERE " + publicItem
+		args = append(args, now.Unix())
+	}
 	if f.Query != "" {
 		escaped := strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(f.Query)
 		where += ` AND (i.title LIKE ? ESCAPE '\' OR i.body LIKE ? ESCAPE '\')`
@@ -468,13 +508,9 @@ func filterSQL(f Filter, now time.Time) (string, []any) {
 	return where, args
 }
 func (s *Store) List(ctx context.Context, public bool, f Filter, limit, offset int) ([]Item, error) {
-	where := ""
-	var args []any
-	if public {
-		where, args = filterSQL(f, s.now())
-	}
+	where, args := filterSQL(public, f, s.now())
 	args = append(args, limit, offset)
-	rows, err := s.db.QueryContext(ctx, "SELECT "+itemColumns+itemFrom+where+" ORDER BY i.id DESC LIMIT ? OFFSET ?", args...) // #nosec G701 -- 連結するのは固定の部品だけで、値は ? で渡す（test/sql_static_test.go）
+	rows, err := s.db.QueryContext(ctx, "SELECT "+itemColumns+itemFrom+where+" ORDER BY i.id DESC LIMIT ? OFFSET ?", args...) // #nosec G202 G701 -- 連結するのは固定の部品だけで、値は ? で渡す（test/sql_static_test.go）
 	if err != nil {
 		return nil, err
 	}
@@ -581,6 +617,32 @@ func (s *Store) Classification(ctx context.Context, kind string, id int64) (Clas
 	return v, n, err
 }
 func (s *Store) SaveClassification(ctx context.Context, kind string, id int64, name string) (int64, error) {
+	return s.saveClassification(ctx, kind, id, name, func(*sql.Conn) error { return nil })
+}
+
+// classificationState は、改名の確認に使う、今の名前のハッシュです。
+func classificationState(kind string, id int64, name string) string {
+	return features.MCPState("classification", kind, id, name)
+}
+
+// RenameClassificationIfUnchanged は、分類の名前が確認の時点のままのときだけ改名します。照合と更新は同じトランザクションです（MCP-INV-4）。
+func (s *Store) RenameClassificationIfUnchanged(ctx context.Context, kind string, id int64, name, state string) error {
+	table, err := classificationTable(kind)
+	if err != nil {
+		return err
+	}
+	_, err = s.saveClassification(ctx, kind, id, name, func(c *sql.Conn) error {
+		var now string
+		err := c.QueryRowContext(ctx, "SELECT name FROM "+table+" WHERE id=?", id).Scan(&now) // #nosec G202 -- 表の名前は classificationTable が固定の文字列から選ぶ（test/sql_static_test.go）
+		if errors.Is(err, sql.ErrNoRows) || err == nil && classificationState(kind, id, now) != state {
+			return features.ErrMCPConflict
+		}
+		return err
+	})
+	return err
+}
+
+func (s *Store) saveClassification(ctx context.Context, kind string, id int64, name string, check func(*sql.Conn) error) (int64, error) {
 	table, err := classificationTable(kind)
 	if err != nil {
 		return 0, err
@@ -590,6 +652,9 @@ func (s *Store) SaveClassification(ctx context.Context, kind string, id int64, n
 		return 0, err
 	}
 	err = s.write(ctx, func(c *sql.Conn) error {
+		if err := check(c); err != nil {
+			return err
+		}
 		var existing int64
 		err := c.QueryRowContext(ctx, "SELECT id FROM "+table+" WHERE name=?", name).Scan(&existing)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {

@@ -104,7 +104,7 @@ func TestPrivacy_AdminAuthNotice(t *testing.T) {
 	routes, _ := newSiteNewsRoutes(t)
 	rec := httptest.NewRecorder()
 	routes.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/privacy", nil))
-	for _, unwanted := range []string{"<h2>管理画面のアカウントで保存する情報</h2>", "<td>パスキー</td>"} {
+	for _, unwanted := range []string{"<h2>管理画面のアカウントで保存する情報</h2>", ">パスキー</td>"} {
 		if strings.Contains(rec.Body.String(), unwanted) {
 			t.Errorf("privacy page with auth: must not show %s", unwanted)
 		}

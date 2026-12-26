@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"image"
@@ -549,6 +550,18 @@ func TestSave_MissingImageRollsBack(t *testing.T) {
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("catalog: %d", w.Code)
 	}
+	// 長い画面なので、誤りのある代表画像の欄（最初の選択肢）へだけ移る。誤りの無い画面では移らない（Q-112。TC-353）
+	const focused = `<input type="radio" id="cover" name="cover" value="" checked autofocus>`
+	if body := w.Body.String(); strings.Count(body, " autofocus") != 1 || !strings.Contains(body, focused) {
+		t.Error("the catalog form does not focus the cover choices")
+	}
+	w = fx.post("/admin/catalog", url.Values{"title": {""}, "body": {"本文"}, "cover": {missing}})
+	if body := w.Body.String(); strings.Count(body, " autofocus") != 1 || strings.Contains(body, focused) {
+		t.Error("the catalog form focuses the cover choices for another error")
+	}
+	if strings.Contains(fx.get("/admin/catalog/new", fx.admin).Body.String(), " autofocus") {
+		t.Error("the catalog form without an error moves the focus")
+	}
 	var count int
 	if err := fx.db.QueryRow("SELECT (SELECT COUNT(*) FROM pages) + (SELECT COUNT(*) FROM news_posts) + (SELECT COUNT(*) FROM catalog_items)").Scan(&count); err != nil {
 		t.Fatal(err)
@@ -847,6 +860,60 @@ func TestMCP_CoverConflict(t *testing.T) {
 	}
 	if err := posts.SetPublishedIfUnchanged(ctx, cur, true); !errors.Is(err, features.ErrMCPConflict) {
 		t.Fatalf("publish: %v", err)
+	}
+}
+
+// カタログの道具で、登録済みの画像を一覧し、代表画像に付け、省いた編集で変えず、空文字で外せる。無い画像は確認の前に断る。
+//
+// 不変条件: MEDIA-INV-5, MEDIA-INV-9
+func TestMCP_CatalogCover(t *testing.T) {
+	fx := setup(t)
+	file := fx.add("木の棒", 1)
+	tools := map[string]features.MCPTool{}
+	for _, f := range fx.reg.All() {
+		if c, ok := f.(*catalog.Feature); ok {
+			for _, tool := range c.MCPTools() {
+				tools[tool.Name] = tool
+			}
+		}
+	}
+	ctx, p := context.Background(), features.AgentPrincipal{}
+	images, err := tools["catalog_images"].Read(ctx, p, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := json.Marshal(images); !strings.Contains(string(b), file) || !strings.Contains(string(b), "木の棒") {
+		t.Fatalf("images = %s", b)
+	}
+	id := createdID(t, fx.post("/admin/catalog", url.Values{"title": {"棒"}, "body": {"本文"}}), "/admin/catalog/")
+	update := func(fields string) string {
+		t.Helper()
+		plan, err := tools["catalog_update"].Prepare(ctx, p, json.RawMessage(fmt.Sprintf(`{"id":%d,%s}`, id, fields)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tools["catalog_update"].Apply(ctx, p, plan.Canonical, plan.State); err != nil {
+			t.Fatal(err)
+		}
+		var cover string
+		if err := fx.db.QueryRow("SELECT COALESCE(cover_file,'') FROM catalog_items WHERE id=?", id).Scan(&cover); err != nil {
+			t.Fatal(err)
+		}
+		return cover
+	}
+	if got := update(`"cover":"` + file + `"`); got != file {
+		t.Fatalf("cover = %q", got)
+	}
+	if got := update(`"title":"新しい棒"`); got != file {
+		t.Fatalf("a title-only update changed the cover: %q", got)
+	}
+	if got := update(`"cover":""`); got != "" {
+		t.Fatalf("cover = %q, want none", got)
+	}
+	missing := strings.Repeat("0", strings.Index(file, ".")) + file[strings.Index(file, "."):]
+	var input features.MCPInputError
+	if _, err := tools["catalog_update"].Prepare(ctx, p, json.RawMessage(fmt.Sprintf(`{"id":%d,"cover":%q}`, id, missing))); !errors.As(err, &input) {
+		t.Fatalf("a missing image: %v", err)
 	}
 }
 

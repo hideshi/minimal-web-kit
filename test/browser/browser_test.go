@@ -42,7 +42,14 @@ func chromePath(t *testing.T) string {
 
 func newBrowser(t *testing.T) *browser {
 	t.Helper()
+	return newBrowserWith(t)
+}
+
+// newBrowserWith は、Chrome の起動の選択肢を足して newBrowser と同じものを作ります。
+func newBrowserWith(t *testing.T, extra ...chromedp.ExecAllocatorOption) *browser {
+	t.Helper()
 	opts := append(chromedp.DefaultExecAllocatorOptions[:], chromedp.ExecPath(chromePath(t)), chromedp.UserDataDir(t.TempDir()))
+	opts = append(opts, extra...)
 	allocCtx, cancelAlloc := chromedp.NewExecAllocator(context.Background(), opts...)
 	ctx, cancel := chromedp.NewContext(allocCtx)
 	t.Cleanup(func() {
@@ -98,12 +105,12 @@ func evaluate[T any](t *testing.T, b *browser, expr string) T {
 }
 
 // waitFor は、式が真になるまで待ちます。chromedp.Poll はページ内で new Function を使い、
-// キットのCSP（unsafe-eval を許さない）で止められるため、DevTools側からの評価を繰り返します。
+// キットのCSP（unsafe-eval を許さない）で止められるため、DevTools側からの評価を繰り返します。ページの読み込みの途中で要素が無く例外になった回は、まだ真でないとみなします。
 func (b *browser) waitFor(t *testing.T, expr string) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		if evaluate[bool](t, b, "!!("+expr+")") {
+		if evaluate[bool](t, b, "(() => { try { return !!("+expr+") } catch { return false } })()") {
 			return
 		}
 		time.Sleep(50 * time.Millisecond)

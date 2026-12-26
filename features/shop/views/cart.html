@@ -1,0 +1,107 @@
+{{define "page_head"}}{{if .Scripts}}
+<meta name="htmx-config" content='{"allowEval":false,"allowScriptTags":false,"includeIndicatorStyles":false,"selfRequestsOnly":true,"historyCacheSize":0,"historyRestoreAsHxRequest":false,"refreshOnHistoryMiss":true,"attributesToSettle":["class"],"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"400","swap":true},{"code":"[45]..","swap":false,"error":true}],"scrollIntoViewOnBoost":false,"defaultFocusScroll":false}'>
+<script src="{{asset "js/htmx.min.js"}}" defer></script>
+{{end}}{{end}}
+{{define "content"}}
+<h1>カート</h1>
+{{/* 欄を変えたときの htmx の応答（.Live）では、hx-swap-oob を付けた表示の部分だけを差し替え、入力の欄は書き戻さない（Q-46 の案A） */}}
+<div id="cart-alert"{{if .Live}} hx-swap-oob="true"{{end}}>
+{{template "notice" .Notice}}
+{{template "error" .FormError}}
+{{/* 「決済へ進む」で進めなかった原因の一覧。リンクの先は直す欄そのもの（SCR-3 の「失敗」） */}}
+{{with .Failures}}<div class="alert alert-warning" role="alert">
+<p>決済へ進めませんでした。次を確かめてください。</p>
+<ul>{{range .}}<li>{{if .Href}}<a href="{{.Href}}">{{.Text}}</a>{{else}}{{.Text}}{{end}}</li>{{end}}</ul>
+</div>{{end}}
+</div>
+{{with .Cart}}{{if .Rows}}
+<div class="card" id="cart-summary"{{if $.Live}} hx-swap-oob="true"{{end}}>
+<p>{{.Totals.SummaryLine}}</p>
+{{with .Totals.SummaryShip}}<p>{{.}}</p>{{end}}
+<p><a href="#cart-checkout">受け取り方と決済へ</a></p>
+</div>
+<p id="cart-status" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true"{{if $.Live}} hx-swap-oob="innerHTML"{{end}}>{{if $.Live}}{{with $.LiveError}}{{.}} {{end}}{{.Totals.SummaryLine}}{{with .Totals.SummaryShip}}。{{.}}{{end}}{{end}}</p>
+{{/* 商品ごとの「カートから外す」のフォーム。ボタンと、選んだ受け取り方・都道府県は form 属性で結ぶ。
+     下のフォームのボタンにすると、欄で Enter を押したときの既定の送信が「外す」になるため分ける（UX-1） */}}
+<form id="cart-remove" method="post" action="/cart"><input type="hidden" name="csrf_token" value="{{.CSRFToken}}"></form>
+<form id="cart-form" method="post" action="/cart">
+<input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+{{/* 欄を変えると htmx がフォームの値を送り、応答の hx-swap-oob の部分（小計・行の文・送料と合計・条件・要約・読み上げ）だけを差し替える（TASK-22、Q-46）。
+     送信は1本ずつ（queue last）。form ではなく中の div に付けるのは、htmx が form に付けると送る前にブラウザの入力の検査（同意の印など required）で止めるため。
+     JavaScript なしではボタンで送る */}}
+<div id="cart-fields" hx-post="/cart" hx-trigger="change" hx-swap="none" hx-sync="this:queue last">
+<h2 id="cart-lines" tabindex="-1">カートの中身（価格は税込）</h2>
+<div id="cart-removed"{{if $.Live}} hx-swap-oob="true"{{end}}>{{template "notice" $.Removed}}</div>
+<ul class="cart-lines" role="list">
+{{range $row := .Rows}}<li class="card cart-line">
+<div class="cart-line-info" id="line-{{.ItemID}}-info"{{if $.Live}} hx-swap-oob="true"{{end}}>
+<h3>{{if .Href}}<a href="{{.Href}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</h3>
+{{/* 表示した時の数量。「決済へ進む」で今のカートと比べる（SHOP-INV-56。差し替える節の中に置く） */}}
+<input type="hidden" name="shown_qty-{{.ItemID}}" value="{{.ShownQty}}">
+{{if .Buyable}}<p class="nowrap">{{.UnitPrice}}（税込）</p>
+{{with .LeadNote}}<p>{{.}}</p>{{end}}
+<input type="hidden" name="price-{{.ItemID}}" value="{{.PriceInput}}">
+{{/* ご注文後に用意すると見せた行だけに添える。無ければ在庫品か受注生産として見せた行（SHOP-INV-87） */}}
+{{with .ShownKind}}<input type="hidden" name="shown_kind-{{$row.ItemID}}" value="{{.}}">{{end}}{{end}}
+<div id="{{.NoteID}}">{{if .Buyable}}{{with .OldPrice}}<p>価格が変わりました（前: {{.}}）</p>{{end}}
+{{if .ShipNote}}<p class="field-error">{{.ShipNote}}</p>{{end}}
+{{if .OverNote}}<p>{{.OverNote}}</p>{{end}}{{else}}<p>{{.OverNote}}</p>{{end}}</div>
+</div>
+<div class="cart-line-qty qty-select" id="line-{{.ItemID}}-qty"{{if $.WriteBackQty}} hx-swap-oob="true"{{end}}><p class="cart-line-label" aria-hidden="true">数量</p>{{template "field" .Quantity}}
+<button type="submit" form="cart-remove" name="qty-{{.ItemID}}" value="0" class="btn btn-secondary">カートから外す<span class="visually-hidden">（{{.Title}}）</span></button></div>
+<p class="cart-line-subtotal" id="line-{{.ItemID}}-subtotal"{{if $.Live}} hx-swap-oob="true"{{end}}>小計 <span class="nowrap">{{.Subtotal}}</span></p>
+</li>
+{{end}}</ul>
+<p><a href="/catalog">買い物を続ける</a></p>
+<h2 id="cart-checkout" tabindex="-1">受け取り方と送料</h2>
+{{template "choices" .Totals.Methods}}
+{{template "field" .Totals.Pref}}
+<div id="cart-figures"{{if $.Live}} hx-swap-oob="true"{{end}}>
+{{/* 表示した時の受け取り方・都道府県・合計。「決済へ進む」で今の計算と比べる（SHOP-INV-56。差し替える節の中に置く。RR-8） */}}
+<input type="hidden" name="shown_method" value="{{.Totals.ShownMethod}}">
+<input type="hidden" name="shown_pref" value="{{.Totals.ShownPref}}">
+<input type="hidden" form="cart-remove" name="method" value="{{.Totals.ShownMethod}}">
+<input type="hidden" form="cart-remove" name="pref" value="{{.Totals.ShownPref}}">
+<input type="hidden" name="shown_total" value="{{.Totals.ShownTotal}}">
+<div class="table-container" id="cart-total" tabindex="-1">
+<table>
+<caption>合計（税込）</caption>
+<tbody>
+<tr><th scope="row">商品の合計</th><td>{{.Totals.ItemsTotal}}</td></tr>
+<tr><th scope="row">送料</th><td>{{.Totals.Shipping}}</td></tr>
+<tr><th scope="row">合計</th><td>{{.Totals.Total}}</td></tr>
+</tbody>
+</table>
+</div>
+{{with .Totals.FreeHint}}<p>{{.}}</p>{{end}}
+<h2>ご注文の条件</h2>
+<h3>商品・数量・価格</h3>
+<p>上の「カートの中身」のとおり（価格は税込）。</p>
+<h3>送料</h3>
+<p>{{if .Totals.ShipTermsTable}}上の表のとおり。{{else}}受け取り方を選ぶと上の表に出ます。{{end}}</p>
+<h3>お支払い</h3>
+<p>カード。決済の画面でお支払いいただいた時。</p>
+<h3>{{.Totals.ShipTermsHead}}</h3>
+<p>{{.Totals.ShipTerms}}</p>
+<h3>返品・キャンセル</h3>
+<p>{{if .LegalPath}}<a href="{{.LegalPath}}">特定商取引法に基づく表記</a>のとおり。{{else}}特定商取引法に基づく表記のとおり。{{end}}</p>
+</div>
+{{/* 同意の欄は、文か必須・任意が変わったときだけ差し替える（印は外れる）。変わらなければ本人の印に触れない（RR-1） */}}
+<div id="cart-consent-block"{{if $.ConsentChanged}} hx-swap-oob="true"{{end}}>
+<input type="hidden" name="consent_key" value="{{.Totals.ConsentKey}}">
+{{with .Totals.Consent}}<h2>メールでのお知らせ</h2>
+<p>{{$.Cart.Totals.ConsentText}}（<a href="/privacy">プライバシーポリシー</a>）。</p>
+{{template "field" .}}{{end}}
+</div>
+<p id="cart-repeat"{{if $.Live}} hx-swap-oob="true"{{end}}>{{.Totals.RepeatLine}}</p>
+</div>
+<div class="action-bar">
+<button type="submit" class="btn btn-secondary" formnovalidate>数量と送料を計算し直す</button>
+{{if not $.HideCheckout}}<button type="submit" class="btn btn-primary" formaction="/cart/checkout">決済へ進む</button>{{end}}
+</div>
+</form>
+{{else}}
+<p>カートに商品はありません。</p>
+<p><a href="/catalog">カタログの一覧へ</a></p>
+{{end}}{{end}}
+{{end}}

@@ -34,6 +34,7 @@ type PublicNavigation struct {
 	AnalyticsSlot
 	links   func() []NavLink
 	contact *ContactLink
+	header  []NavLink
 }
 
 // Analytics はアクセス解析の設定です。
@@ -64,6 +65,9 @@ func (s *AnalyticsSlot) AddAnalytics(w http.ResponseWriter, data map[string]any)
 func (n *PublicNavigation) SetNavLinks(links func() []NavLink) { n.links = links }
 func (n *PublicNavigation) SetContactLink(link ContactLink)    { n.contact = &link }
 
+// SetHeaderLinks は、メニューの外のヘッダーに置くリンク（例: 物販の「カート」）を受け取ります。起動時に1回だけ呼びます。
+func (n *PublicNavigation) SetHeaderLinks(links []NavLink) { n.header = links }
+
 // ContactTarget は、受け取ったお問い合わせの行き先です。無ければ nil です。
 func (n *PublicNavigation) ContactTarget() *ContactLink { return n.contact }
 
@@ -74,5 +78,8 @@ func (n *PublicNavigation) AddNavigation(data map[string]any) {
 	}
 	if n.contact != nil {
 		data["Contact"] = n.contact
+	}
+	if len(n.header) > 0 {
+		data["HeaderLinks"] = n.header
 	}
 }

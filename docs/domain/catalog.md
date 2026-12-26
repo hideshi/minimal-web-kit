@@ -49,7 +49,7 @@ stateDiagram-v2
 | CATALOG-INV-1 | 公開ページ・ページ内件数・分類候補・sitemap・画像に出るのは、公開の状態で公開日時を過ぎた項目とその関連だけ（予約中は下書きと同じ）。未公開詳細は404。公開候補にない分類IDは、存在しないIDと同じ200の空一覧・同じ文言にする | `publicItem`・`Store.List`・`Store.Get`・`Store.Classifications`・`SitemapEntries` |
 | CATALOG-INV-2 | タイトル・本文・分類名はプレーンテキストとしてエスケープする。詳細の本文で読む記法は行の中のリンク `[文字](URL)` だけで、許可したURLだけをリンクにする | `html/template` の自動エスケープ（`render`・`renderAdmin`）、`LinkLine`（[本文の書き方](../richtext.md) 7節） |
 | CATALOG-INV-3 | 管理操作は管理者認証のPage/Formで保護し、変更はPOSTのみ | `registerAdmin`（`Page`・`Form`） |
-| CATALOG-INV-4 | 項目とタグ関連は同一トランザクションで保存し、失敗時は部分保存しない | `Store.save`・`Store.write` |
+| CATALOG-INV-4 | 項目とタグ関連、拡張の値（物販の販売条件など、`CatalogExtension` の `SaveItem`）は同一トランザクションで保存し、失敗時は部分保存しない。拡張が保存の時に見つけた欄の誤り（開いた後に値が変わったなど）も、項目ごと取りやめて欄のエラーで返す | `Store.save`・`Store.write` |
 | CATALOG-INV-5 | 分類削除は項目を消さず、項目削除はその関連だけを消す。孤立した関連行を残さない | `DeleteClassification`・`Store.Delete`・`migration.sql` の外部キー |
 | CATALOG-INV-6 | 項目・カテゴリ・タグのIDを再利用せず、同種の正規化済み分類名は重複させない | `AUTOINCREMENT`・`UNIQUE` |
 | CATALOG-INV-7 | 公開閲覧で匿名セッションを照合・発行・消去せず、Cookieを追加しない | `RegisterIsolatedRoutes` |
@@ -75,6 +75,7 @@ stateDiagram-v2
 - Newsとはデータ・公開条件を共有しない。共通化するのは既存の認証・レイアウト等の口まで。
 - 管理者認証（`features/auth`）の `features.Admin` の口だけを使う。`make add-catalog` で管理者認証も有効になり、カタログが有効な間は `make remove-auth` できない。
 - Siteが有効なら、ナビにリンクを出し（`NavLinkFeature`）、Siteのヘッダー・フッターで公開ページを描き（`LayoutConsumer`）、`sitemap.xml` に公開項目を載せる（`SitemapFeature`）。
+- MCP の道具は、項目の一覧（キーワード・カテゴリ・タグで絞れる）・取得・作成・編集・公開・非公開、カテゴリとタグの一覧・作成・改名、代表画像に選べる画像の一覧（画像機能が有効なとき）。編集は渡した欄だけを変え、変わる所が無ければ確認を出さずに断る。null を受けない欄の null も断る。物販が有効なら、作成と編集で販売条件も書ける（[物販の仕様](shop.md) の SHOP-INV-4）。項目・カテゴリ・タグの削除と、画像の追加は、管理画面だけで行う（[MCP の仕様](mcp.md)）。
 - 画像機能が有効なら、項目に代表画像を1枚付けられる（[画像の仕様](media.md)）。公開の一覧のカードと、詳細の見出しの下に出す。
 
 ## 7. UIと読み取りの仕様

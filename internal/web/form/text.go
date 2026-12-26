@@ -88,6 +88,8 @@ type Field struct {
 	Checked     bool   // Type が "checkbox" のとき、選んだ状態にする（Value の既定は "1"）
 	// Autofocus は、画面を開いたときにこの欄へフォーカスを移す（例: 明細の表で「行を足す」で足した行の最初の欄）。1画面に1つだけ使う
 	Autofocus bool
+	// DescribedBy は、欄の外にある説明の id（空白区切り）です。aria-describedby に Hint・Error の後に足す（例: カードの行の誤りの文）
+	DescribedBy string
 }
 
 // ImageChoices は、共通の画面部品 "image-choices"（縮小表示つきのラジオの組）と "image-pager" に渡す値です。
@@ -96,6 +98,7 @@ type ImageChoices struct {
 	ID, Name, Legend, Hint, Error string
 	PageName                      string // ページ送りのボタンの name
 	FormAction                    string // ページ送りのボタンの送り先（空ならフォームの送り先）
+	Autofocus                     bool   // 最初の選択肢（「なし」）へフォーカスを移す（誤りのある最初の欄のとき。1画面に1つ）
 	Prev, Next                    int
 	Options                       []ImageChoice
 }
@@ -124,10 +127,12 @@ type Choices struct {
 	Hint     string
 	Error    string
 	Required bool
-	Multiple bool   // true ならチェックボックス（複数選択）、false ならラジオ
-	Inline   bool   // true なら選択肢を横に並べて折り返す（タグ等、短い選択肢が多いとき）
-	Empty    string // 選択肢が無いときに出す文（空なら何も出さない）
-	Options  []Option
+	Multiple bool // true ならチェックボックス（複数選択）、false ならラジオ
+	Inline   bool // true なら選択肢を横に並べて折り返す（タグ等、短い選択肢が多いとき）
+	// Autofocus は、画面を開いたときに最初の選択肢へフォーカスを移す（例: 誤りのある最初の欄）。1画面に1つだけ使う
+	Autofocus bool
+	Empty     string // 選択肢が無いときに出す文（空なら何も出さない）
+	Options   []Option
 }
 
 // ActionLink は、操作の並びの1つです。Primary なら主のボタンとして描きます。
@@ -213,11 +218,14 @@ type Combobox struct {
 	Options []Option
 }
 
-// Option は Combobox の候補です。
+// Option は Combobox・Choices の候補と、Field の選択肢です。
 type Option struct {
 	Value    string
 	Label    string
 	Selected bool
+	// Invalid は、Choices の組のエラーの原因になった選択肢に aria-invalid を付ける（例: ほかの地域に入っている県）。
+	// 組の Error と一緒に使う
+	Invalid bool
 }
 
 // Paragraphs は本文を空行で段落に、段落内を改行で行に分けます。表示時はテンプレートがエスケープします。

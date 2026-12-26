@@ -338,14 +338,16 @@ func TestJPEGOrientation_BehindLongSegments(t *testing.T) {
 // 加工の枠は1件で、埋まっていれば待ってから諦める。
 func TestAcquire(t *testing.T) {
 	f := NewFeature(nil)
-	f.slotWait = time.Millisecond
+	wait := f.slotWait
 	if !f.acquire(context.Background()) {
 		t.Fatal("empty slot")
 	}
+	f.slotWait = time.Millisecond // 埋まっている間だけ短くする（空いているときも短いと、時間切れが先に選ばれうる）
 	if f.acquire(context.Background()) {
 		t.Fatal("slot must be busy")
 	}
 	<-f.slots
+	f.slotWait = wait
 	if !f.acquire(context.Background()) {
 		t.Fatal("released slot")
 	}

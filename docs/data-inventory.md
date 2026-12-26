@@ -73,6 +73,7 @@
    - サーバー起動時および1時間ごとの処理により、最終アクセスから30日以上経過したセッションを削除します。
    - 有効なセッションが1件も残っていない所有者を `owners` テーブルから削除し、カスケードにより紐づくデータを一括削除します。同じ所有者に有効なセッションが残っている場合は、所有者とデータを残します。
    - このため、`owners` へCASCADEで紐づけるのは、ブラウザ単位の一時データに限ります。お知らせの記事や業務データのように残すべきデータは `owners` に紐づけず、保持期間と削除方法を本台帳に別途定めます。
+   - ブラウザの `session` のCookieの期限も、セッションを照合した応答のたびに30日に延ばします。ブラウザとサーバーのどちらも、最終アクセスから30日で切れます。
 3. **ブラウザ側でのCookie消去**:
    - ブラウザ側でCookieを削除した場合は、端末からのセッション識別が切断されます。サーバー上の残存レコードは最終アクセスから30日経過後に自動GCされます。
 4. **DBの複製**:
@@ -739,3 +740,159 @@ AIエージェントの接続の認可とトークンは4節の `auth_agent_*` �
 - 返却済みの伝票（返却した備品が1つでもある）は閉じてから1年で、取り消した伝票（全部が記録の誤り）は閉じてから30日で、起動時と定期の処理が明細ごと消します。返していない伝票は消しません。
 - 機能の登録を外すと、表は残り、この掃除も止まります。残った表を消す手順は [deploy.md](deploy.md) にあります。
 - 消した伝票も、DBの複製（日々のバックアップ）には、その保持の期間だけ残ります。
+
+## 16. 物販のデータ（`make add-shop` で有効化した場合のみ）
+
+`features/shop/migration.sql` の表です。物販は作っている途中で、表は先に全部作り、画面と処理を作業ごとに足します（[plans/shop/tasks.md](plans/shop/tasks.md)）。仕様は `docs/domain/shop.md` にあります。日時は UNIXエポック秒です。値はログに記録しません。
+
+取得しないもの: 届け先の氏名・住所・電話番号、メールアドレス（どの表にも列を作らず、要るときに Stripe から読んでプロセスの中だけに置く。メールは、送る直前にメールアドレスだけを読み、送信サービスへ渡した後に残さない。注文の詳細の画面には、開くたびに読んで出す。見られるのは `SHOP_ORDER_ROLES` の役割だけ）、届け先の都道府県（選んだ受け取り方の都道府県 `pref_code` だけを持つ）、照合のためのハッシュ、カード番号などの支払いの情報（Stripe の決済の画面だけが扱う）。
+
+匿名の所有者（`owners`）に CASCADE で紐づけるのは、ブラウザ単位の一時データであるカートの行だけです。注文は所有者が消えても残り（`owner_id` は SET NULL）、保持の日数の設定（`SHOP_ORDER_RETENTION_DAYS`）で消します。設定しなければ自動では消えません。設定すると、終わった状態（発送済み・受け渡し済み・キャンセル）で要確認の印の無い注文を、最後の更新から日数を過ぎた後、起動の1時間後から1時間ごとに（起動の時は、対象の件数を記録に出すだけ）、明細・送り状番号・送信の行ごと消します（1回に500件まで。残りは次の回）。消した注文も、消す前に作った `backup` の複製には残るので、複製の保持期間は別に決めます（3節の4）。
+
+外部通信: Stripe（決済の画面の作成と終了、支払いの状態と届け先の読み取り）と、メールを送る設定のときだけ、選んだ送信サービス（Cloudflare Email Service か SendGrid）。送信サービスへ渡すのは、お客さんのメールアドレス、差出人のアドレス、件名（サイト名と注文番号）、本文（注文番号、支払いの日と額、商品名と数量、受け取り方、引渡時期、販売業者の表示）です。届け先の氏名・住所・電話番号は渡しません。渡した後の保持は、送信サービスの決まりに従います。
+
+Stripe Link: 既定では、決済の画面に出しません（`SHOP_STRIPE_LINK=off`）。有効にしたときも、Link に登録された情報（メールアドレス、カード、届け先）は Stripe（Link）が持ち、サイトは持ちません。説明と手順は [deploy.md](deploy.md) の「物販を使う場合」にあります。
+
+公開のプライバシーポリシー（`/privacy`）には、カートの Cookie と中身、注文の記録と保持、Stripe と送信サービスへ渡す情報を、設定のとおりに載せます（`features/shop/privacy.go`）。この節を変えたら、合わせて直します。
+
+### テーブル: `shop_classes`
+
+| 列名 | 型 | NULL許可 | 保存目的 | 保持期間 | 備考 |
+|---|---|---|---|---|---|
+| `id` | INTEGER | NO | 送料区分の識別 | 削除まで | AUTOINCREMENT |
+| `name` | TEXT | NO | 区分の名前（例: 通常、長尺） | 同上 | 重複不可。運営者が付ける |
+| `per_box` | INTEGER | YES | 1回の送料で送れる数 | 同上 | 1以上。NULL は数量によらず1箱 |
+| `is_default` | INTEGER | NO | 既定の区分の印 | 同上 | 0か1。1の行は1つだけ |
+
+### テーブル: `shop_item_terms`
+
+| 列名 | 型 | NULL許可 | 保存目的 | 保持期間 | 備考 |
+|---|---|---|---|---|---|
+| `item_id` | INTEGER | NO | カタログの項目との対応 | 項目の削除まで | `catalog_items.id` への外部キー（CASCADE） |
+| `price_yen` | INTEGER | YES | 税込の売値 | 同上 | 1〜9,999,999。NULL は売らない |
+| `class_id` | INTEGER | YES | 送料区分 | 同上 | NULL は既定の区分。区分を消すと NULL |
+| `made_to_order` | INTEGER | NO | 受注生産の印 | 同上 | 0か1 |
+| `lead_time` | TEXT | NO | 発送までの目安 | 同上 | 200字以内。受注生産なら空にできない |
+| `max_quantity` | INTEGER | YES | 1回の注文の上限 | 同上 | 1〜10。NULL は3（2026-12-20 に依頼者が採った。Q-44） |
+| `on_hand` | INTEGER | YES | 在庫数（在庫の管理） | 同上 | 0〜9999。NULL は在庫を数えない。受注生産なら NULL だけ（2026-12-24 に依頼者が採った。Q-99） |
+| `when_out` | TEXT | NO | 在庫がなくなったときの扱い（在庫の管理） | 同上 | 空（売り切れにする。既定）・`make`（作って送る）・`order`（取り寄せて送る）。空でなければ、在庫数と発送までの目安が要る（2026-12-24 に依頼者が採った。Q-102） |
+
+### テーブル: `shop_cart_lines`
+
+| 列名 | 型 | NULL許可 | 保存目的 | 保持期間 | 備考 |
+|---|---|---|---|---|---|
+| `owner_id` | TEXT | NO | カートの持ち主（匿名の所有者） | 所有者の削除まで | `owners.id` への外部キー（CASCADE）。注文が支払い済みになると、そのカートから注文した分を減らす |
+| `item_id` | INTEGER | NO | 入れた商品 | 同上 | 参照の制約なし。項目が消えても行は残し「取り扱いを終えた商品」と出す |
+| `quantity` | INTEGER | NO | 数量 | 同上 | 1〜10。項目ごとの上限（`shop_item_terms.max_quantity`）は処理で守る |
+| `seen_price_yen` | INTEGER | NO | 最後にカートで見た価格（価格が変わったことを示す） | 同上 | 決済の額には使わない |
+| `added_at` | INTEGER | NO | 入れた時刻（並び） | 同上 | |
+| `updated_at` | INTEGER | NO | 更新時刻 | 同上 | |
+
+### テーブル: `shop_methods`
+
+| 列名 | 型 | NULL許可 | 保存目的 | 保持期間 | 備考 |
+|---|---|---|---|---|---|
+| `id` | INTEGER | NO | 受け取り方の識別 | 削除まで | AUTOINCREMENT |
+| `name` | TEXT | NO | 受け取り方の名前（例: 宅配便、手渡し） | 同上 | 重複不可 |
+| `description` | TEXT | NO | お客さんに見せる説明（例: 手渡しの会場と日時） | 同上 | 住所が要らない受け取り方では必須。個人の情報を書かない |
+| `needs_address` | INTEGER | NO | 住所が要るか | 同上 | 0か1 |
+| `counting` | TEXT | YES | 送料の数え方 | 同上 | `per_class`・`max_class`・`per_item`。住所が要るときだけ |
+| `free_from_yen` | INTEGER | YES | 送料が無料になる商品の合計 | 同上 | 0以上。NULL は無料にしない |
+| `flat_yen` | INTEGER | YES | 住所が要らない受け取り方の定額 | 同上 | 0以上。住所が要らないときだけ |
+| `sort` | INTEGER | NO | 並び順 | 同上 | |
+
+### テーブル: `shop_zones`
+
+| 列名 | 型 | NULL許可 | 保存目的 | 保持期間 | 備考 |
+|---|---|---|---|---|---|
+| `id` | INTEGER | NO | 地域の識別 | 削除まで | AUTOINCREMENT |
+| `name` | TEXT | NO | 地域の名前（例: 関東） | 同上 | 重複不可 |
+| `sort` | INTEGER | NO | 並び順 | 同上 | |
+
+### テーブル: `shop_zone_prefectures`
+
+| 列名 | 型 | NULL許可 | 保存目的 | 保持期間 | 備考 |
+|---|---|---|---|---|---|
+| `pref_code` | INTEGER | NO | 都道府県 | 地域の削除まで | 1〜47（JIS の都道府県コード）。1つの県は1つの地域だけ |
+| `zone_id` | INTEGER | NO | 割り当てた地域 | 同上 | `shop_zones.id` への外部キー（CASCADE） |
+
+### テーブル: `shop_rates`
+
+| 列名 | 型 | NULL許可 | 保存目的 | 保持期間 | 備考 |
+|---|---|---|---|---|---|
+| `method_id` | INTEGER | NO | 受け取り方 | 削除まで | 外部キー（CASCADE） |
+| `zone_id` | INTEGER | NO | 地域 | 同上 | 外部キー（CASCADE） |
+| `class_id` | INTEGER | NO | 送料区分 | 同上 | 外部キー（CASCADE） |
+| `yen` | INTEGER | NO | 送料の額 | 同上 | 0〜9,999,999。行が無い組み合わせは送れない |
+
+### テーブル: `shop_orders`
+
+| 列名 | 型 | NULL許可 | 保存目的 | 保持期間 | 備考 |
+|---|---|---|---|---|---|
+| `id` | INTEGER | NO | 注文の識別 | 終わった状態の注文は、最後の更新から保持の日数（設定。空なら自動では消さない）。決済待ちは決済の期限で消す | AUTOINCREMENT |
+| `number` | TEXT | NO | お客さんと運営者が注文を指す番号 | 同上 | 重複不可。推測しにくい8文字と接頭辞 |
+| `owner_id` | TEXT | YES | 完了の案内と決済の始め直しのための、注文を始めた匿名の所有者 | 決済待ちの間と、支払いから1日 | `owners.id` への外部キー（SET NULL）。所有者ごとに決済待ちは1つ |
+| `status` | TEXT | NO | 注文の状態 | 注文と同じ | `pending`・`paid`・`making`・`shipped`・`handed_over`・`cancelled` |
+| `needs_review` | INTEGER | NO | 発送の前に運営者が確かめる印 | 同上 | 0か1 |
+| `method_name` | TEXT | NO | 受け取り方の名前の写し | 同上 | |
+| `method_description` | TEXT | NO | 受け取り方の説明の写し | 同上 | |
+| `needs_address` | INTEGER | NO | 住所が要る受け取り方だったか | 同上 | 0か1 |
+| `zone_name` | TEXT | NO | 地域の名前の写し | 同上 | |
+| `pref_code` | INTEGER | YES | 送料を決めた都道府県。完了の案内（決済を始めたブラウザ、支払いから1日の内）と注文の管理に出す | 同上 | 都道府県コード。届け先の都道府県とは別 |
+| `items_total_yen` | INTEGER | NO | 商品の合計 | 同上 | |
+| `shipping_yen` | INTEGER | NO | 送料 | 同上 | |
+| `total_yen` | INTEGER | NO | 合計 | 同上 | 商品の合計と送料の和 |
+| `stripe_session_id` | TEXT | NO | Stripe の決済の画面の識別子（届け先を Stripe から読む） | 同上 | 重複不可。運営者はこれで Stripe の届け先を引ける。`backup` の複製にも残る |
+| `stripe_payment_intent_id` | TEXT | YES | Stripe の支払いの識別子 | 同上 | 同上 |
+| `stripe_expires_at` | INTEGER | NO | 決済の画面の期限 | 同上 | |
+| `carrier` | TEXT | NO | 運送会社の名前 | 同上 | 空は未入力 |
+| `consent` | INTEGER | NO | 注文に関するメールを受け取ることへの同意 | 同上 | 0か1 |
+| `consent_at` | INTEGER | YES | 同意した時刻 | 同上 | |
+| `created_at` | INTEGER | NO | 注文を作った時刻 | 同上 | |
+| `paid_at` | INTEGER | YES | 支払われた時刻 | 同上 | |
+| `shipped_at` | INTEGER | YES | 発送済みにした時刻（送り状番号の照らし合わせの範囲） | 同上 | 発送済みから戻すと NULL |
+| `updated_at` | INTEGER | NO | 最後に更新した時刻（保持の起点） | 同上 | |
+
+### テーブル: `shop_order_lines`
+
+| 列名 | 型 | NULL許可 | 保存目的 | 保持期間 | 備考 |
+|---|---|---|---|---|---|
+| `order_id` | INTEGER | NO | 注文との対応 | 注文と同じ | 外部キー（CASCADE） |
+| `line_no` | INTEGER | NO | 行の番号 | 同上 | |
+| `item_id` | INTEGER | YES | 注文の時の項目 | 同上 | 参照の制約なし。項目が消えても行は残す |
+| `name` | TEXT | NO | 商品名の写し | 同上 | |
+| `unit_price_yen` | INTEGER | NO | 単価の写し | 同上 | |
+| `quantity` | INTEGER | NO | 数量 | 同上 | 1〜10。項目ごとの上限（`shop_item_terms.max_quantity`）は処理で守る |
+| `made_to_order` | INTEGER | NO | 受注生産の印の写し | 同上 | 0か1 |
+| `lead_time` | TEXT | NO | 発送までの目安の写し | 同上 | 在庫品は、設定の在庫品の目安（`SHOP_STOCK_LEAD_TIME`）の写し |
+| `stock_taken` | INTEGER | NO | 発送か受け渡しの時に、在庫数から減らした数（取り消した時に戻すため） | 同上 | 0〜数量。既定は0（2026-12-24 に依頼者が採った。Q-99） |
+| `after_order` | TEXT | NO | ご注文後に用意すると約束した行の、用意のしかた（後で商品の設定が変わっても、約束した内容を残すため） | 同上 | 空（在庫品か受注生産。既定）・`make`・`order`（2026-12-24 に依頼者が採った。Q-104） |
+
+### テーブル: `shop_parcels`
+
+| 列名 | 型 | NULL許可 | 保存目的 | 保持期間 | 備考 |
+|---|---|---|---|---|---|
+| `order_id` | INTEGER | NO | 注文との対応 | 注文と同じ | 外部キー（CASCADE） |
+| `tracking_no` | TEXT | NO | 送り状番号 | 同上 | 1〜40字。同じ注文に同じ番号は1つ |
+
+### テーブル: `shop_mails`
+
+| 列名 | 型 | NULL許可 | 保存目的 | 保持期間 | 備考 |
+|---|---|---|---|---|---|
+| `id` | INTEGER | NO | 送信の識別 | 注文と同じ | AUTOINCREMENT |
+| `order_id` | INTEGER | NO | 注文との対応 | 同上 | 外部キー（CASCADE）。宛先は持たず、送る時に Stripe から読む |
+| `kind` | TEXT | NO | メールの種類 | 同上 | `acceptance`（承諾等の通知）・`shipment`（出荷の知らせ）。注文と種類ごとに1行 |
+| `status` | TEXT | NO | 送信の状態 | 同上 | `waiting`・`sent`・`failed`・`manual`・`cancelled` |
+| `attempts` | INTEGER | NO | 試した回数 | 同上 | |
+| `next_at` | INTEGER | NO | 次に試す時刻 | 同上 | |
+| `lease_until` | INTEGER | YES | 送信の権利の期限 | 同上 | |
+| `last_failure` | TEXT | YES | 最後の失敗の種類 | 同上 | 決まった語だけ。宛先・本文・相手の応答は入れない |
+| `created_at` | INTEGER | NO | 作った時刻 | 同上 | |
+| `updated_at` | INTEGER | NO | 更新時刻 | 同上 | |
+
+### テーブル: `shop_stripe_events`
+
+| 列名 | 型 | NULL許可 | 保存目的 | 保持期間 | 備考 |
+|---|---|---|---|---|---|
+| `event_id` | TEXT | NO | 同じ Stripe の出来事を2回処理しない | 30日 | Stripe の出来事の識別子。本文は保存しない |
+| `received_at` | INTEGER | NO | 受けた時刻（保持の起点） | 同上 | |

@@ -119,6 +119,24 @@ func BuildRoutes(st store.SessionStore, reg *features.Registry, secureCookie boo
 		}
 	}
 
+	// メニューの外のヘッダーのリンク（物販の「カート」）を、公開の画面を描く機能とCoreの画面に配る
+	{
+		var links []web.NavLink
+		for _, f := range reg.All() {
+			if hf, ok := f.(features.HeaderLinkFeature); ok {
+				links = append(links, hf.HeaderLinks()...)
+			}
+		}
+		if len(links) > 0 {
+			handler.SetHeaderLinks(links)
+			for _, f := range reg.All() {
+				if c, ok := f.(features.HeaderLinkConsumer); ok {
+					c.SetHeaderLinks(links)
+				}
+			}
+		}
+	}
+
 	// 公開の記事の新着を、本文にお知らせの一覧を描く機能（固定ページ）に配る。提供は1つまで
 	{
 		var provider features.NewsListFeature
@@ -214,6 +232,29 @@ func BuildRoutes(st store.SessionStore, reg *features.Registry, secureCookie boo
 				return nil, fmt.Errorf("feature %s requires the auth feature with account names (federatedauth has none)", f.Name())
 			}
 			c.SetAccountDirectory(directory)
+		}
+	}
+
+	// 項目の拡張を、カタログに配る。カタログが無ければ、拡張する機能の起動を止める
+	{
+		var hosts []features.CatalogHost
+		for _, f := range reg.All() {
+			if h, ok := f.(features.CatalogHost); ok {
+				hosts = append(hosts, h)
+			}
+		}
+		for _, f := range reg.All() {
+			e, ok := f.(features.CatalogExtensionFeature)
+			if !ok {
+				continue
+			}
+			if len(hosts) != 1 {
+				logger.Error("feature requires the catalog", slog.String("feature", f.Name()))
+				return nil, e.MissingCatalog()
+			}
+			if err := hosts[0].AddCatalogExtension(e.CatalogExtension()); err != nil {
+				return nil, fmt.Errorf("extend catalog for %s: %w", f.Name(), err)
+			}
 		}
 	}
 

@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"embed"
 	"errors"
+	"fmt"
 	"html/template"
 	"log/slog"
 	"net/http"
@@ -37,6 +38,42 @@ type Feature struct {
 	media                   features.Media
 	publicPages, adminPages map[string]*template.Template
 	layout                  *web.Layout
+	extensions              []features.CatalogExtension
+}
+
+// extensionViews は、拡張（物販など）が公開の画面に足す部分を、項目ごとにまとめます。拡張が無ければ空です。
+// 拡張が2つ以上あれば、登録の順につなげます。
+func (f *Feature) extensionViews(ctx context.Context, items []Item) (map[int64]features.CatalogItemView, error) {
+	views := map[int64]features.CatalogItemView{}
+	if len(f.extensions) == 0 || len(items) == 0 {
+		return views, nil
+	}
+	ids := make([]int64, 0, len(items))
+	for _, item := range items {
+		ids = append(ids, item.ID)
+	}
+	for _, ext := range f.extensions {
+		got, err := ext.ItemViews(ctx, ids)
+		if err != nil {
+			return nil, err
+		}
+		for id, v := range got {
+			prev := views[id]
+			views[id] = features.CatalogItemView{Card: prev.Card + v.Card, Detail: prev.Detail + v.Detail}
+		}
+	}
+	return views, nil
+}
+
+// AddCatalogExtension は、項目に欄を足す機能（例: 物販）の拡張を受け付けます。同じ名前の拡張は2つ受け付けません。
+func (f *Feature) AddCatalogExtension(ext features.CatalogExtension) error {
+	for _, e := range f.extensions {
+		if e.ExtensionName() == ext.ExtensionName() {
+			return fmt.Errorf("catalog extension %s is registered twice", ext.ExtensionName())
+		}
+	}
+	f.extensions = append(f.extensions, ext)
+	return nil
 }
 
 func NewFeature(logger *slog.Logger) *Feature {
@@ -288,6 +325,11 @@ func (f *Feature) handleList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data["Covers"] = covers
+	views, err := f.extensionViews(r.Context(), items)
+	if !f.result(w, r, err) {
+		return
+	}
+	data["Extensions"] = views
 	fragment := r.Header.Get("HX-Request") == "true" && r.Header.Get("HX-History-Restore-Request") != "true"
 	if fragment {
 		f.render(w, 200, f.publicPages["list.html"], "results", data)
@@ -335,6 +377,11 @@ func (f *Feature) handleShow(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data["Cover"] = covers[item.CoverFile]
+	views, err := f.extensionViews(r.Context(), []Item{item})
+	if !f.result(w, r, err) {
+		return
+	}
+	data["Extension"] = views[item.ID]
 	f.AddNavigation(data)
 	f.AddAnalytics(w, data)
 	if f.layout.Data != nil {

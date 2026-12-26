@@ -124,7 +124,8 @@ func TestComponents_Choices(t *testing.T) {
 		`<fieldset class="form-group choices" aria-describedby="role-hint role-error">`,
 		`<legend>ロール<span class="field-mark">（必須）</span></legend>`,
 		`<p class="field-error" id="role-error">選んでください</p>`,
-		`<label class="choice"><input type="radio" name="role" value="site_admin" required> メンバー</label>`,
+		// 最初の選択肢だけに組の ID を付ける（誤りの一覧のリンクの先）
+		`<label class="choice"><input type="radio" id="role" name="role" value="site_admin" required> メンバー</label>`,
 		`<label class="choice"><input type="radio" name="role" value="admin" checked required> &lt;i&gt;管理者&lt;/i&gt;</label>`,
 	} {
 		if !strings.Contains(got, want) {
@@ -132,8 +133,15 @@ func TestComponents_Choices(t *testing.T) {
 		}
 	}
 	c.Multiple, c.Error, c.Inline = true, "", true
-	if got := renderComponent(t, `{{template "choices" .}}`, c); !strings.Contains(got, `type="checkbox" name="role" value="site_admin">`) || !strings.Contains(got, `class="form-group choices choices-inline"`) {
+	if got := renderComponent(t, `{{template "choices" .}}`, c); !strings.Contains(got, `type="checkbox" id="role" name="role" value="site_admin">`) || !strings.Contains(got, `class="form-group choices choices-inline"`) {
 		t.Fatalf("inline checkbox group: %s", got)
+	}
+	// 誤りのもとの選択肢にだけ印を付ける（ほかの選択肢には付けない）
+	c.Error = "東京都は「関東」に入っています。"
+	c.Options = []form.Option{{Value: "13", Label: "東京都", Selected: true, Invalid: true}, {Value: "14", Label: "神奈川県"}}
+	got = renderComponent(t, `{{template "choices" .}}`, c)
+	if !strings.Contains(got, `value="13" checked aria-invalid="true">`) || strings.Contains(got, `value="14" aria-invalid`) {
+		t.Fatalf("invalid option: %s", got)
 	}
 	c.Options, c.Empty = nil, "選べるものはありません。"
 	if got := renderComponent(t, `{{template "choices" .}}`, c); !strings.Contains(got, `<p>選べるものはありません。</p>`) {
@@ -267,15 +275,59 @@ func TestAllowScripts(t *testing.T) {
 	}
 }
 
-// TestComboboxScript_NoUnsafeAPIs は、部品のJSがHTMLの文字列化・eval・通信・保存・インラインstyleを使わないことを検査します。
-func TestComboboxScript_NoUnsafeAPIs(t *testing.T) {
-	body, err := fs.ReadFile(contentFS, "static/js/combobox.js")
-	if err != nil {
-		t.Fatal(err)
+// TestAllowFormAction は、form-action だけに足したオリジンが入り、ほかの指令と、独自のCSP・不正な値では変わらないことを確かめます
+// （物販のカートの画面の例外。docs/plans/shop/design.md の DD-10 の G-10、TC-190）。
+func TestAllowFormAction(t *testing.T) {
+	h := SecurityHeaders(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { AllowFormAction(w, "https://checkout.stripe.com") }))
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("GET", "/", nil))
+	want := strings.Replace(defaultCSP, "form-action 'self';", "form-action 'self' https://checkout.stripe.com;", 1)
+	if got := w.Header().Get("Content-Security-Policy"); got != want || got == defaultCSP {
+		t.Fatalf("AllowFormAction must change only form-action: %q", got)
 	}
-	for _, forbidden := range []string{".innerHTML", ".outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function", "setTimeout(\"", "fetch(", "XMLHttpRequest", "WebSocket", "localStorage", "sessionStorage", "indexedDB", "document.cookie", ".style", ".submit(", "location"} {
-		if strings.Contains(string(body), forbidden) {
-			t.Fatalf("combobox.js uses %s", forbidden)
+	for _, bad := range []string{"http://checkout.stripe.com", "https://a.example; script-src *", "https://a.example 'unsafe-inline'"} {
+		w := httptest.NewRecorder()
+		w.Header().Set("Content-Security-Policy", defaultCSP)
+		AllowFormAction(w, bad)
+		if got := w.Header().Get("Content-Security-Policy"); got != defaultCSP {
+			t.Errorf("%q changed the CSP: %q", bad, got)
+		}
+	}
+	w = httptest.NewRecorder()
+	w.Header().Set("Content-Security-Policy", "default-src 'none'")
+	AllowFormAction(w, "https://checkout.stripe.com")
+	if got := w.Header().Get("Content-Security-Policy"); got != "default-src 'none'" {
+		t.Fatalf("custom CSP changed: %q", got)
+	}
+	// 自サイトのJSを許した応答（カートの画面は htmx を読み込む。TASK-22）でも、form-action だけを足す。順はどちらでもよい
+	for _, order := range []string{"scripts first", "form-action first"} {
+		w := httptest.NewRecorder()
+		w.Header().Set("Content-Security-Policy", defaultCSP)
+		if order == "scripts first" {
+			AllowScripts(w)
+			AllowFormAction(w, "https://checkout.stripe.com")
+		} else {
+			AllowFormAction(w, "https://checkout.stripe.com")
+			AllowScripts(w)
+		}
+		want := strings.Replace(scriptCSP, "form-action 'self';", "form-action 'self' https://checkout.stripe.com;", 1)
+		if got := w.Header().Get("Content-Security-Policy"); got != want {
+			t.Errorf("%s: %q, want %q", order, got, want)
+		}
+	}
+}
+
+// TestPartScripts_NoUnsafeAPIs は、部品のJSがHTMLの文字列化・eval・通信・保存・インラインstyle・クリップボードの読み取りを使わないことを検査します。
+func TestPartScripts_NoUnsafeAPIs(t *testing.T) {
+	for _, name := range []string{"combobox.js", "copy.js"} {
+		body, err := fs.ReadFile(contentFS, "static/js/"+name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, forbidden := range []string{".innerHTML", ".outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function", "setTimeout(\"", "fetch(", "XMLHttpRequest", "WebSocket", "localStorage", "sessionStorage", "indexedDB", "document.cookie", ".style", ".submit(", "location", "clipboard.read"} {
+			if strings.Contains(string(body), forbidden) {
+				t.Fatalf("%s uses %s", name, forbidden)
+			}
 		}
 	}
 }

@@ -1,6 +1,7 @@
 package features
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -8,9 +9,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html/template"
 	"io"
+	"maps"
 	"mime/multipart"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -90,6 +94,20 @@ type ReadOnlyCommandFeature interface {
 type NavLinkFeature interface {
 	Feature
 	NavLinks() []web.NavLink
+}
+
+// HeaderLinkFeature は、公開の画面のヘッダーで、メニューの外にリンクを置く機能が実装します（例: 物販の「カート」）。
+// リンクは起動時に決まり、利用者ごとに変えません（個数や中身を出さない。公開の画面をキャッシュできるようにするため）。
+type HeaderLinkFeature interface {
+	Feature
+	HeaderLinks() []web.NavLink
+}
+
+// HeaderLinkConsumer は、公開の画面を描く機能が実装します（web.PublicNavigation を埋め込めば実装になる。Site は自分で持つ）。
+// 申告が無ければ呼ばれず、ヘッダーに枠を出しません。
+type HeaderLinkConsumer interface {
+	Feature
+	SetHeaderLinks(links []web.NavLink)
 }
 
 // PrivacyFeature は、保存する情報を説明する機能が実装します。
@@ -447,6 +465,90 @@ type AccountDirectoryConsumer interface {
 	SetAccountDirectory(directory AccountDirectory)
 }
 
+// CatalogExtension は、カタログの項目に欄を足す機能（例: 物販）が、カタログに渡す拡張です。
+// カタログは拡張の中身を知らず、欄の組を出す・送られた値を検査する・項目と同じトランザクションで保存する・
+// 公開の画面に出す・MCP の読み取りの道具に足す・MCP の書き込みの道具で受け付ける、の6つを頼むだけです。
+type CatalogExtension interface {
+	// ExtensionName は拡張の名前です。同じ名前の拡張は1つだけ受け付けます。
+	ExtensionName() string
+	// ItemFieldset は、項目の作成・編集の画面に足す欄の組です。posted が nil なら保存済みの値（itemID が0なら新規の既定）を、
+	// そうでなければ送られた値を入れます。invalid は、この拡張の欄の誤り（無ければ nil）です。
+	ItemFieldset(ctx context.Context, itemID int64, posted url.Values, invalid *CatalogFieldError) (CatalogFieldset, error)
+	// ParseItem は、送られた値を検査して、SaveItem に渡す値を返します。誤りは *CatalogFieldError です。
+	// 選んだ値が拡張の持つ行（送料区分など）を指すかを読んで確かめるため、ctx を受け取ります。
+	ParseItem(ctx context.Context, posted url.Values) (any, error)
+	// SaveItem は、カタログの項目を書くのと同じトランザクション（c）の中で、拡張の値を書きます。
+	// 保存の時に初めて分かる欄の誤り（開いた後に値が変わったなど）は *CatalogFieldError で返し、項目ごと保存を取りやめます。
+	SaveItem(ctx context.Context, c *sql.Conn, itemID int64, value any) error
+	// ItemViews は、公開の一覧のカードと詳細に足す部分です。表示する値の無い項目は返しません。
+	ItemViews(ctx context.Context, itemIDs []int64) (map[int64]CatalogItemView, error)
+	// ItemFacts は、MCP の読み取りの道具が項目に足す欄です。detail が偽なら一覧に出す欄だけです。
+	ItemFacts(ctx context.Context, itemIDs []int64, detail bool) (map[int64]map[string]any, error)
+	// MCPFields は、MCP の作成・編集の道具に足す欄です。名前は項目の欄やほかの拡張の欄と重ねません。
+	MCPFields() []CatalogMCPField
+	// MCPChoices は、MCPFields の欄に指定できる番号の一覧です（送料区分など）。分類を一覧する道具の結果に足します。
+	MCPChoices(ctx context.Context) (map[string]any, error)
+	// MCPItem は、MCP で渡された欄だけを今の値（itemID が0なら新規の既定）に重ね、画面と同じ検査（ParseItem）を通します。
+	// 入力の誤りは MCPInputError です。
+	MCPItem(ctx context.Context, itemID int64, given map[string]json.RawMessage) (CatalogMCPItem, error)
+	// MCPState は、項目を保存するトランザクション（c）の中で、今の拡張の値の状態を返します。MCPItem の State と同じ作り方です。
+	MCPState(ctx context.Context, c *sql.Conn, itemID int64) (string, error)
+}
+
+// CatalogMCPField は、MCP の作成・編集の道具に拡張が足す欄です。Schema は、その欄の JSON Schema です。
+type CatalogMCPField struct {
+	Name   string
+	Schema json.RawMessage
+}
+
+// CatalogMCPItem は、MCP で渡された欄を検査した結果です。
+type CatalogMCPItem struct {
+	Value   any      // SaveItem に渡す値
+	State   string   // 今の拡張の値の状態。確認の後に変わっていたら保存しない（MCP-INV-4）
+	Changes []string // 変わる欄。確認の文の3行目に出すので、金額や数は変更前と変更後も入れる
+	Details string   // 確認の文の本文に足す説明。利用者の入力は MCPQuote で引用する
+}
+
+// CatalogFieldError は、拡張の欄の入力の誤りです。Field は欄の name、Message はその欄に出す文です。
+// Current が nil でなければ、送られた値の代わりに、保存されている今の値としてその欄に出します（開いた後に値が変わっていたとき）。
+type CatalogFieldError struct {
+	Field, Message string
+	Current        *string
+}
+
+func (e *CatalogFieldError) Error() string { return "catalog extension: invalid " + e.Field }
+
+// CatalogFieldset は、項目の作成・編集の画面に足す欄の組（fieldset と legend）です。
+type CatalogFieldset struct {
+	Legend string
+	Fields []form.Field
+	Hidden []CatalogHidden
+}
+
+// CatalogHidden は、欄の組と一緒に隠して送る値です（画面を開いた時の値など）。
+type CatalogHidden struct{ Name, Value string }
+
+// CatalogItemView は、公開の画面に足す部分です。拡張が自分のテンプレートで描いた HTML です。
+type CatalogItemView struct {
+	Card   template.HTML // 一覧のカードの末尾
+	Detail template.HTML // 詳細の本文の前
+}
+
+// CatalogHost は、項目の拡張を受け付ける機能（features/catalog）が実装します。
+type CatalogHost interface {
+	Feature
+	AddCatalogExtension(ext CatalogExtension) error
+}
+
+// CatalogExtensionFeature は、カタログの項目に欄を足す機能が実装します。
+// カタログが無い構成では、起動時にエラーになります（拡張の受け手が無いまま黙って動かない）。
+type CatalogExtensionFeature interface {
+	Feature
+	CatalogExtension() CatalogExtension
+	// MissingCatalog は、カタログが無いときに起動を止めるエラーです。
+	MissingCatalog() error
+}
+
 // AdminNavFeature は、管理画面のナビにリンク（例: お知らせ機能の「お知らせの管理」）を足す機能が実装します。
 type AdminNavFeature interface {
 	Feature
@@ -632,6 +734,50 @@ func MCPDecode(args json.RawMessage, target any) error {
 		return MCPInputError{"引数の形が正しくありません。"}
 	}
 	return nil
+}
+
+// MCPNoNull は、引数の中の null を断ります。Go の省ける欄は null を「省いた」と同じに読むので、消すつもりの null を黙って捨てないためです。
+// 空にする意味で null を受ける欄は nullable に並べます（その中身は見ません）。at は、誤りに付ける欄の場所の前置きです。
+func MCPNoNull(at string, raw json.RawMessage, nullable ...string) error {
+	if len(raw) == 0 {
+		return nil
+	}
+	var v any
+	if err := json.Unmarshal(raw, &v); err != nil {
+		return MCPInputError{"引数の形が正しくありません。"}
+	}
+	return noNull(at, v, nullable)
+}
+
+func noNull(at string, v any, nullable []string) error {
+	switch v := v.(type) {
+	case nil:
+		return MCPInputError{cmp.Or(at, "引数") + ": null は渡せません。変えない欄は省いてください。"}
+	case []any:
+		for i, e := range v {
+			if err := noNull(fmt.Sprintf("%s[%d]", at, i), e, nullable); err != nil {
+				return err
+			}
+		}
+	case map[string]any:
+		for _, key := range slices.Sorted(maps.Keys(v)) {
+			if slices.Contains(nullable, key) {
+				continue
+			}
+			if err := noNull(strings.TrimPrefix(at+"."+key, "."), v[key], nullable); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+var mcpNameMarks = strings.NewReplacer("「", "『", "」", "』", "【", "［", "】", "］", "\u2028", " ", "\u2029", " ")
+
+// MCPName は、利用者が付けた1行の名前を、確認の文の中に「」で囲んで書きます。
+// サーバーの文だけが使う印（「」と【】）は形の似た別の括弧に、行区切りの文字は空白に替え、名前がサーバーの警告に見えないようにします。
+func MCPName(name string) string {
+	return "「" + mcpNameMarks.Replace(name) + "」"
 }
 
 // MCPQuote は、利用者の入力を引用として示します。行の先頭に印を付け、確認の文の枠と区別します。

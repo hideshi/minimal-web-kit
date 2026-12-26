@@ -7,7 +7,11 @@
 
 {{if .SiteMode}}
 <h2>サイトの閲覧について</h2>
+{{- if .UsesSession}}
+<p>このサイトの公開ページを見るだけでは、セッションCookieを発行せず、閲覧者のセッション情報をデータベースに作成・保存しません。{{range .Notices}}{{if .UsesSession}}Cookieを発行する操作と保存する情報は、下の「{{.Title}}」で説明します。{{end}}{{end}}閲覧のための氏名や連絡先の登録も不要です。</p>
+{{- else}}
 <p>このサイトの公開ページの閲覧では、セッションCookieを発行・照合せず、閲覧者のセッション情報をデータベースに作成・保存しません。閲覧のための氏名や連絡先の登録も不要です。</p>
+{{- end}}
 {{else}}
 <h2>セッション機能で保存する情報</h2>
 <p>
@@ -37,7 +41,7 @@
         <td>ブラウザのセッションCookie</td>
         <td>ランダムなセッショントークン</td>
         <td>セッション情報との照合</td>
-        <td>発行から30日（手動削除も可能）</td>
+        <td>最終アクセスから30日（手動削除も可能）</td>
       </tr>
     </tbody>
   </table>
@@ -49,18 +53,18 @@
 <h2>{{.Title}}</h2>
 {{if .Lead}}<p>{{.Lead}}</p>{{end}}
 <div class="table-container">
-  <table>
+  <table class="table-stack" role="table">
     <caption class="visually-hidden">{{.Title}}</caption>
-    <thead>
-      <tr>
-        <th scope="col">データ種別</th>
-        <th scope="col">保存項目</th>
-        <th scope="col">保存の目的</th>
-        <th scope="col">保持期間</th>
+    <thead role="rowgroup">
+      <tr role="row">
+        <th scope="col" role="columnheader">データ種別</th>
+        <th scope="col" role="columnheader">扱う情報</th>
+        <th scope="col" role="columnheader">利用の目的</th>
+        <th scope="col" role="columnheader">保存する期間</th>
       </tr>
     </thead>
-    <tbody>
-      {{range .Rows}}<tr><td>{{.Kind}}</td><td>{{.Items}}</td><td>{{.Purpose}}</td><td>{{.Retention}}</td></tr>
+    <tbody role="rowgroup">
+      {{range .Rows}}<tr role="row"><td role="cell" data-label="データ種別">{{.Kind}}</td><td role="cell" data-label="扱う情報">{{.Items}}</td><td role="cell" data-label="利用の目的">{{.Purpose}}</td><td role="cell" data-label="保存する期間">{{.Retention}}</td></tr>
       {{end}}
     </tbody>
   </table>
@@ -81,7 +85,7 @@
 <p>保有する個人データの利用目的の通知、開示、訂正、削除、利用停止、第三者提供の記録の開示の請求と、個人情報の取扱いに関する苦情も、お問い合わせで受け付けます。ご本人であることを確かめたうえで、法令に従って対応します。</p>
 {{end}}
 
-{{if not .SiteMode}}
+{{if or (not .SiteMode) .UsesSession}}
 <h2>セッション情報の破棄</h2>
 <p>セッションを利用している場合、ブラウザに記録されたアクセス識別（Cookie）および稼働データベース上のセッション情報は、いつでも破棄して初期化することができます。（※お問い合わせでお預かりした情報は、お問い合わせ対応の目的で別途適切に管理されます）</p>
 

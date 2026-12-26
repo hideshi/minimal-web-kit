@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -36,6 +37,10 @@ type itemForm struct {
 	Cover                          string // 代表画像のファイル名
 	Tags                           []int64
 	Invalid                        string // 誤りのある欄（InputError.Field）
+	// Posted は送られた値です。nil なら保存済みの値を描きます（拡張の欄の組に渡す）。
+	Posted url.Values
+	// ExtensionError は、拡張の欄の誤りです。
+	ExtensionError *features.CatalogFieldError
 }
 
 func (itemForm) LogValue() slog.Value { return slog.StringValue("[catalog form]") }
@@ -150,20 +155,32 @@ func (f *Feature) itemFormPage(w http.ResponseWriter, r *http.Request, s feature
 	}
 	data["Item"] = item
 	data["Form"] = v
-	data["CategoryField"] = v.categoryField(categories)
-	data["NewTagsField"] = v.newTagsField()
+	fields, category, newTags := v.Fields(), []form.Field{v.categoryField(categories)}, []form.Field{v.newTagsField()}
+	data["Fields"], data["Category"], data["NewTags"] = fields, category, newTags
 	data["TagField"] = tagField(tags, v.Tags)
+	fieldsets, err := f.extensionFieldsets(r, item.ID, v)
+	if !f.result(w, r, err) {
+		return
+	}
+	data["Extensions"] = fieldsets
+	groups := [][]form.Field{fields, category, newTags} // 画面に並ぶ順
+	for _, set := range fieldsets {
+		groups = append(groups, set.Fields)
+	}
+	focusFirstError(groups)
 	if f.media.Enabled() {
 		number, _ := form.Int(r.PostForm.Get("media_page"), 1, 1, 10000)
 		images, err := f.media.Page(r.Context(), number, v.Cover)
 		if !f.result(w, r, err) {
 			return
 		}
-		data["Cover"] = features.CoverChoices(images, v.Cover, v.fieldError("cover"))
+		cover := features.CoverChoices(images, v.Cover, v.fieldError("cover"))
+		cover.Autofocus = cover.Error != "" // 誤りは1度に1つなので、ほかの欄とは重ならない
+		data["Cover"] = cover
 	}
 	if v.Invalid == "tags" {
 		data["Error"] = itemErrors["tags"]
-	} else if status == 400 && v.Invalid == "" {
+	} else if status == 400 && v.Invalid == "" && v.ExtensionError == nil {
 		data["Error"] = "入力を確認してください。"
 	} else if status == 503 {
 		data["Error"] = "一時的に保存できませんでした。時間を置いて再試行してください。"
@@ -171,6 +188,46 @@ func (f *Feature) itemFormPage(w http.ResponseWriter, r *http.Request, s feature
 	}
 	// タグ選択の部品（combobox.js）を読み込むため、この画面だけ自サイトのJSを許す。
 	f.renderScripted(w, status, f.adminPages["admin_form.html"], "layout", data)
+}
+
+// focusFirstError は、誤りのある最初の欄にフォーカスを移します。長い画面で、保存できていないことと直す所に気づけるようにします。
+func focusFirstError(groups [][]form.Field) {
+	for _, fields := range groups {
+		if i := slices.IndexFunc(fields, func(v form.Field) bool { return v.Error != "" }); i >= 0 {
+			fields[i].Autofocus = true
+			return
+		}
+	}
+}
+
+// extensionFieldsets は、拡張（物販など）が足す欄の組です。誤りはその拡張の組にだけ渡します。
+func (f *Feature) extensionFieldsets(r *http.Request, itemID int64, v itemForm) ([]features.CatalogFieldset, error) {
+	var sets []features.CatalogFieldset
+	for _, ext := range f.extensions {
+		set, err := ext.ItemFieldset(r.Context(), itemID, v.Posted, v.ExtensionError)
+		if err != nil {
+			return nil, err
+		}
+		sets = append(sets, set)
+	}
+	return sets, nil
+}
+
+// parseExtensions は、拡張の欄を検査します。最初の誤りを返します。
+func (f *Feature) parseExtensions(r *http.Request) ([]extensionValue, *features.CatalogFieldError) {
+	values := make([]extensionValue, 0, len(f.extensions))
+	for _, ext := range f.extensions {
+		value, err := ext.ParseItem(r.Context(), r.PostForm)
+		var invalid *features.CatalogFieldError
+		if errors.As(err, &invalid) {
+			return nil, invalid
+		}
+		if err != nil {
+			return nil, &features.CatalogFieldError{Field: ext.ExtensionName(), Message: "入力が正しくありません。"}
+		}
+		values = append(values, extensionValue{ext: ext, value: value})
+	}
+	return values, nil
 }
 
 // tagField は、項目のタグ選択の部品に渡す値です。上限は新規タグを含めた合計で、保存時にも検査します。
@@ -216,15 +273,28 @@ func (f *Feature) handleSave(w http.ResponseWriter, r *http.Request, s features.
 		}
 	}
 	v, in, err := readInput(r)
+	v.Posted = r.PostForm
 	if r.PostForm.Get("media_page") != "" {
 		// 画像の一覧のページ送り。保存せずに入力を描き直す
 		f.itemFormPage(w, r, s, item, v, 200)
 		return
 	}
 	in.SetCover = f.media.Enabled()
+	if err == nil {
+		in.Extensions, v.ExtensionError = f.parseExtensions(r)
+		if v.ExtensionError != nil {
+			f.itemFormPage(w, r, s, item, v, 400)
+			return
+		}
+	}
 	id := item.ID
 	if err == nil {
 		id, err = f.store.Save(r.Context(), id, in)
+	}
+	// 拡張の欄の誤りのうち、保存の時に初めて分かるもの（項目も保存されていない）
+	if errors.As(err, &v.ExtensionError) {
+		f.itemFormPage(w, r, s, item, v, 400)
+		return
 	}
 	if store.Busy(err) {
 		f.itemFormPage(w, r, s, item, v, 503)

@@ -1,0 +1,45 @@
+{{define "content"}}
+{{template "list-header" (listHeader .Title "")}}
+<p>売れる数は、在庫数から、売約済み（支払い済みで、まだ渡していない数）と決済中（お客さまが支払いの途中の数）を引いた数です。</p>
+<p>受注生産の商品は、在庫を数えないので、ここには出ません。</p>
+{{if .Lacks}}<div class="alert alert-warning">
+  <p>在庫数が足りない商品があります。数え直すか、作り足してください。</p>
+  <ul class="richtext-list">{{range .Lacks}}<li><a href="/admin/catalog/{{.ID}}#item-on-hand">{{.Title}}</a>: {{.Text}}</li>{{end}}</ul>
+</div>{{end}}
+{{if .Rows}}
+<div class="table-container">
+  <table class="table-stack" role="table">
+    <caption class="admin-caption">在庫を数えている商品（売れる数の少ない順）</caption>
+    <thead role="rowgroup">
+      <tr role="row">
+        <th scope="col" role="columnheader">商品</th>
+        <th scope="col" role="columnheader">在庫数</th>
+        <th scope="col" role="columnheader">売約済み</th>
+        <th scope="col" role="columnheader">決済中</th>
+        <th scope="col" role="columnheader">売れる数</th>
+      </tr>
+    </thead>
+    <tbody role="rowgroup">
+      {{range .Rows}}
+      <tr role="row">
+        <td role="cell" data-label="商品"><a href="/admin/catalog/{{.ID}}#item-on-hand">{{.Title}}</a>{{if .Draft}}<br><span class="text-meta">下書き</span>{{end}}{{if .Unpriced}}<br><span class="text-meta">価格なし</span>{{end}}</td>
+        <td role="cell" data-label="在庫数">{{.Stock.OnHand}}</td>
+        <td role="cell" data-label="売約済み">{{.Stock.Sold}}</td>
+        <td role="cell" data-label="決済中">{{.Stock.Held}}</td>
+        <td role="cell" data-label="売れる数">{{if .Strong}}<strong>{{.Left}}</strong>{{else}}{{.Left}}{{end}}</td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+</div>
+{{else}}
+<p>在庫を数えている商品はまだありません。</p>
+{{end}}
+{{if .Uncounted}}
+<h2>在庫を数えていない商品</h2>
+<p>在庫数を入れると、売り切れたときに自動で止まります。</p>
+<ul class="richtext-list">{{range .Uncounted}}<li><a href="/admin/catalog/{{.ID}}#item-on-hand">{{.Title}}</a>{{if .Draft}} <span class="text-meta">下書き</span>{{end}}</li>{{end}}</ul>
+{{else if not .Rows}}
+<p><a href="/admin/catalog">カタログの管理</a></p>
+{{end}}
+{{end}}

@@ -2,6 +2,7 @@ package web
 
 import (
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 )
@@ -17,7 +18,11 @@ const staticCacheSeconds = 600
 
 // PublicCache は、応答をキャッシュしてよい公開ページとして扱います。
 // Coreの既定（Cache-Control: no-store）を上書きするため、セッションや利用者ごとの内容を含む応答では呼びません。
+// 間違って呼んでも、セッションのCookieの付いた応答は、保存させないままにします（値が前段のキャッシュからほかの人に渡らないように）。
 func PublicCache(w http.ResponseWriter, seconds int) {
+	if slices.ContainsFunc(w.Header().Values("Set-Cookie"), isSessionCookie) {
+		return
+	}
 	w.Header().Set("Cache-Control", "public, max-age="+strconv.Itoa(seconds))
 }
 

@@ -21,6 +21,7 @@ var bundledLabels = map[string]string{
 	"documents":     "社内文書",
 	"records":       "業務記録",
 	"lending":       "備品の貸出",
+	"shop":          "物販",
 	"analytics":     "アクセス解析",
 	"mcp":           "MCP（AIエージェント）",
 	"auth":          "パスキーの管理者認証",

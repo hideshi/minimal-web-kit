@@ -1,0 +1,28 @@
+{{define "content"}}
+<h1>{{.Title}}</h1>
+{{with .Order}}
+<div class="card"><p>ご注文番号: <strong>{{.Number}}</strong></p>{{if ne .Status "pending"}}<p>この番号を控えてください。お問い合わせのときにお伝えください。</p>{{end}}</div>
+{{if and (ne .Status "pending") (ne .Status "cancelled")}}<h2>ご注文の内容</h2>
+<ul class="richtext-list">
+{{range .Lines}}<li>{{.Name}} × {{.Quantity}}</li>
+{{end}}</ul>
+<p>合計: {{.Total}}{{if .ShippingYen}}（税込。送料 {{.Shipping}} を含みます）{{else}}（税込・送料無料）{{end}}</p>
+{{end}}{{if eq .Status "pending"}}<p>お支払いがお済みの場合、確認には少し時間がかかることがあります。少し待ってから、この画面を開き直してください。</p>
+{{else if eq .Status "cancelled"}}<p>このご注文はキャンセルになりました。</p>
+{{else if eq .Status "shipped"}}<p>受け取り方: {{.Method}}</p>
+<p>ご注文の商品は発送しました。</p>
+{{else if eq .Status "handed_over"}}<p>受け取り方: {{.Method}}</p>
+<p>ご注文の商品はお渡ししました。</p>
+{{else}}<h2>この後の流れ</h2>
+<p>受け取り方: {{.Method}}</p>
+{{with .MethodDescription}}<p>{{.}}</p>{{end}}
+{{if .NeedsAddress}}<p>準備ができしだい発送します。{{if .ShipmentMail}}発送したら、運送会社と送り状番号をメールでお知らせします。{{end}}</p>
+{{range .Lines}}{{if .Later}}<p>発送までの目安: {{.Name}}は{{.LeadTime}}</p>{{end}}{{end}}{{if .Together}}<p>ご注文の商品は、まとめて1回で発送します。</p>{{end}}{{end}}
+{{if .AcceptanceMail}}<p>ご注文受付のお知らせを、決済の画面で入力したメールアドレスへお送りします。</p>{{end}}
+{{end}}{{else}}
+<p>この画面では、ご注文の内容を表示できません。決済を終えた時と同じブラウザで開いてください。</p>
+<p>ご注文番号は、ご注文受付のお知らせのメール（同意いただいた方）にも書いてあります。</p>
+{{end}}
+{{with .Contact}}<p>ご不明な点は<a href="{{.Href}}"{{if .External}} target="_blank" rel="noopener noreferrer"{{end}}>お問い合わせ{{if .External}}（新しいタブ）{{end}}</a>からご連絡ください。</p>{{end}}
+<p><a href="/catalog">カタログの一覧へ戻る</a></p>
+{{end}}

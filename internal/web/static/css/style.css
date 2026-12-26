@@ -48,6 +48,7 @@
      列の下限の合計が画面より広いときだけ横に動かす */
   --table-col-min: 3.75em; /* 列の下限（「状態」「未読」等が1文字ずつ折れない幅） */
   --table-input-min: 10rem; /* 表の中の入力欄の列の下限 */
+  --table-qty-min: 4.5em; /* 数量の選択の幅（「3」と開く印が欠けない幅） */
 }
 
 /* 管理画面（admin-shell の <html class="admin-area">）の色。公開ページと見分けられるよう、主色を変える。
@@ -338,6 +339,13 @@ h3 { font-size: 1.1rem; margin-top: var(--space-md); margin-bottom: var(--space-
   margin-bottom: var(--space-xs);
 }
 
+.price {
+  font-weight: 700;
+  white-space: nowrap;
+  margin-top: 0;
+  margin-bottom: var(--space-xs);
+}
+
 .card-content {
   font-size: 0.95rem;
   color: var(--color-text-sub);
@@ -622,6 +630,11 @@ legend {
   margin-bottom: var(--space-xs);
 }
 
+/* ほかの画面から欄へ直接移るとき（#欄のID）、欄の名前と説明も見える所で止める */
+.form-group :target {
+  scroll-margin-top: 14rem;
+}
+
 input[type="text"],
 input[type="search"],
 input[type="number"],
@@ -725,6 +738,15 @@ a.btn:hover {
   margin-bottom: var(--space-md);
 }
 
+/* 枠の中の箇条書きの点を左の帯に重ねず、文の後のボタンを文から離す */
+.alert ul {
+  padding-left: 1.5em;
+}
+.alert p + form,
+.alert ul + form {
+  margin-top: var(--space-sm);
+}
+
 .alert-info {
   border-left: 6px solid var(--color-primary);
 }
@@ -736,6 +758,7 @@ a.btn:hover {
 
 /* テーブル（横スクロールコンテナ対応） */
 .table-container {
+  position: relative; /* 表の中の .visually-hidden（absolute）も枠の中で切り、ページの幅を広げない */
   width: 100%;
   overflow-x: auto;
   margin-top: var(--space-md);
@@ -759,6 +782,40 @@ th, td {
 @media (max-width: 39.99rem) {
   th, td {
     padding-inline: var(--space-sm);
+  }
+}
+
+/* 狭い画面では、1行を1枚のカードにして「項目名　値」を縦に並べる（列の多い表の列が細くなって縦長になるのを防ぐ）。
+   項目名はセルの data-label。display を変えると表の意味が消えるブラウザがあるので、テンプレートに role を書く */
+@media (max-width: 39.99rem) {
+  .table-stack, .table-stack caption, .table-stack tbody, .table-stack tr, .table-stack td {
+    display: block;
+  }
+  .table-stack thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .table-stack tr {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+    padding: var(--space-sm);
+    margin-bottom: var(--space-sm);
+  }
+  .table-stack td {
+    border: 0;
+    position: relative;
+    padding: 0.15rem 0 0.15rem 7em;
+  }
+  /* 項目名は見出しのセルが読み上げで伝えるので、作った文字は読ませない（"/" の後が読み上げの文字） */
+  .table-stack td::before {
+    position: absolute;
+    left: 0;
+    font-weight: 700;
+    content: attr(data-label);
+    content: attr(data-label) / "";
   }
 }
 
@@ -1106,6 +1163,76 @@ select[aria-invalid="true"] {
   margin-top: var(--space-xs);
 }
 
+/* 金額と「（税込）」を折り返さない（物販のカート。SHOP-INV-10） */
+.nowrap {
+  white-space: nowrap;
+}
+
+/* カートの商品の行（物販）。商品ごとに1枚のカード。狭い画面は情報の下に数量と小計、広い画面は横に並べる。
+   文字だけを大きくして横に入りきらないときは、折り返す */
+.cart-lines {
+  list-style: none;
+  margin: 0 0 var(--space-md);
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+.cart-line {
+  display: flex;
+  flex-flow: row wrap; /* .card の縦並びを打ち消す */
+  align-items: flex-end;
+  gap: var(--space-xs) var(--space-md);
+}
+.cart-line-info {
+  flex: 1 1 100%;
+  overflow-wrap: anywhere;
+}
+.cart-line h3 {
+  margin: 0 0 var(--space-xs);
+  font-size: 1.05rem;
+}
+.cart-line p {
+  margin: 0;
+}
+.cart-line .form-group {
+  margin-bottom: 0;
+}
+.cart-line-qty .btn {
+  margin-top: var(--space-sm);
+}
+.cart-line-label {
+  font-weight: 700;
+}
+/* 上限の誤りの文で、広い画面の数量の列が広がりすぎないようにする */
+.cart-line-qty .field-error {
+  max-width: 16rem;
+}
+.cart-line .cart-line-subtotal {
+  flex: 1 1 4rem;
+  text-align: right;
+  font-weight: 700;
+}
+@media (min-width: 40rem) {
+  .cart-line {
+    align-items: center;
+  }
+  .cart-line-info {
+    flex-basis: 10rem;
+  }
+  .cart-line .cart-line-subtotal {
+    flex: 0 0 8rem;
+    margin-left: auto;
+  }
+}
+
+/* 数量の選択（物販のカート）。閉じた select の幅は一番長い選択肢（「0（カートから外す）」）で決まり、
+   狭い画面ではみ出すため、幅を --table-qty-min に決める。選んだ値は1〜10（項目ごとの上限まで）（0を選んで送ると行が消える）で、開いた一覧は全文を出す */
+.qty-select select {
+  width: var(--table-qty-min);
+  min-width: var(--table-qty-min);
+}
+
 /* hidden属性を、.card や .btn の display 指定より優先する（同じ詳細度のため、ファイルの最後に置く） */
 [hidden] {
   display: none;
@@ -1123,6 +1250,18 @@ select[aria-invalid="true"] {
 }
 .public-header .site-subtitle {
   display: none;
+}
+/* 機能がメニューの外に置くリンク（物販の「カート」）。サイト名の下に置き、メニューの開閉と独立して届く。 */
+.public-header-extra {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-md);
+  margin: var(--space-xs) 0 0;
+}
+.public-header-extra a {
+  display: inline-block;
+  min-height: 2.75rem;
+  padding-block: 0.625rem;
 }
 .public-nav {
   display: block;
@@ -1239,6 +1378,35 @@ select[aria-invalid="true"] {
       padding-left: var(--space-md);
     }
   }
+}
+
+/* 1回押すと全体が選ばれる文字（写して使う値）。JavaScript を使わずにコピーしやすくする */
+.select-all {
+  -webkit-user-select: all;
+  user-select: all;
+}
+
+/* アイコンだけのボタン。名前は aria-label で付ける */
+.btn-icon {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0.5rem;
+  line-height: 1;
+  vertical-align: middle;
+}
+
+/* コピーの知らせ（「コピーしました」）。先に場所を取り、文が出ても表の列の幅と行の高さを動かさない */
+.copy-status {
+  display: block;
+  min-height: 1lh;
+  contain: inline-size;
+}
+
+.copy-icon {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  vertical-align: middle;
 }
 
 /* アクセス解析の同意の案内。本文に重ねず、ページの先頭に置く */

@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -179,6 +180,33 @@ func TestTick_TextHasNoLogValues(t *testing.T) {
 	}
 }
 
+// メールの送信エラーは、送り直しをやめたときと、設定か鍵の誤りで止まり始めたときだけ知らせ、注文番号などを文に入れない。
+// 不変条件: NOTIFY-INV-1, SHOP-INV-90
+func TestTick_ShopMailFailures(t *testing.T) {
+	n, logger := testNotifier(t)
+	fail := func(final bool) {
+		logger.Warn("shop mail failed", slog.String("order", "ORD-CANARY22"), slog.String("mail", "acceptance"), slog.Int("attempt", 1), slog.String("kind", "temporary"), slog.Int("status", 503), slog.Bool("final", final))
+	}
+	n.tick(n.digestFrom.Add(time.Minute), false)
+	drain(n)
+	fail(false)
+	n.tick(n.digestFrom.Add(2*time.Minute), false)
+	if msgs := drain(n); len(msgs) != 0 {
+		t.Errorf("a failure that will be retried was notified: %q", msgs)
+	}
+	fail(true)
+	fail(true)
+	logger.Error("shop mail blocked", slog.String("service", "mail"), slog.Int("status", 401))
+	n.tick(n.digestFrom.Add(3*time.Minute), false)
+	want := []string{
+		"[テスト] 注文に関するメールを送れませんでした（2件）。管理画面の「注文の管理」で「送信に失敗」の注文を確かめ、お客さまに知らせてください。",
+		"[テスト] 注文に関するメールの送信が、設定か鍵の誤りで止まっています（1件）。サーバーのログと、送信サービスか Stripe の鍵と設定を確かめてください。",
+	}
+	if msgs := drain(n); !slices.Equal(msgs, want) {
+		t.Errorf("messages = %q", msgs)
+	}
+}
+
 // 先に束ねた属性や、グループの中の属性は、判定に使わない。
 func TestHandler_OnlyTopLevelAttrsMatch(t *testing.T) {
 	n, logger := testNotifier(t)
@@ -295,9 +323,12 @@ func TestRules_MessagesExistInCode(t *testing.T) {
 		if r.attr == "" {
 			continue
 		}
-		found := false
+		found, value := false, `"`+r.value+`"`
+		if r.value == "true" || r.value == "false" { // 真偽の属性は、値でなく属性の型で確かめる
+			value = `slog.Bool("` + r.attr + `"`
+		}
 		for _, f := range files {
-			if strings.Contains(f, `"`+r.message+`"`) && strings.Contains(f, `"`+r.attr+`"`) && strings.Contains(f, `"`+r.value+`"`) {
+			if strings.Contains(f, `"`+r.message+`"`) && strings.Contains(f, `"`+r.attr+`"`) && strings.Contains(f, value) {
 				found = true
 			}
 		}
