@@ -48,7 +48,7 @@ stateDiagram-v2
 | 番号 | 条件 | 守る場所 |
 |---|---|---|
 | CONTACT-INV-1 | 公開のフォームはCookieを発行・照合せず、IPアドレス・User-Agentを保存しない。応答は `no-store` | `RegisterIsolatedRoutes`・`handleForm`・`migration.sql` |
-| CONTACT-INV-3 | 受信箱を見て、状態とメモを変えられるのは、既定はシステム管理者だけ。`CONTACT_ROLES` でサイト管理者にも開ける。一般ユーザーと未ログインの人は、どちらの設定でも拒否する。開けない役割にはナビのリンクも出さない。決めた2つの値のほかなら起動を止める | `inboxPage`・`inboxAction`・`AdminNavLinks`・`LoadConfig` |
+| CONTACT-INV-3 | 受信箱を見て、状態とメモを変え、削除（1件ずつ、スパムのまとめて）できるのは、既定はシステム管理者だけ。`CONTACT_ROLES` でサイト管理者にも開ける。一般ユーザーと未ログインの人は、どちらの設定でも拒否する。開けない役割にはナビのリンクも出さない。決めた2つの値のほかなら起動を止める | `inboxPage`・`inboxAction`・`AdminNavLinks`・`LoadConfig` |
 | CONTACT-INV-4 | 署名が合わない・期限切れ・使用済みのフォームの値では保存しない。使用済みの記録は保存に成功したときだけ残る | `tokens.check`・`tokens.claim`・`tokens.release` |
 | CONTACT-INV-5 | 全体の受付上限（1時間・1日・未読）は保存した件数で数え、超えたら保存しない。判定と保存は1つのトランザクション | `Store.Save` |
 | CONTACT-INV-6 | ログに入力の中身（内容・お名前・返信先・メモ）を出さない | `Message.LogValue`・`Input.LogValue` |
@@ -61,7 +61,6 @@ stateDiagram-v2
 | CONTACT-INV-13 | 本文・お名前・返信先は、管理画面でも文字として表示する。URLやメールアドレスを自動でリンクにしない（送った人が書いた値でリンクを作らない） | `admin_message.html` |
 | CONTACT-INV-14 | 種別は、無効ならフォーム・受信箱・プライバシーポリシーに出さず、送られても読まずに空で保存する。有効なら、設定した選択肢の識別子か（任意のときの）空だけを保存し、選択肢に無い値と必須の未選択は保存せずに400で入力を返す。保存するのは識別子で、表示名は表示のたびに今の設定から引く | `loadKindConfig`・`checkKind`・`kindChoices`・`PrivacyNotices`・`renderList` |
 | CONTACT-INV-15 | 種別の列は、表を作り直さずに空文字を既定にして足す。前の版の実行ファイルに戻しても、保存・読み出し・起動が動き、その間の受付は種別が空になる | `addKindColumn` |
-| CONTACT-INV-16 | お問い合わせの削除（1件ずつ、スパムのまとめて）は、`CONTACT_ROLES` の値に関係なくシステム管理者だけができる。ほかの役割には削除の導線も出さない | `registerAdmin`（`AdminPage`・`AdminForm`）・`admin_messages.html`・`admin_message.html` |
 
 （CONTACT-INV-2 は「状態に関係なく受付から保持期間で削除」の条件で、対応中の延長に置き換えて廃止した。番号は使い回さない。）
 
@@ -74,14 +73,13 @@ stateDiagram-v2
 | 操作 | システム管理者 | サイト管理者 | 一般ユーザー | 未ログイン |
 |---|---|---|---|---|
 | 送信（公開のフォーム） | 可 | 可 | 可 | 可 |
-| 受信箱の閲覧・状態の変更・メモの保存 | 可 | 既定は不可。`CONTACT_ROLES=admin,site_admin` なら可 | 不可 | 不可 |
-| 削除（1件ずつ、スパムのまとめて） | 可 | 不可 | 不可 | 不可 |
+| 受信箱の閲覧・状態の変更・メモの保存・削除（1件ずつ、スパムのまとめて） | 可 | 既定は不可。`CONTACT_ROLES=admin,site_admin` なら可 | 不可 | 不可 |
 
 サイト管理者に開いた場合も、保持期間による自動の削除は変わらない。受付から保持期間を過ぎた対応中のものは、サイト管理者が別の状態へ変えても次の削除の処理で消える（3節。詳細の画面に注意を出す）。
 
 ## 6. 他の機能との関係
 
-- 管理者認証（`features/auth`）の `features.Admin` の口だけを使い、受信箱は設定に応じて `Page`・`Form` か `AdminPage`・`AdminForm` で守り、削除は `AdminPage`・`AdminForm` で守る。`make add-contact` で管理者認証も有効になり、お問い合わせが有効な間は `make remove-auth` できない。
+- 管理者認証（`features/auth`）の `features.Admin` の口だけを使い、受信箱は設定に応じて `Page`・`Form` か `AdminPage`・`AdminForm` で守る。`make add-contact` で管理者認証も有効になり、お問い合わせが有効な間は `make remove-auth` できない。
 - Siteが有効なら、LPのお問い合わせのボタンを `/contact` に向け（`ContactLinkFeature`）、Siteのヘッダー・フッターでフォームを描く（`LayoutConsumer`）。`CONTACT_FORM_URL`（外部のフォーム）と同時には有効にできない（起動を止める）。
 - プライバシーポリシーの画面に、保存する項目と保持期間を載せる（`PrivacyFeature`）。
 - 保持期間を過ぎたものは `PurgeFeature` の口で消す。お知らせ・カタログとはデータを共有しない。

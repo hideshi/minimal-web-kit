@@ -62,19 +62,18 @@ func (f *Feature) inboxAction(next func(http.ResponseWriter, *http.Request, feat
 	return f.admin.AdminForm(next)
 }
 
-// registerAdmin は受信箱の経路を登録します。閲覧・状態・メモは設定で開いた役割（inboxPage・inboxAction）、
-// 元に戻せない削除は、設定に関係なくシステム管理者だけ（AdminPage・AdminForm。CONTACT-INV-16）です。
+// registerAdmin は受信箱の経路を登録します。削除を含む全部の経路を inboxPage か inboxAction に通します（CONTACT-INV-3）。
 // 経路は文字列のリテラルで書く（管理画面の検査が、ソースに書いた経路と登録された経路を突き合わせる）。
 func (f *Feature) registerAdmin(mux *web.IsolatedMux) {
 	mux.HandleFunc("GET /admin/contact", f.inboxPage(f.handleList))
 	mux.HandleFunc("GET /admin/contact/all", f.inboxPage(f.handleListAll))
-	mux.HandleFunc("GET /admin/contact/spam/delete", f.admin.AdminPage(f.handleSpamDeletePage))
-	mux.HandleFunc("POST /admin/contact/spam/delete", f.admin.AdminForm(f.handleSpamDelete))
+	mux.HandleFunc("GET /admin/contact/spam/delete", f.inboxPage(f.handleSpamDeletePage))
+	mux.HandleFunc("POST /admin/contact/spam/delete", f.inboxAction(f.handleSpamDelete))
 	mux.HandleFunc("GET /admin/contact/{id}", f.inboxPage(f.handleShow))
 	mux.HandleFunc("POST /admin/contact/{id}/status", f.inboxAction(f.handleStatus))
 	mux.HandleFunc("POST /admin/contact/{id}/note", f.inboxAction(f.handleNote))
-	mux.HandleFunc("GET /admin/contact/{id}/delete", f.admin.AdminPage(f.handleDeletePage))
-	mux.HandleFunc("POST /admin/contact/{id}/delete", f.admin.AdminForm(f.handleDelete))
+	mux.HandleFunc("GET /admin/contact/{id}/delete", f.inboxPage(f.handleDeletePage))
+	mux.HandleFunc("POST /admin/contact/{id}/delete", f.inboxAction(f.handleDelete))
 }
 
 func (f *Feature) renderAdmin(w http.ResponseWriter, status int, name string, data map[string]any) {
@@ -168,7 +167,6 @@ func (f *Feature) renderList(w http.ResponseWriter, r *http.Request, s features.
 	data["Unread"] = unread
 	data["Active"] = active
 	data["Spam"] = spam
-	data["CanDelete"] = s.IsAdmin()
 	data["RetentionDays"] = days(f.cfg.Retention.Base)
 	data["ActiveMaxDays"] = days(f.cfg.Retention.ActiveMax)
 	data["Page"] = pg
@@ -199,7 +197,6 @@ func (f *Feature) renderMessage(w http.ResponseWriter, r *http.Request, s featur
 		data["KindLabel"] = f.cfg.Kind.LabelFor(m.Kind)
 	}
 	data["NoteField"] = field
-	data["CanDelete"] = s.IsAdmin()
 	data["DeleteAt"] = f.cfg.Retention.DeleteAt(m)
 	// 対応中以外にすると、受付からの保持期間で削除の時期を判定し直す
 	data["DeleteOnChange"] = m.Status == statusActive && !m.CreatedAt.Add(f.cfg.Retention.Base).After(f.now())

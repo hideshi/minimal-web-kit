@@ -19,7 +19,7 @@ type Config struct {
 	Retention Retention
 	Limits    Limits
 	Kind      KindConfig // お問い合わせの種別。選択肢が無ければ無効
-	// SiteAdminInbox は、受信箱をサイト管理者にも開くかです（CONTACT_ROLES。既定はシステム管理者だけ。CONTACT-INV-3）。削除は含みません。
+	// SiteAdminInbox は、受信箱をサイト管理者にも開くかです（CONTACT_ROLES。既定はシステム管理者だけ。CONTACT-INV-3）。
 	SiteAdminInbox bool
 }
 

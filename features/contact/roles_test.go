@@ -9,11 +9,11 @@ import (
 	"minimal-web-kit/features/auth/authtest"
 )
 
-// 受信箱を開ける役割が、CONTACT_ROLES の値のとおりであること。閲覧・状態・メモは設定で開いた役割だけ、
-// 削除はどの設定でもシステム管理者だけで、できない役割には導線も出さない。拒否したときは中身を見せず、何も変えない。
+// 受信箱を開ける役割が、CONTACT_ROLES の値のとおりであること。閲覧・状態・メモ・削除は設定で開いた役割だけができ、
+// 開けない役割にはナビのリンクも出さない。拒否したときは中身を見せず、何も変えない。
 // 書き込みは、その役割の有効なCSRFトークンで送る（CSRFの検査で先に止まると、権限を確かめられないため）。
-// 不変条件: CONTACT-INV-3, CONTACT-INV-16
-// ユースケース: UC-CONTACT-2, UC-CONTACT-3
+// 不変条件: CONTACT-INV-3
+// ユースケース: UC-CONTACT-2, UC-CONTACT-3, UC-CONTACT-4, UC-CONTACT-5
 func TestAdmin_Roles(t *testing.T) {
 	const (
 		inboxLink  = `href="/admin/contact"`
@@ -56,7 +56,7 @@ func TestAdmin_Roles(t *testing.T) {
 				if p == path {
 					link = `href="` + deletePath + `"`
 				}
-				if strings.Contains(w.Body.String(), link) != (c.role == "admin") {
+				if strings.Contains(w.Body.String(), link) != c.open {
 					t.Errorf("GET %s: the delete link is wrong for %s", p, c.role)
 				}
 				if w := adminRequest(routes, http.MethodGet, p, nil, nil); w.Code != http.StatusSeeOther {
@@ -83,7 +83,7 @@ func TestAdmin_Roles(t *testing.T) {
 			}
 
 			page, action, left := http.StatusForbidden, http.StatusForbidden, 2
-			if c.role == "admin" {
+			if c.open {
 				page, action, left = http.StatusOK, http.StatusSeeOther, 0
 			}
 			for _, p := range []string{deletePath, "/admin/contact/spam/delete"} {

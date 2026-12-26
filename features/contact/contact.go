@@ -93,7 +93,7 @@ func (f *Feature) basePrivacyNotices() []web.PrivacyNotice {
 			Kind:      "お問い合わせ",
 			Items:     "お問い合わせ内容、お名前（任意）、返信先（任意）、受付日時、対応の状態、対応の記録（運営者のメモ）",
 			Purpose:   "お問い合わせへの回答と対応",
-			Retention: fmt.Sprintf("受付から%d日で自動で削除。対応を続けている間は、最後の対応から%d日、受付から最長%d日まで保存します。システム管理者が先に削除することもあります。削除前のバックアップの複製には、その保持期間のあいだ残ります", days(f.cfg.Retention.Base), days(f.cfg.Retention.Base), days(f.cfg.Retention.ActiveMax)),
+			Retention: fmt.Sprintf("受付から%d日で自動で削除。対応を続けている間は、最後の対応から%d日、受付から最長%d日まで保存します。運営者が先に削除することもあります。削除前のバックアップの複製には、その保持期間のあいだ残ります", days(f.cfg.Retention.Base), days(f.cfg.Retention.Base), days(f.cfg.Retention.ActiveMax)),
 		}},
 	}}
 }
