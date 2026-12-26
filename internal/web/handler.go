@@ -401,6 +401,7 @@ func (h *Handler) SetLayout(layout Layout) error {
 // asset は /static/ のファイルの版付きの URL を作る: {{asset "js/combobox.js"}}（引数は文字列だけ。解析時に実在を確かめる）
 // navCurrent はナビのリンクの aria-current の値を返す（NavCurrent を参照）
 // siteName はサイトの名前（SITE_NAME。未設定なら minimal-web-kit）を返す
+// catalogLabel・catalogListLabel は公開ページに出すカタログの呼び名と、その一覧の呼び名（CATALOG_LABEL。未設定なら「カタログ」「カタログの一覧」）を返す
 var componentFuncs = template.FuncMap{
 	"confirm": func(action, back, csrfToken string) form.Confirm {
 		return form.Confirm{Action: action, Back: back, CSRFToken: csrfToken}
@@ -418,13 +419,15 @@ var componentFuncs = template.FuncMap{
 	"publishActions": func(toggle form.PostButton, deleteHref string) form.PublishActions {
 		return form.PublishActions{Toggle: toggle, DeleteHref: deleteHref}
 	},
-	"primaryButton":   form.PrimaryButton,
-	"rowName":         form.RowName,
-	"hiddenField":     form.HiddenInput,
-	"asset":           AssetURL,
-	"themeStylesheet": themeStylesheet,
-	"siteName":        SiteName,
-	"navCurrent":      NavCurrent,
+	"primaryButton":    form.PrimaryButton,
+	"rowName":          form.RowName,
+	"hiddenField":      form.HiddenInput,
+	"asset":            AssetURL,
+	"themeStylesheet":  themeStylesheet,
+	"siteName":         SiteName,
+	"catalogLabel":     CatalogLabel,
+	"catalogListLabel": CatalogListLabel,
+	"navCurrent":       NavCurrent,
 }
 
 // ParseWithComponents は、共通の画面部品（views/components.html の notice・error・pagination・field・choices・

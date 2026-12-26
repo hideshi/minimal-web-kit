@@ -350,6 +350,7 @@ SITE_URL=https://example.com CONTACT_FORM_URL=https://forms.example.com/... go r
 
 `make add-catalog` はAuthも有効にします。`/admin/catalog` はシステム管理者・サイト管理者の両方が使えます。AuthのOrigin・RP ID・Secure Cookieは既存の管理者認証の設定を適用してください。カタログはSQLiteを使うため静的書き出しはできません。
 公開一覧だけ同梱htmx（Coreの `/static/js/htmx.min.js`）とcatalog.jsを自サイトから読み込み、CSPのscript-srcをselfにします。CDNや外部APIへの通信はありません。プロキシでCSPを上書きする場合はこの画面だけの例外と、他画面のnoneを維持してください。カタログのHTMLはno-storeを維持し、通常/断片/履歴復元のVaryを削除しないでください。
+公開ページの「カタログ」という呼び名を変えるときは、`/etc/minimal-web-kit/env` に `CATALOG_LABEL=ギア一覧` のように書いて再起動します（20文字まで。使えない値では起動しません）。URLと管理画面の呼び名は変わりません。
 データは明示削除まで保持し、機能を外しても残ります。バックアップとWALの保持・削除は運営者が決めてください。取得・保存内容はデータ台帳6節にあります。
 
 ## 備品の貸出を使う場合

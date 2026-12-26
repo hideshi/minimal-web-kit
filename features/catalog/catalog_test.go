@@ -207,6 +207,20 @@ func TestDetailBodyLinks(t *testing.T) {
 	}
 }
 
+// TestListDescription_Label は、一覧の説明文が、カタログの呼び名（CATALOG_LABEL）に従うことを確かめる。
+// 不変条件: CATALOG-INV-15
+func TestListDescription_Label(t *testing.T) {
+	t.Setenv("CATALOG_LABEL", "ギア一覧")
+	t.Setenv("SITE_URL", "https://example.com")
+	fx := setup(t, true)
+	body := fx.send("GET", "/catalog", nil, nil, nil).Body.String()
+	for _, name := range []string{`name="description"`, `property="og:description"`} {
+		if want := `<meta ` + name + ` content="公開中のギア一覧です。">`; !strings.Contains(body, want) {
+			t.Errorf("list lacks %s", want)
+		}
+	}
+}
+
 // TestDetailDescription は、項目の詳細ページの説明文が、項目の本文の冒頭から作られ（リンクの記法は文字、空白をそろえ、
 // 120文字で切る）、HTMLとしてエスケープされ、本文が空なら題名になり、一覧の説明文は変わらないことを確かめる。
 // 不変条件: CATALOG-INV-14

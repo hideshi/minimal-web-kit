@@ -24,5 +24,5 @@
 <p>ご注文番号は、ご注文受付のお知らせのメール（同意いただいた方）にも書いてあります。</p>
 {{end}}
 {{with .Contact}}<p>ご不明な点は<a href="{{.Href}}"{{if .External}} target="_blank" rel="noopener noreferrer"{{end}}>お問い合わせ{{if .External}}（新しいタブ）{{end}}</a>からご連絡ください。</p>{{end}}
-<p><a href="/catalog">カタログの一覧へ戻る</a></p>
+<p><a href="/catalog">{{catalogListLabel}}へ戻る</a></p>
 {{end}}
