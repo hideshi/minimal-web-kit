@@ -1,6 +1,6 @@
 package test
 
-// AI エージェント（MCP）から販売条件を書き、送料の設定を読む試験です（docs/plans/shop-mcp-write-plan.md）。
+// AI エージェント（MCP）から販売条件と送料の設定を書き、送料の設定を読む試験です（docs/plans/shop-mcp-write-plan.md）。
 
 import (
 	"context"
@@ -235,14 +235,14 @@ func asJSON(t *testing.T, v any) map[string]any {
 	return out
 }
 
-// TestShopMCP_ShippingIsReadOnly は、物販の道具が送料の設定の読み取りだけで、受け取り方・区分・地域・額と、足りない枠・都道府県を返すことを確かめます。
+// TestShopMCP_ReadsShipping は、物販の道具が送料の設定の読み取りと変更の2つだけで、読み取りが受け取り方・区分・地域・額と、足りない枠・都道府県を返すことを確かめます。
 // 不変条件: SHOP-INV-89、SHOP-INV-13、SHOP-INV-14
 // ユースケース: UC-SHOP-10
-func TestShopMCP_ShippingIsReadOnly(t *testing.T) {
+func TestShopMCP_ReadsShipping(t *testing.T) {
 	e := newShopCatalog(t, true)
 	tools := e.run.shop.MCPTools()
-	if len(tools) != 1 || tools[0].Name != "shop_shipping" || tools[0].Effect != features.MCPRead || tools[0].Prepare != nil || tools[0].Apply != nil {
-		t.Fatalf("shop tools = %+v, want only the read of the shipping settings", tools)
+	if len(tools) != 2 || tools[0].Name != "shop_shipping" || tools[0].Effect != features.MCPRead || tools[1].Name != "shop_shipping_update" || tools[1].Effect != features.MCPWrite {
+		t.Fatalf("shop tools = %+v, want only the read and the update of the shipping settings", tools)
 	}
 	read := func() map[string]any {
 		t.Helper()
@@ -303,5 +303,207 @@ func TestShopMCP_ShippingIsReadOnly(t *testing.T) {
 		if w := e.getAs(admin, path); w.Code != http.StatusOK {
 			t.Errorf("%s: %d", path, w.Code)
 		}
+	}
+}
+
+// shippingTool は、物販の送料の設定を変える道具です。
+func (e *shopCatalog) shippingTool() features.MCPTool { return e.run.shop.MCPTools()[1] }
+
+// ship は、送料の設定を変える道具を、確認を承諾したものとして実行し、確認の文を返します。
+func (e *shopCatalog) ship(args string) string {
+	e.t.Helper()
+	ctx, p := context.Background(), features.AgentPrincipal{AccountID: 7}
+	plan, err := e.shippingTool().Prepare(ctx, p, json.RawMessage(args))
+	if err != nil {
+		e.t.Fatalf("%s: %v", args, err)
+	}
+	if _, err := e.shippingTool().Apply(ctx, p, plan.Canonical, plan.State); err != nil {
+		e.t.Fatalf("%s: %v", args, err)
+	}
+	return plan.Summary
+}
+
+// shippingRows は、送料の設定の5つの表を、名前で並べた文字列にします。
+func (e *shopCatalog) shippingRows() string {
+	e.t.Helper()
+	var s string
+	err := e.run.db.QueryRow(`SELECT
+		COALESCE((SELECT group_concat(v, ';') FROM (SELECT name || ' ' || COALESCE(per_box, '-') || ' ' || is_default AS v FROM shop_classes ORDER BY id)), '') || ' | ' ||
+		COALESCE((SELECT group_concat(v, ';') FROM (SELECT z.name || ' ' || (SELECT group_concat(pref_code) FROM (SELECT pref_code FROM shop_zone_prefectures WHERE zone_id = z.id ORDER BY pref_code)) AS v FROM shop_zones z ORDER BY z.sort)), '') || ' | ' ||
+		COALESCE((SELECT group_concat(v, ';') FROM (SELECT name || ' ' || description || ' ' || needs_address || ' ' || COALESCE(counting, '-') || ' ' || COALESCE(flat_yen, '-') || ' ' || COALESCE(free_from_yen, '-') AS v FROM shop_methods ORDER BY sort)), '') || ' | ' ||
+		COALESCE((SELECT group_concat(v, ';') FROM (SELECT m.name || '/' || k.name || '/' || z.name || '=' || r.yen AS v FROM shop_rates r JOIN shop_methods m ON m.id = r.method_id JOIN shop_classes k ON k.id = r.class_id JOIN shop_zones z ON z.id = r.zone_id ORDER BY m.sort, k.id, z.sort)), '')`).Scan(&s)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return s
+}
+
+// shippingSetup は、何も無い設定に、区分・地域・受け取り方・額を1回で入れる引数です。
+const shippingSetup = `{"shipping_classes":[{"name":"長尺","per_box":2}],
+	"zones":[{"name":"関東","prefectures":["東京都","神奈川県"]},{"name":"沖縄","prefectures":["沖縄県"]}],
+	"methods":[{"name":"宅配便","needs_address":true,"counting":"per_class","free_from_yen":10000},{"name":"手渡し","needs_address":false,"flat_yen":0,"description":"1か月以内に渡します"}],
+	"rates":[{"method":"宅配便","shipping_class":"通常","yen_by_zone":{"関東":800,"沖縄":1500}},{"method":"宅配便","shipping_class":"長尺","yen_by_zone":{"関東":0}}]}`
+
+// TestShopMCP_UpdatesShipping は、送料の設定を1回でまとめて作り、渡した所だけを変え、確認の文に件数と変更前後が出て、
+// カートの送料の計算に使う表がその値になることを確かめます。
+// 不変条件: SHOP-INV-89、SHOP-INV-13、SHOP-INV-14、SHOP-INV-61、MCP-INV-9
+// ユースケース: UC-SHOP-11
+func TestShopMCP_UpdatesShipping(t *testing.T) {
+	e := newShopCatalog(t, true)
+	summary := e.ship(shippingSetup)
+	const made = "通常 - 1;長尺 2 0 | 関東 13,14;沖縄 47 | 宅配便  1 per_class - 10000;手渡し 1か月以内に渡します 0 - 0 - | 宅配便/通常/関東=800;宅配便/通常/沖縄=1500;宅配便/長尺/関東=0"
+	if got := e.shippingRows(); got != made {
+		t.Fatalf("after setup:\n%s\nwant\n%s", got, made)
+	}
+	lines := strings.Split(summary, "\n")
+	if !strings.Contains(lines[0], "【カートと決済の送料に直ちに反映されます】") || lines[1] != "対象: 送料の表 3件、受け取り方 2件、送料区分 1件、地域 2件" ||
+		!strings.HasPrefix(lines[2], "変更: 【送料が¥0になる組み合わせ 1件】、送料を新しく入れる 3件（¥0〜¥1,500）、") {
+		t.Errorf("first lines = %q", lines[:3])
+	}
+	mustContain(t, summary, "地域の作成: 「関東」 東京都、神奈川県", "受け取り方の作成: 「手渡し」（住所は要らない、定額の送料: ¥0、送料無料: なし）", "> 1か月以内に渡します",
+		"送料の表「宅配便」の「通常」: 「関東」 なし（送れない） → ¥800、「沖縄」 なし（送れない） → ¥1,500", "送れない組み合わせが1件", "北海道")
+	if logs := e.settingsLogs(); len(logs) != 4 || !strings.Contains(logs[0], "account=7 target=class action=create") || !strings.Contains(logs[3], "target=rate action=update") {
+		t.Errorf("logs = %q", logs)
+	}
+
+	// 1枠だけの変更は、3行目に変更前と変更後が出る。ほかは変わらない
+	summary = e.ship(`{"rates":[{"method":"宅配便","shipping_class":"通常","yen_by_zone":{"関東":900}}]}`)
+	if line := strings.Split(summary, "\n")[2]; line != "変更: 送料 ¥800 → ¥900（「宅配便」の「通常」・「関東」）" {
+		t.Errorf("line 3 = %q", line)
+	}
+	want := strings.Replace(made, "=800", "=900", 1)
+	if got := e.shippingRows(); got != want {
+		t.Errorf("after one rate:\n%s\nwant\n%s", got, want)
+	}
+
+	// 都道府県を地域の間で移し、改名し、送れない組み合わせに戻し、無料のラインと箱の数を外す
+	kanto, okinawa := e.zoneID("関東"), e.zoneID("沖縄")
+	summary = e.ship(`{"zones":[{"id":` + kanto + `,"prefectures":["東京都"]},{"id":` + okinawa + `,"name":"遠方","prefectures":["沖縄県","神奈川県"]}],
+		"methods":[{"id":1,"free_from_yen":null}],"shipping_classes":[{"id":2,"per_box":null}],
+		"rates":[{"method":"宅配便","shipping_class":"長尺","yen_by_zone":{"関東":null,"遠方":2000}}]}`)
+	mustContain(t, strings.Split(summary, "\n")[2], "【送れなくなる組み合わせ 1件】", "「宅配便」の送料無料 ¥10,000以上 → なし")
+	mustContain(t, summary, "地域の改名: 「沖縄」 → 「遠方」", "地域の都道府県: 「遠方」 沖縄県 → 神奈川県、沖縄県")
+	const moved = "通常 - 1;長尺 - 0 | 関東 13;遠方 14,47 | 宅配便  1 per_class - -;手渡し 1か月以内に渡します 0 - 0 - | 宅配便/通常/関東=900;宅配便/通常/遠方=1500;宅配便/長尺/遠方=2000"
+	if got := e.shippingRows(); got != moved {
+		t.Errorf("after the move:\n%s\nwant\n%s", got, moved)
+	}
+}
+
+// TestShopMCP_ShippingChecksLikeTheForm は、誤った送料の設定を画面と同じ検査で断り、どの欄かを返し、何も変えないことを確かめます。
+// 不変条件: SHOP-INV-89、SHOP-INV-13、SHOP-INV-17、SHOP-INV-58、SHOP-INV-61、MCP-INV-7
+func TestShopMCP_ShippingChecksLikeTheForm(t *testing.T) {
+	e := newShopCatalog(t, true)
+	e.ship(shippingSetup)
+	before := e.shippingRows()
+	kanto := e.zoneID("関東")
+	for _, c := range []struct{ field, args string }{
+		{"shipping_classes[0].name", `"shipping_classes":[{"per_box":1}]`},
+		{"shipping_classes[0].name", `"shipping_classes":[{"name":"長尺"}]`},
+		{"shipping_classes[1].name", `"shipping_classes":[{"name":"新"},{"name":"新"}]`},
+		{"shipping_classes[0].name", `"shipping_classes":[{"id":1,"name":"長尺"},{"id":2,"name":"通常"}]`},
+		{"shipping_classes[0].per_box", `"shipping_classes":[{"id":1,"per_box":0}]`},
+		{"shipping_classes[0].per_box", `"shipping_classes":[{"id":1,"per_box":1000}]`},
+		{"shipping_classes[0].per_box", `"shipping_classes":[{"id":1,"per_box":"2"}]`},
+		{"shipping_classes[0].id", `"shipping_classes":[{"id":0,"name":"新"}]`},
+		{"shipping_classes[0].id", `"shipping_classes":[{"id":-1,"name":"新"}]`},
+		{"shipping_classes[1].id", `"shipping_classes":[{"id":1,"per_box":3},{"id":1,"per_box":4}]`},
+		{"zones[0].id", `"zones":[{"id":99,"name":"新"}]`},
+		{"zones[0].name", `"zones":[{"name":"1行目\n2行目","prefectures":["北海道"]}]`},
+		{"zones[0].prefectures", `"zones":[{"name":"新"}]`},
+		{"zones[0].prefectures", `"zones":[{"id":` + kanto + `,"prefectures":[]}]`},
+		{"zones[0].prefectures", `"zones":[{"name":"新","prefectures":["東京"]}]`},
+		{"zones: 東京都", `"zones":[{"name":"新","prefectures":["東京都"]}]`},
+		{"methods[0].needs_address", `"methods":[{"name":"新"}]`},
+		{"methods[0].needs_address", `"methods":[{"id":1,"needs_address":false}]`},
+		{"methods[0].counting", `"methods":[{"name":"新","needs_address":true}]`},
+		{"methods[0].counting", `"methods":[{"id":1,"counting":"per_box"}]`},
+		{"methods[0].counting", `"methods":[{"id":2,"counting":"per_item"}]`},
+		{"methods[0].flat_yen", `"methods":[{"id":1,"flat_yen":500}]`},
+		{"methods[0].flat_yen", `"methods":[{"id":2,"flat_yen":-1}]`},
+		{"methods[0].flat_yen", `"methods":[{"name":"新","needs_address":false,"description":"説明"}]`},
+		{"methods[0].description", `"methods":[{"id":2,"description":" "}]`},
+		{"methods[0].free_from_yen", `"methods":[{"id":1,"free_from_yen":0}]`},
+		{"methods[0].name", `"methods":[{"id":1,"name":"手渡し"}]`},
+		{"rates[0].method", `"rates":[{"method":"船便","shipping_class":"通常","yen_by_zone":{"関東":1}}]`},
+		{"rates[0].method", `"rates":[{"method":"手渡し","shipping_class":"通常","yen_by_zone":{"関東":1}}]`},
+		{"rates[0].shipping_class", `"rates":[{"method":"宅配便","shipping_class":"特大","yen_by_zone":{"関東":1}}]`},
+		{"rates[0].yen_by_zone", `"rates":[{"method":"宅配便","shipping_class":"通常","yen_by_zone":{"九州":1}}]`},
+		{"rates[0].yen_by_zone", `"rates":[{"method":"宅配便","shipping_class":"通常","yen_by_zone":{"関東":-1}}]`},
+		{"rates[0].yen_by_zone", `"rates":[{"method":"宅配便","shipping_class":"通常","yen_by_zone":{"関東":10000000}}]`},
+		{"rates[0].yen_by_zone", `"rates":[{"method":"宅配便","shipping_class":"通常","yen_by_zone":{}}]`},
+		{"rates[1].yen_by_zone", `"rates":[{"method":"宅配便","shipping_class":"通常","yen_by_zone":{"関東":1}},{"method":"宅配便","shipping_class":"通常","yen_by_zone":{"関東":2}}]`},
+		{"引数の形", `"rates":[{"method":"宅配便","shipping_class":"通常","yen_by_zone":{"関東":1.5}}]`},
+		{"引数の形", `"shipping_classes":[{"id":1,"is_default":false}]`},
+		{"引数の形", `"delete":[1]`},
+		{"今の設定と同じ", ``},
+		{"今の設定と同じ", `"rates":[{"method":"宅配便","shipping_class":"通常","yen_by_zone":{"関東":800}}]`},
+	} {
+		_, err := e.shippingTool().Prepare(context.Background(), features.AgentPrincipal{}, json.RawMessage(`{`+c.args+`}`))
+		var input features.MCPInputError
+		if !errors.As(err, &input) || !strings.HasPrefix(input.Message, c.field) {
+			t.Errorf("%s: %v, want an input error of %s", c.args, err, c.field)
+		}
+	}
+	if got := e.shippingRows(); got != before {
+		t.Errorf("settings changed:\n%s\nwant\n%s", got, before)
+	}
+}
+
+// TestShopMCP_ShippingConflict は、確認の後に送料の設定のどれかが変わったら、何も保存しないことを確かめます。
+// 不変条件: SHOP-INV-89、MCP-INV-4
+func TestShopMCP_ShippingConflict(t *testing.T) {
+	e := newShopCatalog(t, true)
+	e.ship(shippingSetup)
+	ctx, p := context.Background(), features.AgentPrincipal{}
+	for _, change := range []string{
+		"UPDATE shop_rates SET yen = yen + 10",
+		"UPDATE shop_classes SET per_box = 5 WHERE id = 2",
+		"UPDATE shop_methods SET free_from_yen = 9000 WHERE id = 1",
+		"INSERT INTO shop_zone_prefectures (pref_code, zone_id) SELECT 1, MIN(id) FROM shop_zones",
+	} {
+		plan, err := e.shippingTool().Prepare(ctx, p, json.RawMessage(`{"shipping_classes":[{"name":"新しい区分"}],"rates":[{"method":"宅配便","shipping_class":"通常","yen_by_zone":{"関東":950}}]}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.run.db.Exec(change); err != nil {
+			t.Fatal(err)
+		}
+		before := e.shippingRows()
+		if _, err := e.shippingTool().Apply(ctx, p, plan.Canonical, plan.State); !errors.Is(err, features.ErrMCPConflict) {
+			t.Errorf("%s: %v, want a conflict", change, err)
+		}
+		if got := e.shippingRows(); got != before {
+			t.Errorf("%s: settings changed to %s", change, got)
+		}
+	}
+}
+
+// TestShopMCP_FullTableFits は、11地域・3区分・3つの受け取り方の表を1回で入れても、確認の文がサーバーの上限（12,000字）に収まることを確かめます。
+// 不変条件: MCP-INV-9
+func TestShopMCP_FullTableFits(t *testing.T) {
+	e := newShopCatalog(t, true)
+	if w := e.postAs(e.session("admin"), "/admin/shop/zone-presets/eleven", url.Values{}); w.Code != http.StatusSeeOther {
+		t.Fatal(w.Code)
+	}
+	yen := map[string]int{}
+	for i, z := range []string{"北海道", "東北", "関東", "信越", "北陸", "中部", "関西", "中国", "四国", "九州", "沖縄"} {
+		yen[z] = 800 + 100*i
+	}
+	var methods, rates []any
+	for _, m := range []string{"宅配便", "宅配便（時間の指定あり）", "大型の荷物の配送"} {
+		methods = append(methods, map[string]any{"name": m, "needs_address": true, "counting": "per_class"})
+		for _, c := range []string{"通常", "長尺", "大型"} {
+			rates = append(rates, map[string]any{"method": m, "shipping_class": c, "yen_by_zone": yen})
+		}
+	}
+	args, err := json.Marshal(map[string]any{"shipping_classes": []any{map[string]any{"name": "長尺"}, map[string]any{"name": "大型"}}, "methods": methods, "rates": rates})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len([]rune(e.ship(string(args)))); n > 12000 {
+		t.Errorf("summary = %d runes", n)
+	}
+	if n := e.count("SELECT count(*) FROM shop_rates"); n != 99 {
+		t.Errorf("rates = %d, want 99", n)
 	}
 }

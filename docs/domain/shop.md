@@ -110,7 +110,7 @@
 | SHOP-INV-86 | 作って送るか取り寄せて送る商品は、売れる数以下の行を在庫品として、売れる数より多い行を行ごと全部「ご注文後に用意する」として、その商品の発送までの目安で、1回の注文の上限まで売る。どちらで売ったかを注文の行に持ち、どちらの行も売約済みと決済中に数える。ご注文後に用意する行のある注文は、目安の表示と、承諾等の通知を送る範囲で、受注生産の行のある注文と同じに扱う | `afterOrder`・`quantityLimit`・`stockOf`・`buildCart`・`ItemViews`・`Later`・`MarkPaid`・`SavePendingOrder` |
 | SHOP-INV-87 | カートの画面で見せた行の売り方（在庫品か、作って送るか、取り寄せて送るか）が、「決済へ進む」を押した時か注文を保存する時に変わっていたら、決済の画面へ移さず、計算し直したカートの画面で新しい目安を示す。作った決済の画面は終わらせる | `shownMatches`・`checkStock`・`renderMoved` |
 | SHOP-INV-88 | 管理画面で JavaScript を読み込むのは、メールアドレスを出す注文の詳細だけ（コピーのボタンの `copy.js` の1本）。その応答だけ `script-src` を `'self'` にする。Stripe から読めないか、アドレスが無いときは読み込まない | `handleOrder`・`renderAdmin` |
-| SHOP-INV-89 | AI エージェント（MCP）は、送料の設定（受け取り方・送料区分・地域・送料の表）を読めるが、変えられない。提案は運営者が管理画面で入れる。注文・カート・届け先を扱う道具は持たない | `MCPTools`（`shop_shipping` の1つだけ） |
+| SHOP-INV-89 | AI エージェント（MCP）から送料の設定（受け取り方・送料区分・地域・送料の表）を変えられるのは、利用者が確認で承諾したときだけ。渡した所だけを変え、画面と同じ検査を通し、確認の後に送料の設定のどれかが変わっていたら何も保存しない。1回の呼び出しの分は、全部保存するか、何も保存しないかのどちらか。削除と、注文・カート・届け先を扱う道具は持たない | `MCPTools`（`shop_shipping`・`shop_shipping_update` の2つだけ）・`UpdateShipping` |
 | SHOP-INV-23 | 決済へ進むボタンの前に、ご注文の条件（商品・数量・価格、送料、お支払いの方法と時期、発送の時期、返品・キャンセル）を示す。申込みの期間は持たないので出さない。特定商取引法に基づく表記のページのパスは設定に持ち、同じサイトのパスでなければ起動しない | `buildTotals`・`views/cart.html`・`loadCartSettings`・`sitePath` |
 | SHOP-INV-37 | 承諾等の通知を送る範囲は、設定が「全注文」ならすべて、「受注生産だけ」なら受注生産の印のある項目か、ご注文後に用意する行を含む注文、「送らない」なら無い。通知は、支払いが確かめられた時の設定でこの範囲に入り、同意のある注文だけに作る | `buildTotals`・`loadCartSettings`・`sendsAcceptance`・`MarkPaid` |
 | SHOP-INV-38 | 承諾等の通知を送る注文では、同意の欄を必須で出し、方法（電子メール）・送り元・形式（テキスト）を示す。同意が無ければ決済へ進めず、同意の有無と時刻を注文に残す | `buildTotals`（`Consent`）・`checkoutFailures`・`SavePendingOrder` |
@@ -140,7 +140,8 @@
 - 送料の設定（受け取り方・送料区分・地域・地域の見本・送料の表）を変えると、操作ごとに記録の出来事 `shop settings changed` を1行残す（操作した人のアカウントの番号、`method`・`class`・`zone`・`preset`・`rate`、`create`・`update`・`delete`）。名前と額は残さない。地域が無いときに見本を当てると `create`、置き換えると `update`。
 - 送料の表の保存は、受け取り方の表を丸ごと置き換える。空欄の枠は行を作らない（送れない）。ある地域と区分の枠だけを保存する。
 - カタログの項目の送料区分は、ある区分だけを選べる（無い区分は保存しない）。保存の直前に区分が消されていたら、既定の区分にする。
-- AI エージェント向けの道具: 販売条件は、カタログの `catalog_create`・`catalog_update` に足した欄（`price_yen`・`on_hand`・`when_out`・`made_to_order`・`lead_time`・`max_quantity`・`shipping_class_id`）で書き、「カタログ」の MCP の設定に従う。null は画面の空の欄と同じ。送料区分の番号は `catalog_classifications` の `shipping_classes` で読む。`shop_shipping` は物販の MCP の設定に従い、額の無い枠（`missing_rates`）と地域に入っていない都道府県（`prefectures_without_zone`）も返す。
+- AI エージェント向けの道具: 販売条件は、カタログの `catalog_create`・`catalog_update` に足した欄（`price_yen`・`on_hand`・`when_out`・`made_to_order`・`lead_time`・`max_quantity`・`shipping_class_id`）で書き、「カタログ」の MCP の設定に従う。null は画面の空の欄と同じ。送料区分の番号は `catalog_classifications` の `shipping_classes` で読む。`shop_shipping` と `shop_shipping_update` は物販の MCP の設定に従う。`shop_shipping` は、額の無い枠（`missing_rates`）と地域に入っていない都道府県（`prefectures_without_zone`）も返す。
+- `shop_shipping_update` は、送料区分・地域・受け取り方の作成と編集、送料の表の額を1回でまとめて変える。番号（`id`）があれば編集、無ければ作成。送料の表は、受け取り方・送料区分・地域を変えた後の名前で指定し、渡さない枠は変えない（null の枠は送れなくする）。都道府県を別の地域へ移すときは、両方の地域を同じ呼び出しで渡す。名前は、変える前と後のどちらかでほかの行と同じなら断る。使わない欄（住所の要る受け取り方の `flat_yen` など）は、捨てずに断る。確認の文の2行目に変える物ごとの件数、3行目に、¥0になる枠と送れなくなる枠の件数を先に、続けて額の変更を出し、本文に全部の変更前と変更後を書く。記録の出来事 `shop settings changed` は、変えた物と `create`・`update` の組ごとに1行。
 - 注文の合計は、商品の合計と送料の和に等しい（`shop_orders` の CHECK）。
 - 決済の画面の作成の要求には、届け先とメールアドレスを入れない（Stripe の画面で入れてもらう）。電話番号は Stripe の画面で集める。版は `Stripe-Version` の見出しで固定し、冪等キーは `order-{注文番号}` だけ。決済の画面の期限は作成から60分（在庫を数える商品を含む注文は35分）。
 - 決済を始めると記録の出来事 `shop checkout started`（注文番号、行の数、合計）を1行、失敗すると `shop checkout failed`（段 `stripe_create`・`store`・`stripe_compensate`、種類、相手の状態コードと短いエラーのコード）を1行残す。決済の画面の識別子と URL、相手の応答の本文は残さない。

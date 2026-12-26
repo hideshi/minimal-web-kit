@@ -59,7 +59,11 @@ const (
 
 // logSettings は、送料の設定を変えた操作を1行残します。値（名前・額）は残しません。
 func (f *Feature) logSettings(s features.AdminSession, target string, action settingsAction) {
-	f.logger.Info("shop settings changed", slog.Int64("account", s.AccountID()), slog.String("target", target), slog.String("action", string(action)))
+	f.logSettingsOf(s.AccountID(), target, action)
+}
+
+func (f *Feature) logSettingsOf(account int64, target string, action settingsAction) {
+	f.logger.Info("shop settings changed", slog.Int64("account", account), slog.String("target", target), slog.String("action", string(action)))
 }
 
 // fieldErrors は、欄の名前ごとの誤りの文です。
