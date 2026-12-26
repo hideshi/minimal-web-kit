@@ -164,6 +164,8 @@ func newWebAuthnBrowser(t *testing.T) *browser {
 	t.Helper()
 	opts := append(chromedp.DefaultExecAllocatorOptions[:], chromedp.ExecPath(chromePath(t)), chromedp.UserDataDir(t.TempDir()),
 		chromedp.Flag("host-resolver-rules", "MAP a.test 127.0.0.1,MAP b.test 127.0.0.1"),
+		// 環境変数（HTTPS_PROXY）のプロキシを使わない。使うと名前の解決がプロキシに移り、上の割り当てが効かない
+		chromedp.Flag("no-proxy-server", true),
 		chromedp.Flag("ignore-certificate-errors", true))
 	allocCtx, cancelAlloc := chromedp.NewExecAllocator(context.Background(), opts...)
 	ctx, cancel := chromedp.NewContext(allocCtx)
