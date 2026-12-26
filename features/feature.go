@@ -772,10 +772,10 @@ func noNull(at string, v any, nullable []string) error {
 	return nil
 }
 
-var mcpNameMarks = strings.NewReplacer("「", "『", "」", "』", "【", "［", "】", "］")
+var mcpNameMarks = strings.NewReplacer("「", "『", "」", "』", "【", "［", "】", "］", "\u2028", " ", "\u2029", " ")
 
 // MCPName は、利用者が付けた1行の名前を、確認の文の中に「」で囲んで書きます。
-// サーバーの文だけが使う印（「」と【】）は形の似た別の括弧に替え、名前がサーバーの警告に見えないようにします。
+// サーバーの文だけが使う印（「」と【】）は形の似た別の括弧に、行区切りの文字は空白に替え、名前がサーバーの警告に見えないようにします。
 func MCPName(name string) string {
 	return "「" + mcpNameMarks.Replace(name) + "」"
 }
