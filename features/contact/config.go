@@ -19,6 +19,8 @@ type Config struct {
 	Retention Retention
 	Limits    Limits
 	Kind      KindConfig // お問い合わせの種別。選択肢が無ければ無効
+	// SiteAdminInbox は、受信箱をサイト管理者にも開くかです（CONTACT_ROLES。既定はシステム管理者だけ。CONTACT-INV-3）。
+	SiteAdminInbox bool
 }
 
 // Limits は全体の受付上限です。保存した件数で数えます（CONTACT-INV-5）。
@@ -61,6 +63,13 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 	}
 	if cfg.Kind, err = loadKindConfig(getenv); err != nil {
 		return Config{}, err
+	}
+	switch getenv("CONTACT_ROLES") {
+	case "", "admin":
+	case "admin,site_admin":
+		cfg.SiteAdminInbox = true
+	default:
+		return Config{}, errors.New("CONTACT_ROLES must be admin or admin,site_admin")
 	}
 	return cfg, nil
 }
