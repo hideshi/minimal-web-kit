@@ -46,6 +46,7 @@ var shopLogEvents = map[string]map[string]string{
 	"shop mail blocked":          {"service": `mail|stripe`, "status": logStatus},
 	"shop mail queued":           {"order": logOrder, "mail": logMail, "account": logCount},
 	"shop mail resend requested": {"order": logOrder, "mail": `shipment`, "account": logCount},
+	"shop mail withheld":         {"order": logOrder, "mail": logMail},
 	"shop mail cancelled":        {"order": logOrder, "mail": logMail, "account?": logCount},
 	"shop mail marked manual":    {"order": logOrder, "mail": logMail, "account": logCount},
 	"shop mail run failed":       {"kind": logKind, "status?": logStatus, "code?": logCode},
@@ -58,7 +59,7 @@ var shopLogEvents = map[string]map[string]string{
 	"shop admin failed":          {"request_id": logRequest, "error_kind": `\*?[A-Za-z]+\.[A-Za-z]+`},
 	"shop render failed":         {"request_id": logRequest},
 	"shop config invalid":        {"reason": `.+`}, // 設定の名前と形だけなことは、起動の試験（TC-1・TC-2 ほか）が見る
-	"shop config_warning":        {"setting": `AUTH_ORIGIN|SHOP_STRIPE_SECRET_KEY_FILE`, "reason": `.+`},
+	"shop config_warning":        {"setting": `AUTH_ORIGIN|SHOP_STRIPE_SECRET_KEY_FILE|SHOP_MAIL_ALLOWED_TO`, "reason": `.+`},
 }
 
 var logField = regexp.MustCompile(`([A-Za-z_]+)=("(?:[^"\\]|\\.)*"|\S*)`)
@@ -204,7 +205,7 @@ func TestShopLog_ProblemsAreFound(t *testing.T) {
 // TestShopLog_EachSceneWritesItsEvents は、購入から発送までの場面ごとに、決めた出来事がちょうど出て、ほかは出ないことを確かめます（TC-182）。
 // 出る欄と値は、終わりに表と照らします。
 func TestShopLog_EachSceneWritesItsEvents(t *testing.T) {
-	e := newShipmentShop(t, map[string]string{"SHOP_ORDER_RETENTION_DAYS": "30"}, nil)
+	e := newShipmentShop(t, map[string]string{"SHOP_ORDER_RETENTION_DAYS": "30", "SHOP_MAIL_ALLOWED_TO": mailTo}, nil)
 	admin := e.session("admin")
 	seen := map[string]bool{}
 	scene := func(name string, want []string, run func()) {
@@ -297,6 +298,12 @@ func TestShopLog_EachSceneWritesItsEvents(t *testing.T) {
 		e.mail.set(func(f *fakeMail) { f.always = 0 })
 	})
 	scene("鍵を直して送れた", []string{"shop mail sent"}, func() { e.now = e.now.Add(time.Hour); e.runOnce() })
+	scene("送ってよい宛先に無い", []string{"shop mail withheld"}, func() {
+		e.waiting("T-WITHHELD")
+		e.stripe.set(func(f *fakeStripe) { f.customer = map[string]any{"email": "someone@example.test"} })
+		e.runOnce()
+		e.stripe.set(func(f *fakeStripe) { f.customer = map[string]any{"name": "見本 花子", "email": mailTo} })
+	})
 	other := e.seedOrder(orderSeed{number: "T-OTHER"})
 	scene("同じ番号で届け先が違う", []string{"shop order update rejected"}, func() {
 		e.stripe.set(func(f *fakeStripe) {

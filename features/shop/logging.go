@@ -34,6 +34,7 @@ const (
 	mailUndelivered = "undelivered"          // 送信サービスが、宛先に届かなかったと示した。送り直さない
 	mailUnreadable  = "recipient_unreadable" // 宛先を Stripe から読めない（時間をおいて送り直す）
 	mailAbandoned   = "abandoned"            // 送り始めた担当が落ち、もう送り直さない。届いたかは分からない
+	mailRestricted  = "restricted"           // 送ってよい宛先の設定に無いので、送らずに取り消しにした（失敗ではない。L-10 には出さない）
 	mailOff         = "mail_off"             // メールを送らない設定になったので、送らずに失敗にした
 )
 

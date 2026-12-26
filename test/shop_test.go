@@ -63,6 +63,7 @@ var shopTestEnv = map[string]string{
 	"SHOP_ORDER_ROLES":           "",
 	"SHOP_STRIPE_CHECKOUT_HOSTS": "",
 	"SHOP_MAIL_FROM":             "shop@example.test",
+	"SHOP_MAIL_ALLOWED_TO":       "",
 	"SHOP_SELLER_NAME":           "見本の工房",
 	"SHOP_SELLER_ADDRESS":        "東京都見本区見本1-2-3",
 	"SHOP_SELLER_PHONE":          "03-0000-0000",

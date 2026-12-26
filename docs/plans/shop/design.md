@@ -200,6 +200,7 @@
 | S-12 | `SHOP_SELLER_NAME`、`SHOP_SELLER_ADDRESS`、`SHOP_SELLER_PHONE` | 無し | S-9 が `none` 以外か S-10 が `on` のとき、空なら起動しない | SHOP-INV-39 |
 | S-13 | `SHOP_LEGAL_PAGE_PATH` | 無し（必須） | `/` で始まる同じサイトのパスでなければ起動しない | SHOP-INV-23 |
 | S-14 | `SITE_URL`（既存。`internal/web/siteurl.go`） | 無し（物販では必須） | 物販を有効にしたとき空か不備なら起動しない。決済の戻りの URL（`success_url`・`cancel_url`）とメールの返品の条件のリンクに使う（レビューの D-31） | SHOP-INV-23 |
+| S-15 | `SHOP_MAIL_ALLOWED_TO` | 無し（どの宛先にも送る） | メールを送る設定のとき、カンマ区切りのどれかがメールアドレスの形でなければ起動しない。設定中は L-21 の警告を出す（Q-93） | SHOP-INV-91 |
 
 - 送り元のアドレス（SCR-3 の同意の欄の「送り元」）は S-11 の `SHOP_MAIL_FROM` を出す（screens.md の「上流へ返すもの」の答え）。
 - 特定商取引法に基づく表記のページは、運営者が固定ページ（`features/pages`）で作り、そのパスを S-13 に書く。カートの注文の条件はそのパスへリンクする（同じ答え）。
@@ -745,6 +746,7 @@ L-10 の `status` には SMTP の番号を出し、応答の文は出さない�
 | L-20 | `shop render failed` | 管理画面のテンプレートを描けなかった（同じ） | `request_id` |
 | L-21 | `shop config invalid`・`shop config_warning` | 起動の設定の不備と、公開に向かない設定（DD-5。同じ） | `reason`（設定の名前と、満たすべき形）、`setting`（`config_warning` だけ） |
 | L-22 | `shop mail blocked` | 鍵か設定の誤り（401・403・404）で、メールが止まり始めた（運営者への通知が数える。続く間は繰り返さない。SHOP-INV-90） | `service`（`mail`・`stripe`）、`status` |
+| L-23 | `shop mail withheld` | 送ってよい宛先の設定に無いので、送らなかった（Q-93） | `order`、`mail` |
 
 - 段と種類の語の正本は、コードの定義（`features/shop/logging.go` の定数の一覧）。この表は名前の案で、実装の後はコードを正とする。一覧に無い値は出さない。
 - 成功は1件ごとに出すが、どれも業務の操作1回に1行（決済、支払い、更新、送信）。定期の処理は L-13 に集約する。
