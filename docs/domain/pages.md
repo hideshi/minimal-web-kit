@@ -54,7 +54,7 @@ stateDiagram-v2
 | PAGES-INV-2 | 本文は構造に読んでから部品で描き、利用者の入力をHTMLとして出さない。リンクは richtext.md 5節の許可のものだけ | `ParseWithImages`・`HandleFallback` |
 | PAGES-INV-3 | スラッグは決まった形で、登録済みの経路・固定の予約語と重ならず、重複しない | `normalize`・`reservedSlugs`・`uniqueError`・`UNIQUE` |
 | PAGES-INV-4 | 管理操作は管理者認証の Page・Form で守り、変更はPOSTだけ | `registerAdmin`（`Page`・`Form`） |
-| PAGES-INV-5 | 公開ページはCookieを発行・照合しない。固定ページを有効にしても、Coreと機能の経路は取られない。トップページとして `/` に出すときも同じで、新しい経路は足さない（`/{スラッグ}` の転送は PAGES-INV-17） | `HandleFallback`・`RegisterIsolatedRoutes`・`ServeHomePage` |
+| PAGES-INV-5 | 公開ページはCookieを発行・照合しない（例外: 物販が有効なときだけ、ヘッダーのカートの点数のために読む。SHOP-INV-12）。固定ページを有効にしても、Coreと機能の経路は取られない。トップページとして `/` に出すときも同じで、新しい経路は足さない（`/{スラッグ}` の転送は PAGES-INV-17） | `HandleFallback`・`RegisterIsolatedRoutes`・`ServeHomePage` |
 | PAGES-INV-6 | ナビとsitemapに出るのは公開日時を過ぎた公開中のページだけで、予約中のページは公開日時を過ぎた後の最初の描画からナビに載る。ナビの作り直しは直列に行い、古い読み取りが新しい結果を上書きしない。変更は再起動なしで反映される。作り直しに失敗したら、古いリンクを残さず固定ページのリンクをナビから外し、定期のGCか次の変更で戻す | `DynamicNavLinks`・`rebuildMu`・`refreshNav`・`afterChange`・`Purge`・`SitemapEntries` |
 | PAGES-INV-7 | ページはCoreのセッションの破棄やマイグレーションの再実行で消えない | `migration.sql`（所有者の列を持たない） |
 | PAGES-INV-8 | タイトル・本文・スラッグをログに出さない。リンクのプレビューの取得では、URL・転送先・画像のURL・取った題名と説明・相手の応答・誤りの文も出さず、`page_id` と固定の分類だけを出す | `Page.LogValue`・`Input.LogValue`・`linkpreview` |
@@ -64,7 +64,7 @@ stateDiagram-v2
 | PAGES-INV-13 | 本文がLPの部品（ヒーロー・ボタン・カード）として描かれるページがあれば、起動の時にページのIDだけを警告のログに出す（本文は出さず、何も変えない）。部品の読み方を足す前の版から上げたサイトで、見え方が変わったページに気づくため。意図して部品を使うページも毎回出る | `warnLPLines`・`LPPartPages` |
 | PAGES-INV-14 | 公開ページの `og:image` は、本文の最初の画像が公開用に解決できればその画像、無ければ題名から作る画像（`/ogp/pages/{スラッグ}-{版}.png`）、作れなければ（`SITE_URL` が無い、フォントに無い文字がある）サイト共通の画像。幅・高さ・説明は一式で決める。画像の経路は、今公開中のページで版が今の題名と合う時だけ PNG を返して長くキャッシュさせ、それ以外は404（DBの障害は500、同時に作る枠の2つが埋まっていれば503）で、失敗はキャッシュさせない。Cookieを読まず、セッションを作らない。保存しない。組み込んだフォントのライセンスは `licenses` のコマンドで出す | `addOGImage`・`handleOGImage`・`ogimage` |
 | PAGES-INV-15 | `HOME_PAGE_SLUG` のページが公開中（予約の時刻を過ぎている）のときだけ `/` に出す。無い・下書き・予約中と、描けない失敗（読み取り・本文の上限・画像の解決・描画）のときは、今のトップ（Siteか、Coreの確認用の画面）を返し、500にしない。失敗は `page_id` と固定の分類だけを記録する。指定の形がスラッグに合わない・固定ページの機能が無い・既存の経路に当たるときは起動を止める | `ServeHomePage`・`homeRoot`・`checkHomeSlug` |
-| PAGES-INV-16 | 指定があるとき、`/`（GET・HEAD）はCookieを照合も発行も削除もせず、中身によらず `Cache-Control: no-store` で返す。`/privacy` の扱いは指定で変わらない | `homeRoot`・`noStoreWriter`・`Routes` |
+| PAGES-INV-16 | 指定があるとき、`/`（GET・HEAD）はCookieを照合も発行も削除もせず（例外: 物販が有効なときだけ、ヘッダーのカートの点数のために読む。SHOP-INV-12）、中身によらず `Cache-Control: no-store` で返す。`/privacy` の扱いは指定で変わらない | `homeRoot`・`noStoreWriter`・`Routes` |
 | PAGES-INV-17 | トップページの `/{スラッグ}` は、公開中なら `/` へ302で転送し、`no-store` を付ける。公開でなければ今のとおり404。`CanonicalPath` は `/`。`sitemap.xml` を返す構成（Siteがあり、`SITE_URL` がある）では、そのページの項目を `/` の1件にまとめる。ナビの行き先も `/` | `HandleFallback`・`SitemapEntries`・`DynamicNavLinks` |
 | PAGES-INV-18 | 本文のお知らせの一覧は、お知らせの公開の一覧と同じ条件（状態と公開日時）と並びで選ぶ。公開の記事の無いカテゴリと、無い名前のカテゴリは、公開ページで同じ表示（「お知らせはまだありません。」、一覧へのリンク無し）にし、番号を出さない。読み取りの失敗は、そのブロックだけを省く | `LatestPublished`・`newsBlock` |
 | PAGES-INV-19 | 見出しの飛び先の `id` は `sec-` の接頭辞つきで、1ページに同じ名前は1度だけ付く。キットのテンプレートの `id` は `sec-` で始めない。目次の中の見出しは平文で描く | `ParseForPages`・`anchorPrefix` |

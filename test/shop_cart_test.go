@@ -466,21 +466,23 @@ func TestShopCart_HeaderHasCartLinkOnly(t *testing.T) {
 	}
 }
 
-// TestShopCart_PublicPagesDoNotVaryByOwner は、カートに商品があっても、公開の画面の応答が所有者で変わらないことを確かめます（TC-28）。
+// TestShopCart_HeaderShowsOwnCountOnly は、公開の画面のヘッダーに、本人のカートの点数だけが出て、ほかの人の点数と商品の名前が出ないことを確かめます
+// （TC-28。2026-12-26 に「所有者で変わらない」から改めた。画面ごとの確かめは shop_header_count_test.go）。
 // 不変条件: SHOP-INV-12
-func TestShopCart_PublicPagesDoNotVaryByOwner(t *testing.T) {
+func TestShopCart_HeaderShowsOwnCountOnly(t *testing.T) {
 	e := newShopCatalog(t, true)
 	a := e.item("項目 A", url.Values{"price": {"3000"}}, true)
 	b1, b2 := e.browser(), e.browser()
 	b1.add(a, "3")
 	b2.add(a, "1")
-	anon := e.browser()
-	bodies := []string{b1.get("/catalog").Body.String(), b2.get("/catalog").Body.String(), anon.get("/catalog").Body.String()}
-	if bodies[0] != bodies[1] || bodies[1] != bodies[2] {
-		t.Error("the catalog list differs by owner")
+	header := func(b *shopBrowser) string {
+		h, _, _ := strings.Cut(b.get("/catalog").Body.String(), "</header>")
+		return h
 	}
-	if regexp.MustCompile(`カート[（(]\d`).MatchString(bodies[0]) {
-		t.Error("the header shows a count")
+	mustContain(t, header(b1), cartCountHTML("3"))
+	mustContain(t, header(b2), cartCountHTML("1"))
+	if h := header(e.browser()); strings.Contains(h, anyCartCount) || strings.Contains(header(b1), "項目 A") {
+		t.Error("the header shows a count to a visitor without a cart, or an item name")
 	}
 }
 

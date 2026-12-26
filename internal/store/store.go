@@ -18,6 +18,8 @@ type OwnerID string
 // SessionStore はコアセッションおよび全データライフサイクルを担当するインターフェースです。
 type SessionStore interface {
 	GetSessionOwner(ctx context.Context, tokenHash string) (OwnerID, error)
+	// PeekSessionOwner は、有効なセッションの所有者を読むだけで返します。最終アクセス日時を更新せず、失効した行も消しません。
+	PeekSessionOwner(ctx context.Context, tokenHash string) (OwnerID, error)
 	CreateSession(ctx context.Context, tokenHash string, ownerID OwnerID) error
 	DeleteSession(ctx context.Context, tokenHash string) error
 

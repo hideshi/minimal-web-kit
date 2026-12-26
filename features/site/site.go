@@ -27,6 +27,7 @@ var viewsFS embed.FS
 // DBテーブルを必要とせず、完全な静的配信・SSRで動作します。
 type Feature struct {
 	web.AnalyticsSlot
+	web.HeaderCountSlot
 	pages          map[string]*template.Template
 	logger         *slog.Logger
 	contactFormURL string
@@ -142,7 +143,7 @@ func (f *Feature) SetHeaderLinks(links []web.NavLink) {
 
 // HandleRoot はBaseのデフォルトトップ（GET /）をこのLP画面で置き換えます。
 func (f *Feature) HandleRoot(w http.ResponseWriter, r *http.Request) {
-	// LPはCookieも利用者ごとの内容も持たないため、キャッシュしてよい
+	// LPはCookieも利用者ごとの内容も持たないため、キャッシュしてよい（ヘッダーに数を出す機能があれば、Coreが止める）
 	web.PublicCache(w, web.PublicCacheSeconds)
 	data := map[string]any{
 		"Title":         "個人情報と依存を最小限に抑えるWeb開発基盤",
@@ -150,15 +151,18 @@ func (f *Feature) HandleRoot(w http.ResponseWriter, r *http.Request) {
 		"Contact":       f.contactLink(),
 	}
 	f.AddAnalytics(w, data)
+	f.AddHeaderCounts(r, data)
 	f.render(w, http.StatusOK, "index.html", data)
 }
 
 // HandleNotFound は、静的ホスティング用の 404.html を描画します（export-static で書き出す）。
 func (f *Feature) HandleNotFound(w http.ResponseWriter, r *http.Request) {
-	f.render(w, http.StatusNotFound, "notfound.html", map[string]any{
+	data := map[string]any{
 		"Title":   "ページが見つかりません",
 		"NoIndex": true,
-	})
+	}
+	f.AddHeaderCounts(r, data)
+	f.render(w, http.StatusNotFound, "notfound.html", data)
 }
 
 // Layout は、Siteのヘッダー・フッターを、Coreの画面（/privacy 等）やお知らせ機能の公開ページにも使わせます。

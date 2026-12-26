@@ -32,6 +32,7 @@ func NavCurrent(current any, href string) string {
 // 起動時に設定し、NavLinks は動的な固定ページの更新も描画ごとに反映します。
 type PublicNavigation struct {
 	AnalyticsSlot
+	HeaderCountSlot
 	links   func() []NavLink
 	contact *ContactLink
 	header  []NavLink

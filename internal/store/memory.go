@@ -46,6 +46,17 @@ func (s *MemoryStore) GetSessionOwner(ctx context.Context, tokenHash string) (Ow
 	return sess.ownerID, nil
 }
 
+func (s *MemoryStore) PeekSessionOwner(ctx context.Context, tokenHash string) (OwnerID, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	sess, ok := s.sessions[tokenHash]
+	if !ok || time.Since(sess.lastSeenAt) > MaxSessionAgeSec*time.Second {
+		return "", ErrNotFound
+	}
+	return sess.ownerID, nil
+}
+
 func (s *MemoryStore) CreateSession(ctx context.Context, tokenHash string, ownerID OwnerID) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

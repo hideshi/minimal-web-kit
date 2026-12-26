@@ -104,6 +104,20 @@ func (s *SQLiteStore) GetSessionOwner(ctx context.Context, tokenHash string) (Ow
 	return OwnerID(ownerID), nil
 }
 
+func (s *SQLiteStore) PeekSessionOwner(ctx context.Context, tokenHash string) (OwnerID, error) {
+	var ownerID string
+	err := s.db.QueryRowContext(ctx,
+		"SELECT owner_id FROM sessions WHERE token_hash = ? AND last_seen_at >= ?", tokenHash, time.Now().Unix()-MaxSessionAgeSec,
+	).Scan(&ownerID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	if err != nil {
+		return "", fmt.Errorf("peek session: %w", err)
+	}
+	return OwnerID(ownerID), nil
+}
+
 func (s *SQLiteStore) CreateSession(ctx context.Context, tokenHash string, ownerID OwnerID) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {

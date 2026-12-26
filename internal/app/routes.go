@@ -137,6 +137,25 @@ func BuildRoutes(st store.SessionStore, reg *features.Registry, secureCookie boo
 		}
 	}
 
+	// ヘッダーのリンクに添える閲覧者ごとの数（カートの点数）を、公開の画面を描く機能とCoreの画面に配る
+	{
+		var counts []web.HeaderCount
+		for _, f := range reg.All() {
+			if hf, ok := f.(features.HeaderCountFeature); ok {
+				counts = append(counts, hf.HeaderCounts()...)
+			}
+		}
+		if len(counts) > 0 {
+			hc := web.NewHeaderCounts(sm, logger, counts)
+			handler.SetHeaderCounts(hc)
+			for _, f := range reg.All() {
+				if c, ok := f.(features.HeaderCountConsumer); ok {
+					c.SetHeaderCounts(hc)
+				}
+			}
+		}
+	}
+
 	// 公開の記事の新着を、本文にお知らせの一覧を描く機能（固定ページ）に配る。提供は1つまで
 	{
 		var provider features.NewsListFeature

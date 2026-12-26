@@ -18,7 +18,10 @@ import (
 	"minimal-web-kit/features"
 	"minimal-web-kit/features/auth"
 	"minimal-web-kit/features/catalog"
+	"minimal-web-kit/features/contact"
 	"minimal-web-kit/features/mcp"
+	"minimal-web-kit/features/news"
+	"minimal-web-kit/features/pages"
 	"minimal-web-kit/features/shop"
 	"minimal-web-kit/features/site"
 	"minimal-web-kit/internal/app"
@@ -43,6 +46,7 @@ type shopStart struct {
 	apiBase        *string
 	siteURL        *string
 	withSite       bool              // サイト（公開のページ）も登録する
+	publicPages    bool              // お知らせ・固定ページ・お問い合わせも登録する
 	contact        bool              // お問い合わせの行き先を申告する機能も登録する
 	env            map[string]string // shopTestEnv の上に重ねる設定
 	hooks          *shop.TestHooks   // 時刻・乱数・Stripe の時間切れの差し替え（決済の試験。TASK-8）
@@ -158,6 +162,11 @@ func bootShop(t *testing.T, s shopStart, withShop bool) shopRun {
 	}
 	if s.withSite {
 		reg.Register(site.NewFeature(logger))
+	}
+	if s.publicPages {
+		reg.Register(news.NewFeature(logger))
+		reg.Register(pages.NewFeature(logger))
+		reg.Register(contact.NewFeature(logger))
 	}
 	if s.mcp {
 		reg.Register(mcp.NewFeature(logger))
