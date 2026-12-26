@@ -16,7 +16,7 @@
 | TC-284 | 題名だけの保存、欄の無い送信 | 2026-12-24 | TASK-23 のコミット | `go test ./test -run TestShopStock_UntouchedFieldKeepsCurrent -count=1` | 通った（実装の前は、欄か列が無くて落ちた） |
 | TC-285 | 8 への変更、出し直した画面からの保存、受注生産、空になっていた | 2026-12-24 | TASK-23 のコミット | `go test ./test -run TestShopStock_ChangedMeanwhileIsRejected -count=1` | 通った（実装の前は、欄か列が無くて落ちた） |
 | TC-286 | 価格の誤りを挟む | 2026-12-24 | TASK-23 のコミット | `go test ./test -run TestShopStock_ChangeIsNoticedAfterAnotherError -count=1` | 通った（実装の前は、欄か列が無くて落ちた） |
-| TC-287 | 読み取り、書き込みの拒否 | 2026-12-24 | TASK-23 のコミット | `go test ./test -run TestShopStock_MCPReadsButCannotWrite -count=1` | 通った（実装の前は、欄か列が無くて落ちた） |
+| TC-287 | 読み取り、書き込みの拒否 | 2026-12-24 | TASK-23 のコミット | `go test ./test -run TestShopStock_MCPReadsButCannotWrite -count=1`（この試験は 2026-12-26 に、書けるようにした決定で `test/shop_mcp_test.go` の `TestShopMCP_*` に置き換えた） | 通った（実装の前は、欄か列が無くて落ちた） |
 | TC-288 | 列の無い DB から2回起動、足した列の制約 | 2026-12-24 | TASK-23 のコミット | `go test ./test -run TestShopStock_MigrationKeepsRows -count=1` | 通った（実装の前は、欄か列が無くて落ちた） |
 | TC-289 | 物販の無いサイト | 2026-12-24 | TASK-23 のコミット | `go test ./test -run TestShopStock_CatalogWithoutShop -count=1` | 通った（変えない動きなので、実装の前から通る） |
 | TC-290 | 計算の表 | 2026-12-24 | TASK-23 のコミット | `go test ./features/shop -run TestStock_Sellable -count=1` | 通った（実装の前は、関数が無くビルドで落ちた） |

@@ -72,6 +72,12 @@ func newMCPEnv(t *testing.T) *mcpEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return connectMCP(t, core, routes, "news", "catalog", "pages")
+}
+
+// connectMCP は、組み立て済みのサーバーに管理者とクライアントを足し、機能を有効にして、トークンを発行します。
+func connectMCP(t *testing.T, core *store.SQLiteStore, routes http.Handler, enable ...string) *mcpEnv {
+	t.Helper()
 	ctx := context.Background()
 	db := core.DB()
 	cookie, account := authtest.NewAccountSession(t, db, "admin")
@@ -99,7 +105,7 @@ func newMCPEnv(t *testing.T) *mcpEnv {
 	}
 	e := &mcpEnv{t: t, routes: routes, token: grant.Token, admin: cookie, core: core, client: client.ID}
 	e.csrf = authtest.CSRFToken(t, routes, "/admin/mcp", cookie)
-	for _, name := range []string{"news", "catalog", "pages"} {
+	for _, name := range enable {
 		if w := e.adminPost("/admin/mcp/"+name+"/enable", ""); w.Code != http.StatusSeeOther {
 			t.Fatalf("enable %s: %d %s", name, w.Code, w.Body.String())
 		}

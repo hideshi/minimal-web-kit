@@ -1,6 +1,7 @@
 package features
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -10,6 +11,7 @@ import (
 	"fmt"
 	"html/template"
 	"io"
+	"maps"
 	"mime/multipart"
 	"net/http"
 	"net/url"
@@ -732,6 +734,50 @@ func MCPDecode(args json.RawMessage, target any) error {
 		return MCPInputError{"引数の形が正しくありません。"}
 	}
 	return nil
+}
+
+// MCPNoNull は、引数の中の null を断ります。Go の省ける欄は null を「省いた」と同じに読むので、消すつもりの null を黙って捨てないためです。
+// 空にする意味で null を受ける欄は nullable に並べます（その中身は見ません）。at は、誤りに付ける欄の場所の前置きです。
+func MCPNoNull(at string, raw json.RawMessage, nullable ...string) error {
+	if len(raw) == 0 {
+		return nil
+	}
+	var v any
+	if err := json.Unmarshal(raw, &v); err != nil {
+		return MCPInputError{"引数の形が正しくありません。"}
+	}
+	return noNull(at, v, nullable)
+}
+
+func noNull(at string, v any, nullable []string) error {
+	switch v := v.(type) {
+	case nil:
+		return MCPInputError{cmp.Or(at, "引数") + ": null は渡せません。変えない欄は省いてください。"}
+	case []any:
+		for i, e := range v {
+			if err := noNull(fmt.Sprintf("%s[%d]", at, i), e, nullable); err != nil {
+				return err
+			}
+		}
+	case map[string]any:
+		for _, key := range slices.Sorted(maps.Keys(v)) {
+			if slices.Contains(nullable, key) {
+				continue
+			}
+			if err := noNull(strings.TrimPrefix(at+"."+key, "."), v[key], nullable); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+var mcpNameMarks = strings.NewReplacer("「", "『", "」", "』", "【", "［", "】", "］")
+
+// MCPName は、利用者が付けた1行の名前を、確認の文の中に「」で囲んで書きます。
+// サーバーの文だけが使う印（「」と【】）は形の似た別の括弧に替え、名前がサーバーの警告に見えないようにします。
+func MCPName(name string) string {
+	return "「" + mcpNameMarks.Replace(name) + "」"
 }
 
 // MCPQuote は、利用者の入力を引用として示します。行の先頭に印を付け、確認の文の枠と区別します。

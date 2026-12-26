@@ -29,7 +29,7 @@ type mcpItem struct {
 	Tags      []mcpName `json:"tags,omitempty"`
 	Cover     string    `json:"cover,omitempty"` // 代表画像のファイル名
 	UpdatedAt string    `json:"updated_at"`
-	// facts は、拡張（物販など）が足す欄です。同じ階層に並べます（DD-11）。
+	// facts は、拡張（物販など）が足す欄です。同じ階層に並べます（docs/domain/shop.md の SHOP-INV-4）。
 	facts map[string]any
 }
 
@@ -154,7 +154,7 @@ func stateLabel(item Item, now time.Time) string {
 }
 
 func (f *Feature) targetLine(item Item) string {
-	return fmt.Sprintf("対象: #%d（%s）「%s」", item.ID, stateLabel(item, f.store.now()), item.Title)
+	return fmt.Sprintf("対象: #%d（%s）%s", item.ID, stateLabel(item, f.store.now()), features.MCPName(item.Title))
 }
 
 func (f *Feature) nameOf(ctx context.Context, kind string, id int64) string {
@@ -165,7 +165,7 @@ func (f *Feature) nameOf(ctx context.Context, kind string, id int64) string {
 	if err != nil {
 		return fmt.Sprintf("#%d", id)
 	}
-	return c.Name
+	return features.MCPName(c.Name)
 }
 
 // itemPlan は、作成・編集の入力を今の項目に重ねて検査した結果です。
@@ -207,6 +207,9 @@ func (f *Feature) planItem(ctx context.Context, args json.RawMessage, existing b
 	}
 	var a itemArgs
 	if err := features.MCPDecode(rest, &a); err != nil { // 拡張の欄でも項目の欄でもないものは、ここで拒む
+		return p, err
+	}
+	if err := features.MCPNoNull("", rest); err != nil {
 		return p, err
 	}
 	if existing != (a.ID > 0) {
@@ -494,6 +497,9 @@ func (f *Feature) MCPTools() []features.MCPTool {
 				if err != nil {
 					return features.MCPPlan{}, err
 				}
+				if len(p.changes) == 0 {
+					return features.MCPPlan{}, features.MCPInputError{Message: "今の内容と同じで、変わる所がありません。"}
+				}
 				now := f.store.now()
 				action := "カタログの項目を編集します。"
 				if p.item.Live(now) {
@@ -643,10 +649,10 @@ func (f *Feature) classificationTool(rename bool) features.MCPTool {
 			kind := kindTitle(a.Kind)
 			details := "名前:\n" + features.MCPQuote(a.Name)
 			if !rename {
-				return features.MCPPlan{Summary: features.MCPSummary("カタログの"+kind+"を作成します。", "対象: 新しい"+kind+"「"+a.Name+"」", []string{"名前"}, details), Canonical: canonical, State: "new"}, nil
+				return features.MCPPlan{Summary: features.MCPSummary("カタログの"+kind+"を作成します。", "対象: 新しい"+kind+features.MCPName(a.Name), []string{"名前"}, details), Canonical: canonical, State: "new"}, nil
 			}
 			action := fmt.Sprintf("カタログの%sの名前を変えます。付いている項目%d件の表示が変わります。", kind, items)
-			target := fmt.Sprintf("対象: #%d「%s」 → 「%s」", current.ID, current.Name, a.Name)
+			target := fmt.Sprintf("対象: #%d%s → %s", current.ID, features.MCPName(current.Name), features.MCPName(a.Name))
 			return features.MCPPlan{Summary: features.MCPSummary(action, target, []string{"名前"}, details), Canonical: canonical, State: classificationState(a.Kind, a.ID, current.Name)}, nil
 		},
 		Apply: func(ctx context.Context, _ features.AgentPrincipal, canonical json.RawMessage, state string) (any, error) {
