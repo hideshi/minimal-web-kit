@@ -1,3 +1,4 @@
+{{define "script"}}{{if .Scripts}}<script src="{{asset "js/copy.js"}}" defer></script>{{end}}{{end}}
 {{define "content"}}
 <h1>注文: {{.Order.Number}}</h1>{{template "notice" .Notice}}
 {{if .Review}}<div class="alert alert-warning">
@@ -36,7 +37,7 @@
       <tr><th scope="row">お名前</th><td>{{or .Name "—"}}</td></tr>
       {{if $.Order.NeedsAddress}}<tr><th scope="row">住所</th><td>{{if .Postal}}〒{{.Postal}}<br>{{end}}{{.Address}}{{if .Building}}<br>{{.Building}}{{end}}</td></tr>{{end}}
       <tr><th scope="row">電話番号</th><td>{{or .Phone "—"}}</td></tr>
-      <tr><th scope="row">メールアドレス</th><td>{{if .Email}}<span class="select-all">{{.Email}}</span>{{else}}—{{end}}</td></tr>
+      <tr><th scope="row">メールアドレス</th><td>{{if .Email}}<span id="order-email" class="select-all">{{.Email}}</span> <button type="button" class="btn btn-secondary btn-icon" data-copy="order-email" aria-label="メールアドレスをコピーする" hidden><svg class="copy-icon" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 9h11v11H9zM15 9V4H4v11h5"/></svg></button> <span id="order-email-status" class="copy-status" role="status"></span>{{else}}—{{end}}</td></tr>
     </tbody>
   </table>
 </div>

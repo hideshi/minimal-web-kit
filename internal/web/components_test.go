@@ -317,15 +317,17 @@ func TestAllowFormAction(t *testing.T) {
 	}
 }
 
-// TestComboboxScript_NoUnsafeAPIs は、部品のJSがHTMLの文字列化・eval・通信・保存・インラインstyleを使わないことを検査します。
-func TestComboboxScript_NoUnsafeAPIs(t *testing.T) {
-	body, err := fs.ReadFile(contentFS, "static/js/combobox.js")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, forbidden := range []string{".innerHTML", ".outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function", "setTimeout(\"", "fetch(", "XMLHttpRequest", "WebSocket", "localStorage", "sessionStorage", "indexedDB", "document.cookie", ".style", ".submit(", "location"} {
-		if strings.Contains(string(body), forbidden) {
-			t.Fatalf("combobox.js uses %s", forbidden)
+// TestPartScripts_NoUnsafeAPIs は、部品のJSがHTMLの文字列化・eval・通信・保存・インラインstyle・クリップボードの読み取りを使わないことを検査します。
+func TestPartScripts_NoUnsafeAPIs(t *testing.T) {
+	for _, name := range []string{"combobox.js", "copy.js"} {
+		body, err := fs.ReadFile(contentFS, "static/js/"+name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, forbidden := range []string{".innerHTML", ".outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function", "setTimeout(\"", "fetch(", "XMLHttpRequest", "WebSocket", "localStorage", "sessionStorage", "indexedDB", "document.cookie", ".style", ".submit(", "location", "clipboard.read"} {
+			if strings.Contains(string(body), forbidden) {
+				t.Fatalf("%s uses %s", name, forbidden)
+			}
 		}
 	}
 }

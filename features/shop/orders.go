@@ -198,6 +198,7 @@ func (f *Feature) handleOrder(w http.ResponseWriter, r *http.Request, s features
 	data["ItemsTotal"], data["Shipping"], data["Total"] = yen(o.ItemsTotal), yen(o.Shipping), yen(o.Total)
 	data["PaymentURL"] = paymentURL(o.SessionID, o.PaymentID)
 	data["Unreadable"], data["To"] = readErr != nil, &to
+	data["Scripts"] = readErr == nil && to.Email != ""
 	data["Mails"] = f.mailViews(o, mails)
 	shipment := mails[mailShipment]
 	data["Resend"], data["ResendLead"] = f.canResend(o, shipment), resendLead(shipment)

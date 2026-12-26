@@ -453,6 +453,43 @@ func openFirstOrder(t *testing.T, b *browser, f cartFixture) {
 	b.waitFor(t, `document.querySelector("h1").textContent.startsWith("注文: ORD-")`)
 }
 
+// TestCheckout_CopyEmail は、注文の詳細のアイコンのボタンで、メールアドレスがクリップボードに入り、結果を知らせてフォーカスが残ることと、
+// クリップボードに書けないときは、書けないことを知らせることを確かめます。
+// 不変条件: SHOP-INV-88
+func TestCheckout_CopyEmail(t *testing.T) {
+	s := newCheckoutStripe(t)
+	s.deliver = "東京都"
+	f := newCartFixture(t, "SHOP_STRIPE_API_BASE", s.srv.URL, "SHOP_ACCEPTANCE_MAIL", "none", "SHOP_SHIPMENT_MAIL", "on")
+	b := newCheckoutBrowser(t, s)
+	_ = buyMadeToOrder(t, b, f)
+	f.notifyPaid(t, "cs_test_1")
+	openFirstOrder(t, b, f)
+	const button, status = `button[data-copy="order-email"]`, `document.getElementById("order-email-status").textContent`
+	b.waitFor(t, `!document.querySelector('`+button+`').hidden`)
+	_ = evaluate[any](t, b, `window.copied = "", navigator.clipboard.writeText = async v => { window.copied = v }, null`)
+	// 知らせの文が出ても、表の列の幅と行の高さが動かない
+	const box = `(() => { const r = document.getElementById("order-email").closest("tr"); return [r.cells[0].getBoundingClientRect().width, r.getBoundingClientRect().height, document.documentElement.scrollWidth].join(" ") })()`
+	for _, width := range []int64{1000, 360} {
+		_ = evaluate[any](t, b, `document.getElementById("order-email-status").textContent = "", null`)
+		b.do(t, chromedp.EmulateViewport(width, 700))
+		before := evaluate[string](t, b, box)
+		b.do(t, chromedp.Click(button))
+		b.waitFor(t, status+` === "コピーしました"`)
+		if after := evaluate[string](t, b, box); after != before {
+			t.Errorf("%dpx: the table moved from %s to %s", width, before, after)
+		}
+	}
+	if got := evaluate[string](t, b, `window.copied`); got != "hanako@example.test" {
+		t.Errorf("copied %q", got)
+	}
+	if !evaluate[bool](t, b, `document.activeElement === document.querySelector('`+button+`')`) {
+		t.Error("the focus left the button")
+	}
+	_ = evaluate[any](t, b, `navigator.clipboard.writeText = async () => { throw new Error("denied") }, null`)
+	b.do(t, chromedp.Click(button))
+	b.waitFor(t, status+`.startsWith("コピーできませんでした。")`)
+}
+
 const shipmentCell = `[...document.querySelectorAll("th")].find(e => e.textContent === "発送のお知らせ").nextElementSibling.textContent`
 
 // TestCheckout_ShipAndNotify は、支払い済みの注文を、送り状番号2つで発送済みにすると、出荷の知らせが1通届き、番号を直した後の送り直しで、
