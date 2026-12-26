@@ -24,7 +24,8 @@ func NewStore(db *sql.DB) *Store { return &Store{db: db} }
 // storedTerms は、保存した販売条件と、送料区分の名前（区分が空なら既定の区分の名前）です。
 type storedTerms struct {
 	itemTerms
-	ClassName string
+	ClassName   string
+	ClassNumber int64 // 使う区分の番号。区分が空なら既定の区分の番号
 }
 
 // ItemTerms は、項目の販売条件を読みます。行が無ければ空の条件（売らない）です。
@@ -38,11 +39,16 @@ func (s *Store) ItemTerms(ctx context.Context, itemID int64) (itemTerms, error) 
 
 // ItemTermsFor は、項目ごとの販売条件を読みます。行の無い項目は返しません。
 func (s *Store) ItemTermsFor(ctx context.Context, itemIDs []int64) (map[int64]storedTerms, error) {
+	return termsOf(ctx, s.db, itemIDs)
+}
+
+// termsOf は、DB か、書き込みのトランザクションから、項目ごとの販売条件を読みます。
+func termsOf(ctx context.Context, q rowsQuerier, itemIDs []int64) (map[int64]storedTerms, error) {
 	ids, err := json.Marshal(itemIDs)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT t.item_id, COALESCE(t.price_yen, 0), t.made_to_order, t.lead_time, COALESCE(c.name, d.name, ''), COALESCE(t.class_id, 0), COALESCE(t.max_quantity, 0), t.when_out
+	rows, err := q.QueryContext(ctx, `SELECT t.item_id, COALESCE(t.price_yen, 0), t.made_to_order, t.lead_time, COALESCE(c.name, d.name, ''), COALESCE(t.class_id, 0), COALESCE(t.max_quantity, 0), t.when_out, COALESCE(c.id, d.id, 0)
 		FROM shop_item_terms t
 		LEFT JOIN shop_classes c ON c.id = t.class_id
 		LEFT JOIN shop_classes d ON d.is_default = 1
@@ -56,7 +62,7 @@ func (s *Store) ItemTermsFor(ctx context.Context, itemIDs []int64) (map[int64]st
 		var id int64
 		var t storedTerms
 		var mto int
-		if err := rows.Scan(&id, &t.PriceYen, &mto, &t.LeadTime, &t.ClassName, &t.ClassID, &t.MaxQuantity, &t.WhenOut); err != nil {
+		if err := rows.Scan(&id, &t.PriceYen, &mto, &t.LeadTime, &t.ClassName, &t.ClassID, &t.MaxQuantity, &t.WhenOut, &t.ClassNumber); err != nil {
 			return nil, err
 		}
 		t.MadeToOrder = mto == 1

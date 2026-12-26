@@ -4,7 +4,7 @@
 
 カート、注文管理、Stripe Checkout、汎用の送料の表を、キットの同梱機能として作る。決まったことと採らなかった案は [catalog-purchase-plan.md](../catalog-purchase-plan.md) にある。
 
-物販の後に続ける計画: 価格と送料区分を MCP から書けるようにする（[shop-mcp-write-plan.md](../shop-mcp-write-plan.md)。今は SHOP-INV-4 で書けない）。注文の代金の全額をサイトから返金する（[shop-refund-plan.md](../shop-refund-plan.md)。Q-67）。スマートフォンのカタログの絞り込みと、運営者の最初の画面を直す（[shop-first-view-plan.md](../shop-first-view-plan.md)。Q-86）。
+物販の後に続ける計画: 商品の販売条件を MCP から書き、送料の設定を読めるようにする（[shop-mcp-write-plan.md](../shop-mcp-write-plan.md)。実装済み。SHOP-INV-4 と AC-4・AC-95・AC-122 の「変えられない」を改めた）。注文の代金の全額をサイトから返金する（[shop-refund-plan.md](../shop-refund-plan.md)。Q-67）。スマートフォンのカタログの絞り込みと、運営者の最初の画面を直す（[shop-first-view-plan.md](../shop-first-view-plan.md)。Q-86）。
 
 在庫の管理は、2026-12-24 に依頼者が作ると決め、別の記録（[shop-stock/README.md](../shop-stock/README.md)）で進めている。
 

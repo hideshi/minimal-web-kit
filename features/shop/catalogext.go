@@ -419,18 +419,16 @@ func (e *catalogExtension) render(name string, v itemView) (template.HTML, error
 	return template.HTML(b.String()), nil // #nosec G203 -- html/template で描いた（エスケープ済みの）値
 }
 
-// ItemFacts は、MCP の読み取りの道具に足す欄です（DD-11）。一覧は価格だけ、詳細は価格・送料区分の名前・受注生産の印・目安・1回の注文の上限と、
+// ItemFacts は、MCP の読み取りの道具に足す欄です（DD-11）。一覧は価格と、在庫を数える商品の在庫数・売れる数だけ、詳細は価格・送料区分の番号と名前・受注生産の印・目安・1回の注文の上限と、
 // 在庫を数える商品の在庫数・売れる数・在庫がなくなったときの扱い（stop・make・order）。価格が空なら price_yen を、数えない商品なら在庫の欄を省く。注文と届け先は返さない。
 func (e *catalogExtension) ItemFacts(ctx context.Context, itemIDs []int64, detail bool) (map[int64]map[string]any, error) {
 	terms, err := e.store.ItemTermsFor(ctx, itemIDs)
 	if err != nil {
 		return nil, err
 	}
-	var stocks map[int64]*stock
-	if detail {
-		if stocks, err = stockOf(ctx, e.store.db, itemIDs, ""); err != nil {
-			return nil, err
-		}
+	stocks, err := stockOf(ctx, e.store.db, itemIDs, "")
+	if err != nil {
+		return nil, err
 	}
 	out := map[int64]map[string]any{}
 	for id, t := range terms {
@@ -438,15 +436,18 @@ func (e *catalogExtension) ItemFacts(ctx context.Context, itemIDs []int64, detai
 		if t.PriceYen > 0 {
 			facts["price_yen"] = t.PriceYen
 		}
+		s, counted := stocks[id]
+		if counted {
+			facts["on_hand"], facts["sellable"] = s.OnHand, s.sellable()
+		}
 		if detail {
 			if t.ClassName != "" {
-				facts["shipping_class"] = t.ClassName
+				facts["shipping_class"], facts["shipping_class_id"] = t.ClassName, t.ClassNumber
 			}
 			facts["made_to_order"] = t.MadeToOrder
 			facts["lead_time"] = t.LeadTime
 			facts["max_quantity"] = limitOf(t.MaxQuantity)
-			if s, ok := stocks[id]; ok {
-				facts["on_hand"], facts["sellable"] = s.OnHand, s.sellable()
+			if counted {
 				facts["when_out"] = cmp.Or(s.WhenOut, "stop")
 			}
 		}

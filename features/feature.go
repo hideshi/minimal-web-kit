@@ -465,7 +465,7 @@ type AccountDirectoryConsumer interface {
 
 // CatalogExtension は、カタログの項目に欄を足す機能（例: 物販）が、カタログに渡す拡張です。
 // カタログは拡張の中身を知らず、欄の組を出す・送られた値を検査する・項目と同じトランザクションで保存する・
-// 公開の画面に出す・MCP の読み取りの道具に足す、の5つを頼むだけです。MCP の書き込みの道具は拡張の欄を受け付けません。
+// 公開の画面に出す・MCP の読み取りの道具に足す・MCP の書き込みの道具で受け付ける、の6つを頼むだけです。
 type CatalogExtension interface {
 	// ExtensionName は拡張の名前です。同じ名前の拡張は1つだけ受け付けます。
 	ExtensionName() string
@@ -482,6 +482,29 @@ type CatalogExtension interface {
 	ItemViews(ctx context.Context, itemIDs []int64) (map[int64]CatalogItemView, error)
 	// ItemFacts は、MCP の読み取りの道具が項目に足す欄です。detail が偽なら一覧に出す欄だけです。
 	ItemFacts(ctx context.Context, itemIDs []int64, detail bool) (map[int64]map[string]any, error)
+	// MCPFields は、MCP の作成・編集の道具に足す欄です。名前は項目の欄やほかの拡張の欄と重ねません。
+	MCPFields() []CatalogMCPField
+	// MCPChoices は、MCPFields の欄に指定できる番号の一覧です（送料区分など）。分類を一覧する道具の結果に足します。
+	MCPChoices(ctx context.Context) (map[string]any, error)
+	// MCPItem は、MCP で渡された欄だけを今の値（itemID が0なら新規の既定）に重ね、画面と同じ検査（ParseItem）を通します。
+	// 入力の誤りは MCPInputError です。
+	MCPItem(ctx context.Context, itemID int64, given map[string]json.RawMessage) (CatalogMCPItem, error)
+	// MCPState は、項目を保存するトランザクション（c）の中で、今の拡張の値の状態を返します。MCPItem の State と同じ作り方です。
+	MCPState(ctx context.Context, c *sql.Conn, itemID int64) (string, error)
+}
+
+// CatalogMCPField は、MCP の作成・編集の道具に拡張が足す欄です。Schema は、その欄の JSON Schema です。
+type CatalogMCPField struct {
+	Name   string
+	Schema json.RawMessage
+}
+
+// CatalogMCPItem は、MCP で渡された欄を検査した結果です。
+type CatalogMCPItem struct {
+	Value   any      // SaveItem に渡す値
+	State   string   // 今の拡張の値の状態。確認の後に変わっていたら保存しない（MCP-INV-4）
+	Changes []string // 変わる欄。確認の文の3行目に出すので、金額や数は変更前と変更後も入れる
+	Details string   // 確認の文の本文に足す説明。利用者の入力は MCPQuote で引用する
 }
 
 // CatalogFieldError は、拡張の欄の入力の誤りです。Field は欄の name、Message はその欄に出す文です。

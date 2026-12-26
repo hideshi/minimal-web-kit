@@ -269,32 +269,6 @@ func TestShopCatalog_NoPurchaseWhenNotForSale(t *testing.T) {
 	}
 }
 
-// TestShopCatalog_MCPCannotWriteSaleTerms は、MCP の書き込みの道具では物販の欄を変えられないことを確かめます（TC-7）。
-// 不変条件: SHOP-INV-4
-func TestShopCatalog_MCPCannotWriteSaleTerms(t *testing.T) {
-	e := newShopCatalog(t, true)
-	id := e.item("棒", url.Values{"price": {"5000"}, "made_to_order": {"1"}, "lead_time": {"入金から3週間以内に発送"}}, false)
-	class := shopClass(t, e, id, "長尺")
-	ctx := context.Background()
-	update := `{"id":` + id + `,"title":"棒","body":"本文","category_id":0,"tag_ids":[],"price_yen":1,"shipping_class":"通常","made_to_order":false,"lead_time":""}`
-	if _, err := e.tool("catalog_update").Prepare(ctx, features.AgentPrincipal{}, json.RawMessage(update)); err == nil {
-		t.Error("catalog_update accepted sale terms")
-	}
-	if _, err := e.tool("catalog_create").Prepare(ctx, features.AgentPrincipal{}, json.RawMessage(`{"title":"新しい項目","body":"本文","price_yen":100}`)); err == nil {
-		t.Error("catalog_create accepted a price")
-	}
-	if price, mto, lead, _ := e.terms(id); price != int64(5000) || mto != 1 || lead != "入金から3週間以内に発送" {
-		t.Errorf("terms changed: %v %d %q", price, mto, lead)
-	}
-	var classID int64
-	if err := e.run.db.QueryRow("SELECT class_id FROM shop_item_terms WHERE item_id=?", id).Scan(&classID); err != nil || classID != class {
-		t.Errorf("class changed: %d %v", classID, err)
-	}
-	if n := shopCount(t, e, "SELECT count(*) FROM catalog_items"); n != 1 {
-		t.Errorf("items = %d, the create request made an item", n)
-	}
-}
-
 // TestShopCatalog_MCPReadsSaleTermsAndKeepsThem は、MCP が物販の欄を読めて、物販の欄に触れない書き込みでは値が残ることを確かめます（TC-8）。
 // 不変条件: SHOP-INV-4
 func TestShopCatalog_MCPReadsSaleTermsAndKeepsThem(t *testing.T) {
@@ -318,7 +292,7 @@ func TestShopCatalog_MCPReadsSaleTermsAndKeepsThem(t *testing.T) {
 		t.Errorf("terms changed by a title-only update: %v %d %q", price, mto, lead)
 	}
 	got := e.mcpGet(id)
-	if got["price_yen"] != float64(5000) || got["shipping_class"] != "長尺" || got["made_to_order"] != true || got["lead_time"] != "入金から3週間以内に発送" {
+	if got["price_yen"] != float64(5000) || got["shipping_class"] != "長尺" || got["shipping_class_id"] == nil || got["made_to_order"] != true || got["lead_time"] != "入金から3週間以内に発送" {
 		t.Errorf("catalog_get = %v", got)
 	}
 	for key := range got {
@@ -334,10 +308,10 @@ func TestShopCatalog_MCPReadsSaleTermsAndKeepsThem(t *testing.T) {
 	if !strings.Contains(string(b), `"price_yen":5000`) {
 		t.Errorf("catalog_list lacks the price: %s", b)
 	}
-	// 一覧は価格だけを足す（design.md の DD-11）。
+	// 一覧に足すのは価格と在庫だけ（design.md の DD-11）。
 	for _, key := range []string{`"shipping_class"`, `"made_to_order"`, `"lead_time"`} {
 		if strings.Contains(string(b), key) {
-			t.Errorf("catalog_list returns %s, want the price only", key)
+			t.Errorf("catalog_list returns %s, want the price and the stock only", key)
 		}
 	}
 	create := e.tool("catalog_create")

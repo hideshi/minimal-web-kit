@@ -5,14 +5,11 @@ package test
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
 	"testing"
-
-	"minimal-web-kit/features"
 )
 
 // maxQuantity は、項目の上限の列を読みます。空なら nil です。
@@ -251,9 +248,9 @@ func TestShopLimit_LoweredLimitKeepsLineAndAsks(t *testing.T) {
 	}
 }
 
-// TestShopLimit_MCPReadsButCannotWriteLimit は、MCP が上限を読めて、変えられないことを確かめます（TC-223）。
+// TestShopLimit_MCPReadsLimit は、MCP が上限を読めることを確かめます（TC-223）。
 // 不変条件: SHOP-INV-4
-func TestShopLimit_MCPReadsButCannotWriteLimit(t *testing.T) {
+func TestShopLimit_MCPReadsLimit(t *testing.T) {
 	e := newShopCatalog(t, true)
 	five := e.item("上限5", url.Values{"price": {"3000"}, "max_quantity": {"5"}}, false)
 	unset := e.item("上限なし", url.Values{"price": {"3000"}}, false)
@@ -262,13 +259,6 @@ func TestShopLimit_MCPReadsButCannotWriteLimit(t *testing.T) {
 	}
 	if got := e.mcpGet(unset)["max_quantity"]; got != float64(3) {
 		t.Errorf("max_quantity of an unset item = %v, want 3", got)
-	}
-	update := `{"id":` + five + `,"title":"上限5","body":"本文","category_id":0,"tag_ids":[],"max_quantity":1}`
-	if _, err := e.tool("catalog_update").Prepare(context.Background(), features.AgentPrincipal{}, json.RawMessage(update)); err == nil {
-		t.Error("catalog_update accepted max_quantity")
-	}
-	if got := e.maxQuantity(five); got != int64(5) {
-		t.Errorf("max_quantity = %v, want 5", got)
 	}
 }
 

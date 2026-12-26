@@ -809,6 +809,8 @@ CL-7 のとおり。接続できない・時間切れ・409・429・5xx と、�
 
 ## DD-11 エージェント向けの契約
 
+> 2026-12-26 に、Hideshi の決定で改めた。今の契約は [domain/shop.md](../../domain/shop.md) の SHOP-INV-4・SHOP-INV-89 と [shop-mcp-write-plan.md](../shop-mcp-write-plan.md)。下は、その前の判断の記録。
+
 ### 版
 
 MCP の仕様 2026-07-28（`features/mcp/server.go` の `protocolVersion`）。dev-agent-contract の仕様の追従が確かめた版と同じで、差分は無い（確かめた日 2026-11-11。この設計では仕様のページを取り直していない）。
