@@ -18,6 +18,7 @@ import (
 	"minimal-web-kit/features"
 	"minimal-web-kit/features/auth"
 	"minimal-web-kit/features/catalog"
+	"minimal-web-kit/features/mcp"
 	"minimal-web-kit/features/shop"
 	"minimal-web-kit/features/site"
 	"minimal-web-kit/internal/app"
@@ -35,6 +36,7 @@ const (
 
 // shopStart は、物販の起動の設定です。空の欄は正しい既定の値で埋めます。
 type shopStart struct {
+	mcp            bool // MCP のサーバーを登録する
 	withoutCatalog bool
 	secretKeyFile  string // 空なら、所有者だけが読める正しい鍵のファイルを作る
 	webhookFile    string
@@ -156,6 +158,9 @@ func bootShop(t *testing.T, s shopStart, withShop bool) shopRun {
 	}
 	if s.withSite {
 		reg.Register(site.NewFeature(logger))
+	}
+	if s.mcp {
+		reg.Register(mcp.NewFeature(logger))
 	}
 	if s.contact {
 		reg.Register(shopFakeContact{})
