@@ -56,7 +56,7 @@
       <span class="card-badge">ADD LESS</span>
       <h3 class="card-title">増やさない</h3>
       <p class="card-content">
-        Node.js、npm、ビルドツールは不要です。Go標準機能（net/http, html/template, embed.FS, log/slog）を中心に構成し、CGO不要の単一実行ファイルとしてビルドできます。ブラウザ側のライブラリは、カタログの公開一覧で使う固定版のhtmxだけを同梱しています。
+        Node.js、npm、ビルドツールは不要です。Go標準機能（net/http, html/template, embed.FS, log/slog）を中心に構成し、CGO不要の単一実行ファイルとしてビルドできます。ブラウザ側のライブラリは、固定版のhtmx 1本だけを同梱しています。画面の一部を差し替える数画面（公開の一覧・貸出の記録・カートなど）でだけ読み込みます。
       </p>
     </article>
 
@@ -195,7 +195,7 @@
     <article class="card">
       <span class="card-badge">SHOP</span>
       <h3 class="card-title">物販</h3>
-      <p class="card-content">カタログの項目に価格を付けて売る機能です（作っている途中）。決済は Stripe に任せ、届け先の氏名・住所・メールアドレスはサイトに保存しません。</p>
+      <p class="card-content">カタログの項目に価格を付けて売る機能です（作っている途中）。カート・Stripe の決済・注文の管理・送料の表を扱います。決済は Stripe に任せ、届け先の氏名・住所・メールアドレスはサイトに保存しません。</p>
     </article>
 
     <article class="card">
@@ -240,7 +240,7 @@
     <article class="card">
       <span class="card-badge">CATALOG SITE</span>
       <h3 class="card-title">事例集 &amp; 商品紹介</h3>
-      <p class="card-content">カタログと管理画面で、公開する内容を複数人で更新できます。項目には代表画像を付けられます。注文や在庫の機能は含みません。</p>
+      <p class="card-content">カタログと管理画面で、公開する内容を複数人で更新できます。項目には代表画像を付けられます。注文・在庫・決済は、物販を有効にしたときだけ使えます。</p>
     </article>
 
     <article class="card">
@@ -260,7 +260,7 @@
 <section id="how-it-works" class="section">
   <div class="section-header">
     <h2>AI開発ツールと4ステップで構築</h2>
-    <p class="section-lead">編集にはClaude Code、Codex、Cursor、Antigravityのいずれかを推奨します。同梱の8本のスキルを、手順に合わせて読み込みます。</p>
+    <p class="section-lead">編集にはClaude Code、Codex、Cursor、Antigravityのいずれかを推奨します。同梱の9本のスキルを、手順に合わせて読み込みます。</p>
   </div>
 
   <ol class="step-list" role="list">
