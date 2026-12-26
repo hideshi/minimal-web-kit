@@ -148,3 +148,30 @@ func TestShopNarrow_LargeTextAndStockLink(t *testing.T) {
 		}
 	}
 }
+
+// TestShopCart_TotalColumnsStay は、受け取り方と都道府県を選んで送料の文が変わっても、合計の表の列の幅が動かず、見出しが折り返さないことを確かめます。
+func TestShopCart_TotalColumnsStay(t *testing.T) {
+	f := newCartFixture(t, "SHOP_STRIPE_API_BASE", newCheckoutStripe(t).srv.URL)
+	b := newBrowser(t)
+	b.do(t, setCookie(f.origin, f.cookie))
+	const headWidth = `document.querySelector("#cart-total th").getBoundingClientRect().width`
+	for _, width := range []int64{1200, 700, 390, 320} {
+		b.do(t, chromedp.EmulateViewport(width, 740), chromedp.Navigate(f.origin+"/cart"))
+		b.waitFor(t, `document.readyState === "complete" && !!window.htmx`)
+		first := evaluate[float64](t, b, headWidth)
+		for _, step := range []struct{ change, shipping string }{
+			{`{ const m = document.querySelector('input[name="method"][value="1"]'); m.checked = true; m.dispatchEvent(new Event("change", {bubbles: true})) }`, "お届け先の都道府県を選ぶと計算します"},
+			{`{ const p = document.getElementById("cart-pref"); p.value = "13"; p.dispatchEvent(new Event("change", {bubbles: true})) }`, "¥800（東京都）"},
+			{`{ const m = document.querySelector('input[name="method"][value="2"]'); m.checked = true; m.dispatchEvent(new Event("change", {bubbles: true})) }`, "¥500"},
+		} {
+			_ = evaluate[any](t, b, step.change)
+			b.waitFor(t, fmt.Sprintf(`document.querySelector("#cart-total tr:nth-child(2) td").textContent === %q`, step.shipping))
+			if now := evaluate[float64](t, b, headWidth); now != first {
+				t.Errorf("at %dpx the first column is %.1fpx with %q, want %.1fpx", width, now, step.shipping, first)
+			}
+		}
+		if lines := evaluate[int](t, b, `(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector("#cart-total th")); return r.getClientRects().length })()`); lines != 1 {
+			t.Errorf("at %dpx the heading 商品の合計 takes %d lines", width, lines)
+		}
+	}
+}
