@@ -19,7 +19,7 @@ import (
 //go:embed migration.sql
 var migrationSQL string
 
-// Feature は同梱機能のお問い合わせ機能（contact）です。公開のフォーム（/contact）と、システム管理者だけが見られる受信箱を提供します。
+// Feature は同梱機能のお問い合わせ機能（contact）です。公開のフォーム（/contact）と、既定ではシステム管理者だけが見られる受信箱を提供します。
 // メールは送らず、IPアドレス・User-Agent・Cookieを使いません。スパム対策は docs/plans/contact-plan.md の4節。
 type Feature struct {
 	web.PublicNavigation

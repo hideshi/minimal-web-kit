@@ -376,7 +376,7 @@ LINEでの一斉配信の送った記録（記事ごとに1行。`LINE_CHANNEL_I
 
 ## 7. お問い合わせ機能のデータ（`make add-contact` で有効化した場合のみ）
 
-`features/contact/migration.sql` の1表。公開のフォーム（`/contact`）から送られた内容を、システム管理者が受信箱で読むために保存します。返信が必要な人だけが、お名前と返信先を任意で書きます。IPアドレス・User-Agent・Cookie・送信元のページは取得・保存しません。メールは送りません。
+`features/contact/migration.sql` の1表。公開のフォーム（`/contact`）から送られた内容を、システム管理者（`CONTACT_ROLES=admin,site_admin` ならサイト管理者も）が受信箱で読むために保存します。返信が必要な人だけが、お名前と返信先を任意で書きます。IPアドレス・User-Agent・Cookie・送信元のページは取得・保存しません。メールは送りません。
 
 ### テーブル: `contact_messages`
 

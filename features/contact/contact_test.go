@@ -25,8 +25,15 @@ import (
 
 func setup(t *testing.T) (*Feature, http.Handler, *store.SQLiteStore, *bytes.Buffer, *time.Time) {
 	t.Helper()
+	return setupRoles(t, "")
+}
+
+// setupRoles は、受信箱を開く役割の設定（CONTACT_ROLES）を roles にして用意する。
+func setupRoles(t *testing.T, roles string) (*Feature, http.Handler, *store.SQLiteStore, *bytes.Buffer, *time.Time) {
+	t.Helper()
 	t.Setenv("AUTH_ORIGIN", "")
 	t.Setenv("AUTH_RP_ID", "")
+	t.Setenv("CONTACT_ROLES", roles)
 	core, err := store.NewSQLiteStore(filepath.Join(t.TempDir(), "app.db"))
 	if err != nil {
 		t.Fatal(err)
