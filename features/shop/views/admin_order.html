@@ -36,7 +36,7 @@
       <tr><th scope="row">お名前</th><td>{{or .Name "—"}}</td></tr>
       {{if $.Order.NeedsAddress}}<tr><th scope="row">住所</th><td>{{if .Postal}}〒{{.Postal}}<br>{{end}}{{.Address}}{{if .Building}}<br>{{.Building}}{{end}}</td></tr>{{end}}
       <tr><th scope="row">電話番号</th><td>{{or .Phone "—"}}</td></tr>
-      <tr><th scope="row">メールアドレス</th><td>{{or .Email "—"}}</td></tr>
+      <tr><th scope="row">メールアドレス</th><td>{{if .Email}}<span class="select-all">{{.Email}}</span>{{else}}—{{end}}</td></tr>
     </tbody>
   </table>
 </div>

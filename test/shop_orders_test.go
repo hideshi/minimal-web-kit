@@ -227,7 +227,7 @@ func TestShopOrders_DetailReadsRecipient(t *testing.T) {
 		body := w.Body.String()
 		mustContain(t, body, "<h1>注文: T-ONE</h1>", "発送済み", "宅配便（東京都）", "ヤマト運輸", "送り状番号（2個口）", "1111-2222-3333", "4444-5555-6666",
 			"試験の手袋", "在庫品: 5日以内に発送", "¥3,000", "¥800", "¥3,800",
-			"<h2>お届け先</h2>", "見本 花子", "〒100-0001", "東京都", "見本市", "1-1-1", "見本ビル&lt;2階&gt;", "&#43;819000000000", "hanako@example.invalid", `<a href="/admin/shop/orders">注文の一覧へ戻る</a>`)
+			"<h2>お届け先</h2>", "見本 花子", "〒100-0001", "東京都", "見本市", "1-1-1", "見本ビル&lt;2階&gt;", "&#43;819000000000", `<span class="select-all">hanako@example.invalid</span>`, `<a href="/admin/shop/orders">注文の一覧へ戻る</a>`)
 		mustNotContain(t, body, "cs_test_", "支払 太郎", "要確認</strong>")
 		if cc := w.Header().Get("Cache-Control"); !strings.Contains(cc, "no-store") {
 			t.Errorf("Cache-Control = %q", cc)
