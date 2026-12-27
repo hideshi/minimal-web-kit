@@ -210,7 +210,7 @@ func TestSitePublicRoutes_SessionlessAndPrivacy(t *testing.T) {
 					if !strings.Contains(body, "お問い合わせ") || !strings.Contains(body, "アクセスログ") {
 						t.Fatal("Site privacy omits contact or logging information")
 					}
-					if !strings.Contains(body, `<h2 id="disclaimer">免責事項</h2>`) || !strings.Contains(body, "MIT License") {
+					if !strings.Contains(body, `<h2 id="disclaimer">免責事項</h2>`) || !strings.Contains(body, "Apache License 2.0") {
 						t.Fatal("Site privacy omits the disclaimer")
 					}
 				}
