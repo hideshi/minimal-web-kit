@@ -21,6 +21,8 @@ const (
 	// agentRefreshGrace は、更新の応答が届かなかったクライアントが、同じ更新トークンを送り直せる時間です。
 	// 前のアクセストークンも、進行中の要求のためにこの時間だけ残します。
 	agentRefreshGrace = time.Minute
+	// agentMaxParallel は、送り直しで並べられる組の上限です。
+	agentMaxParallel = 4
 )
 
 // errAgentScope は、更新で、承認した範囲に無い権限を求められたことを表します。
@@ -198,7 +200,15 @@ func (s *FederationStore) RefreshAgentToken(ctx context.Context, clientID, refre
 		if held >= agentMaxTokens {
 			return ErrFederationBusy
 		}
-		if consumed == 0 {
+		if consumed > 0 {
+			var live int
+			if err := x.QueryRowContext(ctx, "SELECT COUNT(*) FROM auth_agent_refresh_tokens WHERE request_id = ? AND consumed_at = 0", c.id).Scan(&live); err != nil {
+				return err
+			}
+			if live >= agentMaxParallel {
+				return ErrFederationBusy
+			}
+		} else {
 			if err := s.consumeAgentRefresh(ctx, c.id, refresh, now); err != nil {
 				return err
 			}

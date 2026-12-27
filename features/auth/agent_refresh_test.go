@@ -161,7 +161,7 @@ func TestAgentRefresh_Concurrent(t *testing.T) {
 	a := newAgentFixture(t)
 	code, _ := a.issue(t, "mcp:read")
 	g := a.exchange(t, code)
-	const n = 4
+	const n = agentMaxParallel
 	type result struct {
 		grant AgentGrant
 		err   error
@@ -180,6 +180,10 @@ func TestAgentRefresh_Concurrent(t *testing.T) {
 			t.Fatal(r.err)
 		}
 		last = r.grant
+	}
+	// 上限を超えた送り直しは断るが、返した組の更新は妨げない
+	if _, err := a.refresh(g.Refresh); !errors.Is(err, ErrFederationBusy) {
+		t.Fatal(err)
 	}
 	a.mustRefresh(t, last.Refresh)
 	assertRows(t, a.fx.db, "SELECT COUNT(*) FROM auth_agent_refresh_tokens WHERE consumed_at = 0", 1)
@@ -298,7 +302,22 @@ func TestAgentRefresh_StopsWithTheLogin(t *testing.T) {
 			exec(t, a, "UPDATE auth_credentials SET disabled_at = 1 WHERE account_id = ?")
 		},
 		"reset schema": func(t *testing.T, a *agentFixture, _ string) {
+			if _, err := a.fx.db.Exec("ALTER TABLE auth_agent_refresh_tokens ADD COLUMN old INTEGER"); err != nil {
+				t.Fatal(err)
+			}
 			if err := ResetSchema(ctx, a.fx.db); err != nil {
+				t.Fatal(err)
+			}
+			assertRows(t, a.fx.db, "SELECT COUNT(*) FROM pragma_table_info('auth_agent_refresh_tokens') WHERE name = 'old'", 0)
+		},
+		"recover all": func(t *testing.T, a *agentFixture, _ string) {
+			admin := mustInsertRole(t, a.fx.db, "復旧する人", "admin")
+			if _, err := Recover(ctx, a.fx.db, time.Now(), RecoverOptions{AccountID: admin}); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"recover one": func(t *testing.T, a *agentFixture, _ string) {
+			if _, err := Recover(ctx, a.fx.db, time.Now(), RecoverOptions{AccountID: a.account, Only: true}); err != nil {
 				t.Fatal(err)
 			}
 		},
@@ -368,6 +387,30 @@ func TestAgentRefresh_Target(t *testing.T) {
 	if _, err := a.store.RefreshAgentToken(ctx, a.client.ID, next.Refresh, targetResource, ""); !errors.Is(err, ErrFederationInvalid) {
 		t.Fatal("old target generation refreshed:", err)
 	}
+	if _, err := a.store.SetAgentResource(ctx, b.ID, "http://localhost:8080", false); err != nil {
+		t.Fatal(err)
+	}
+	assertRows(t, a.fx.db, "SELECT COUNT(*) FROM auth_agent_refresh_tokens", 0)
+}
+
+// TestAgentRefresh_UpgradeKeepsOldConnections は、更新トークンの表が無い版のDBから起動しても、今の接続が期限まで使えて、
+// 新しい接続から更新できることを確かめます。
+// 不変条件: AUTH-INV-23, AUTH-INV-35
+func TestAgentRefresh_UpgradeKeepsOldConnections(t *testing.T) {
+	a := newAgentFixture(t)
+	code, _ := a.issue(t, "mcp:read")
+	old := a.exchange(t, code)
+	if _, err := a.fx.db.Exec("DROP TABLE auth_agent_refresh_tokens"); err != nil {
+		t.Fatal(err)
+	}
+	if err := Migrate(a.fx.db); err != nil {
+		t.Fatal(err)
+	}
+	if !a.valid(old.Token) {
+		t.Fatal("the upgrade ended a connection")
+	}
+	code, _ = a.issue(t, "mcp:read")
+	a.mustRefresh(t, a.exchange(t, code).Refresh)
 }
 
 // TestAgentRefresh_LimitsConnections は、同じ人とクライアントの接続が上限を超えると、最後に更新したのが最も古い接続から
