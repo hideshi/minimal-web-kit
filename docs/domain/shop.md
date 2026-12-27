@@ -2,7 +2,7 @@
 
 物販の今の仕様の正本です。業務モデルと採らなかった案は [plans/shop/domain-model.md](../plans/shop/domain-model.md)、設計は [plans/shop/design.md](../plans/shop/design.md)、保存データは [data-inventory.md](../data-inventory.md) の16節、二重の支払い・送信・送り状番号の形式モデルと検査の結果は [models/shop/](models/shop/README.md) にあります。不変条件の番号（`SHOP-INV-n`）は業務モデルの番号をそのまま使い、扱いは `docs/domain/auth.md` と同じです。
 
-物販は作っている途中です（在庫の管理は [plans/shop-stock/](../plans/shop-stock/README.md)）。この文書には、実装とテストのある規則だけを載せ、作業（[plans/shop/tasks.md](../plans/shop/tasks.md)）ごとに足します。SHOP-INV-13 はカートに入れられないことを除く部分（カートの作業で足す）です。
+この文書には、実装とテストのある規則だけを載せます。作業の記録は [plans/shop/](../plans/shop/README.md) と、在庫の管理の [plans/shop-stock/](../plans/shop-stock/README.md) にあります。
 
 ## 1. 用語
 
