@@ -511,7 +511,7 @@ func TestPurge_RemovesExpiredAgentData(t *testing.T) {
 	a := newAgentFixture(t)
 	code, _ := a.issue(t, "mcp:read")
 	a.exchange(t, code)
-	a.fx.feature.now = func() time.Time { return time.Now().Add(agentTokenTTL + time.Minute) }
+	a.fx.feature.now = func() time.Time { return time.Now().Add(agentRefreshIdle + time.Minute) }
 	if err := a.fx.feature.Purge(context.Background()); err != nil {
 		t.Fatal(err)
 	}

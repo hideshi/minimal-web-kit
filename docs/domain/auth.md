@@ -110,8 +110,8 @@ stateDiagram-v2
 | AUTH-INV-19 | 登録とログインでは、ユーザーの存在（UP）と本人確認（UV）、originの完全一致、crossOriginの拒否、RP IDの一致を必須とする。鍵はES256（P-256）・EdDSA・2048ビット以上のRSAだけを受け付ける。WebAuthnの本文は64KiBまで | `verifyClientData`・`parseAuthenticatorData`・`parsePublicKey`・`jsonEndpoint` |
 | AUTH-INV-20 | challengeは用途別で5分だけ有効で、一回限り。検証に成功したものだけを使用済みにするので、失敗した送信では消費しない。発行時にサーバーは何も保持しない | `challenges`・`consume` |
 | AUTH-INV-21 | パスキーを登録した直後にセッションを発行しない。登録トークンが有効なうちに、登録したパスキーでログインできるかを確かめさせる | `handleRegisterFinish` |
-| AUTH-INV-22 | エージェントのコードは一回限り・60秒で、クライアント・戻り先・`resource`・PKCEに結びつく。公開クライアントの `client_id` は秘密ではないので、これらがすべて一致した要求だけがコードの状態を変える。一致したうえでの再利用は、そのコードのトークンを取り消し、利用許可の世代は進めない。OIDCのコードの経路とは表を分ける | `ExchangeAgentCode` |
-| AUTH-INV-23 | エージェントのトークンは、発行時の世代と `resource` に固定する。要求ごとに今の世代と比べ、停止・削除・利用許可の取り消し・クライアントの停止で直ちに無効になる。確認できないときは無効と同じく実行させない。期限は発行から8時間で固定し、更新の手段を持たない | `VerifyAgentToken` |
+| AUTH-INV-22 | エージェントのコードは一回限り・60秒で、クライアント・戻り先・`resource`・PKCEに結びつく。公開クライアントの `client_id` は秘密ではないので、これらがすべて一致した要求だけがコードの状態を変える。一致したうえでの再利用は、そのコードから始まった接続のトークン（更新トークンを含む）を取り消し、利用許可の世代は進めない。OIDCのコードの経路とは表を分ける | `ExchangeAgentCode` |
+| AUTH-INV-23 | エージェントのトークンは、発行時の世代と `resource` に固定する。要求ごとに今の世代と比べ、停止・削除・利用許可の取り消し・クライアントの停止で直ちに無効になる。確認できないときは無効と同じく実行させない。アクセストークンの期限は発行から8時間で固定し、使っても延びない。続けて使うには更新トークンで取り直す（AUTH-INV-35） | `VerifyAgentToken` |
 | AUTH-INV-24 | クライアントの種類は登録で決まる。秘密値の無い要求を公開クライアントとして扱わず、OIDCの連携先は `/agent/token` で使えず、公開クライアントはOIDCのログインに使えない。公開クライアントの戻り先に登録できるのは、手元のループバックのHTTPと、claude.ai の `https://claude.ai/api/mcp/auth_callback`（`features.AgentRedirectClaudeAI`）の1つだけ。ループバックは登録と同じスキーム・ホスト・パスに限り、ポートだけ可変にする。claude.ai は登録も要求も文字列の完全一致だけを通し、ほかのhttpsのURLは登録できない。不正な戻り先へは転送しない | `validAgentRedirect`・`CreateAgentClient`・`LoginClient`・`agentRedirectMatches`・`authorize` |
 | AUTH-INV-25 | エージェントの同意は、画面に出した要求だけを承認できる。Cookieの要求とフォームの要求が違えば、何も発行しない | `approve` |
 | AUTH-INV-26 | 一般ユーザーは、`AccountPage`・`AccountForm` の画面、自分のパスキーの管理、ログアウト、エージェントの接続の同意だけを使える。公開サイトの編集、アカウントの管理はできず、ナビにも出ない。MCPは `AllRoles` のツールだけを使える。`Page`・`Form` とMCPは許可の一覧で判定し、未知のロールも通さない。ロールを下げると、発行済みのエージェントのトークンも次の要求から狭まる | `CanManageSite`・`Known`・`siteOnly`・`handle`・`usable` |
@@ -123,6 +123,7 @@ stateDiagram-v2
 | AUTH-INV-32 | 対象の連携先を持つコードは、承認の時点で本人がその連携先を使えるときだけ出し、その連携先の世代（`client_epoch`・本人の `grant_epoch`）を固定する。承認・交換・照会のたびに、連携先が有効で `agent_resource` が一致し、固定した世代が今の値と同じことを確かめ、違えば無効。連携先の停止・再開、利用許可の取り消し・再付与、漏洩の更新、`oidc-revoke-all` の後も、古いコード・トークンは戻らない | `ApproveAgent`・`ExchangeAgentCode`・`VerifyTargetAgentToken` |
 | AUTH-INV-33 | 対象の連携先を持つトークンの世代の値（MCPの確認の結びつけに使う）は、`t.`＋5つの世代（10進）＋要求のIDの16進（64字）で、トークンごとに違う。このシステムのMCPのトークンの値は今の形のまま | `agentGeneration` |
 | AUTH-INV-34 | エージェントの同意の画面には、戻り先のホスト名を単独で強調して出す。戻り先が claude.ai のときは、自分の claude.ai で始めた接続だけを許可するよう注意を出す。`client_id` は秘密ではなく、claude.ai の戻り先は誰の接続でも同じなので、他人が始めた接続のリンクを利用者に開かせて同意させる攻撃を、戻り先の一致では防げない | `continueFlow`・`admin_agent_flow.html` |
+| AUTH-INV-35 | 更新トークンは一回限りで、使うたびに新しい組に替わる。クライアントと接続に結びつき、本人・接続先・世代・権限の上限は承認した時点の値のまま変わらない（`scope` は、そのアクセストークンだけを狭められる）。使用済みの値が届いたら、その接続のトークンを全て消し、別の接続と利用許可の世代は変えない。ただし、使ってから1分の内は送り直しとして新しい組を返し、先に返した値を猶予なしの使用済みにするので、生きた値は常に1つ。更新のたびに AUTH-INV-23・32 と同じ世代の照合をし、停止・取り消し等では接続の行と一緒に消える。接続は、最後の更新から30日、許可から90日で終わり、アクセストークンもそれを超えない。同じ人とクライアントの接続は16までで、超えたら最後に更新したのが最も古い接続から止める。値はSHA-256だけを保存する | `RefreshAgentToken`・`checkAgentConnection`・`stopAgentConnection`・`makeRoomForAgent`・`issueAgent` |
 
 前提: AUTH-INV-1・AUTH-INV-4・AUTH-INV-7・AUTH-INV-8 は、判定と更新を1つの文（またはトランザクション）で行い、同時操作でも破れないようにしています。これは、SQLiteが書き込みを1つずつしか通さないことに頼っています。DBを替えるときは見直してください。たとえばPostgreSQLの既定の分離レベル（READ COMMITTED）では、2人のシステム管理者が同時にお互いを降格すると、どちらの文も相手を有効なシステム管理者と数えて通り、有効なシステム管理者が0人になりえます。その場合は `SERIALIZABLE` にするか、対象の行をロック（`SELECT ... FOR UPDATE`）してから判定します。
 

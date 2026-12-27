@@ -150,7 +150,7 @@ func (a *agentAuth) metadata(w http.ResponseWriter, r *http.Request) {
 		"authorization_endpoint":                         issuer + "/admin/agent/authorize",
 		"token_endpoint":                                 issuer + "/agent/token",
 		"response_types_supported":                       []string{"code"},
-		"grant_types_supported":                          []string{"authorization_code"},
+		"grant_types_supported":                          []string{"authorization_code", "refresh_token"},
 		"code_challenge_methods_supported":               []string{"S256"},
 		"token_endpoint_auth_methods_supported":          []string{"none"},
 		"scopes_supported":                               a.scopeNames(),
@@ -402,7 +402,13 @@ func oauthError(w http.ResponseWriter, status int, code string) {
 	federation.JSON(w, status, map[string]string{"error": code})
 }
 
-// token は、コードをトークンに換えます。公開クライアントなので秘密値は見ません。
+// agentTokenParams は、grant_type ごとに受け付ける項目です。ほかの項目は無視せず拒否します。
+var agentTokenParams = map[string]map[string]bool{
+	"authorization_code": {"grant_type": true, "code": true, "redirect_uri": true, "code_verifier": true, "client_id": true, "resource": true},
+	"refresh_token":      {"grant_type": true, "refresh_token": true, "client_id": true, "resource": true, "scope": true},
+}
+
+// token は、コードか更新トークンを、新しいトークンの組に換えます。公開クライアントなので秘密値は見ません。
 // 登録の無いクライアントや、秘密値を持つ連携先は受け付けません。コミットの後で応答を送ります。
 func (a *agentAuth) token(w http.ResponseWriter, r *http.Request) {
 	if !a.limiter.Allow() {
@@ -410,17 +416,21 @@ func (a *agentAuth) token(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 8<<10)
-	if !federation.Form(r) || r.PostForm.Get("grant_type") != "authorization_code" || r.Header.Get("Authorization") != "" {
+	if !federation.Form(r) || r.Header.Get("Authorization") != "" {
 		oauthError(w, http.StatusBadRequest, "invalid_request")
 		return
 	}
+	kind := r.PostForm.Get("grant_type")
+	allowed := agentTokenParams[kind]
 	for key := range r.PostForm {
-		switch key {
-		case "grant_type", "code", "redirect_uri", "code_verifier", "client_id", "resource":
-		default:
+		if !allowed[key] {
 			oauthError(w, http.StatusBadRequest, "invalid_request")
 			return
 		}
+	}
+	if allowed == nil || (kind == "refresh_token" && r.PostForm.Get("refresh_token") == "") {
+		oauthError(w, http.StatusBadRequest, "invalid_request")
+		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
@@ -433,8 +443,21 @@ func (a *agentAuth) token(w http.ResponseWriter, r *http.Request) {
 		oauthError(w, http.StatusServiceUnavailable, "temporarily_unavailable")
 		return
 	}
-	grant, err := s.ExchangeAgentCode(ctx, client, r.PostForm.Get("code"), r.PostForm.Get("redirect_uri"), r.PostForm.Get("code_verifier"), r.PostForm.Get("resource"))
-	if errors.Is(err, ErrFederationInvalid) || errors.Is(err, ErrFederationReplay) {
+	var grant AgentGrant
+	var err error
+	if kind == "refresh_token" {
+		grant, err = s.RefreshAgentToken(ctx, client, r.PostForm.Get("refresh_token"), r.PostForm.Get("resource"), r.PostForm.Get("scope"))
+	} else {
+		grant, err = s.ExchangeAgentCode(ctx, client, r.PostForm.Get("code"), r.PostForm.Get("redirect_uri"), r.PostForm.Get("code_verifier"), r.PostForm.Get("resource"))
+	}
+	if errors.Is(err, ErrFederationReplay) {
+		// 使い回しを見つけて接続を止めた。クライアントやトークンは出さない
+		a.f.logger.Warn("auth agent token reused", web.RequestIDAttr(w))
+	}
+	if errors.Is(err, errAgentScope) {
+		oauthError(w, http.StatusBadRequest, "invalid_scope")
+		return
+	} else if errors.Is(err, ErrFederationInvalid) || errors.Is(err, ErrFederationReplay) {
 		oauthError(w, http.StatusBadRequest, "invalid_grant")
 		return
 	} else if errors.Is(err, ErrFederationBusy) {
@@ -447,5 +470,6 @@ func (a *agentAuth) token(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	federation.JSON(w, http.StatusOK, map[string]any{
 		"access_token": grant.Token, "token_type": "Bearer", "scope": grant.Scope, "expires_in": grant.ExpiresIn,
+		"refresh_token": grant.Refresh,
 	})
 }
