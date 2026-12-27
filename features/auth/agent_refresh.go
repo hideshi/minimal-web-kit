@@ -151,8 +151,8 @@ func (s *FederationStore) issueAgent(ctx context.Context, c agentConnection, sco
 }
 
 // RefreshAgentToken は、更新トークンを新しい組に換えます。更新トークンは1回だけ使え、使用済みのものが届いたら、盗まれたと
-// みなして接続のトークンを全て消します。ただし、使ってから agentRefreshGrace の内は、応答が届かなかった送り直しとして
-// 新しい組を返し、先に返した更新トークンを使用済みにします（生きた更新トークンは常に1つ）。
+// みなして接続のトークンを全て消します。ただし、使ってから agentRefreshGrace の内は、応答が届かなかった送り直しか
+// 同時の更新として、新しい組をもう1つ返します。並んだ組は、どれか1つを更新に使った時点で、残りが使えなくなります。
 // クライアント・接続先・権限が違う要求では何も変えません。resource は省けて（接続の値を使う）、scope は狭めることだけができます。
 // 不変条件: AUTH-INV-35
 func (s *FederationStore) RefreshAgentToken(ctx context.Context, clientID, refresh, resource, scope string) (AgentGrant, error) {
@@ -198,20 +198,10 @@ func (s *FederationStore) RefreshAgentToken(ctx context.Context, clientID, refre
 		if held >= agentMaxTokens {
 			return ErrFederationBusy
 		}
-		until := now.Add(agentRefreshGrace).Unix()
-		if consumed > 0 {
-			// 送り直し。先に返した更新トークンは、猶予なしの使用済みにする
-			if _, err := x.ExecContext(ctx, "UPDATE auth_agent_refresh_tokens SET consumed_at = ? WHERE request_id = ? AND consumed_at = 0", now.Unix(), c.id); err != nil {
+		if consumed == 0 {
+			if err := s.consumeAgentRefresh(ctx, c.id, refresh, now); err != nil {
 				return err
 			}
-		} else {
-			update, err := x.ExecContext(ctx, "UPDATE auth_agent_refresh_tokens SET consumed_at = ?, grace_until = ? WHERE token_hash = ? AND consumed_at = 0", now.Unix(), until, hashToken(refresh))
-			if err := affectedOne(update, err, ErrFederationInvalid); err != nil {
-				return err
-			}
-		}
-		if _, err := x.ExecContext(ctx, "UPDATE auth_agent_tokens SET expires_at = MIN(expires_at, ?) WHERE request_id = ?", until, c.id); err != nil {
-			return err
 		}
 		grant, err = s.issueAgent(ctx, c, kept, now)
 		return err
@@ -220,6 +210,23 @@ func (s *FederationStore) RefreshAgentToken(ctx context.Context, clientID, refre
 		return AgentGrant{}, err
 	}
 	return grant, nil
+}
+
+// consumeAgentRefresh は、更新トークンを使用済みにし、並んで生きているほかの更新トークンも、猶予なしの使用済みにします。
+// 前のアクセストークンは agentRefreshGrace だけ残します。
+// 不変条件: AUTH-INV-35
+func (s *FederationStore) consumeAgentRefresh(ctx context.Context, id, refresh string, now time.Time) error {
+	x := s.executor(ctx)
+	until := now.Add(agentRefreshGrace).Unix()
+	res, err := x.ExecContext(ctx, "UPDATE auth_agent_refresh_tokens SET consumed_at = ?, grace_until = ? WHERE token_hash = ? AND consumed_at = 0", now.Unix(), until, hashToken(refresh))
+	if err := affectedOne(res, err, ErrFederationInvalid); err != nil {
+		return err
+	}
+	if _, err := x.ExecContext(ctx, "UPDATE auth_agent_refresh_tokens SET consumed_at = ? WHERE request_id = ? AND consumed_at = 0", now.Unix(), id); err != nil {
+		return err
+	}
+	_, err = x.ExecContext(ctx, "UPDATE auth_agent_tokens SET expires_at = MIN(expires_at, ?) WHERE request_id = ?", until, id)
+	return err
 }
 
 // narrowScope は、asked が granted の一部なら、granted の順にそろえて返します。違えば空です。

@@ -105,32 +105,84 @@ func TestAgentRefresh_ReuseStopsTheConnection(t *testing.T) {
 	a.mustRefresh(t, other.Refresh)
 }
 
-// TestAgentRefresh_LostResponse は、応答が届かずに同じ更新トークンを送り直したとき、猶予の内なら新しい組を返し、
-// 生きた更新トークンは常に1つで、置き換えた側が使われたら接続を止めることを確かめます。
+// TestAgentRefresh_SentTwice は、応答が届かなかった送り直しや同時の更新で、同じ更新トークンが2回届いても、クライアントが
+// どちらの組を残したかによらず接続が続き、並んだもう一方は、片方を使った後に使われたら接続を止めることを確かめます。
 // 不変条件: AUTH-INV-35
-func TestAgentRefresh_LostResponse(t *testing.T) {
+func TestAgentRefresh_SentTwice(t *testing.T) {
+	for name, keepFirst := range map[string]bool{"first": true, "second": false} {
+		t.Run(name, func(t *testing.T) {
+			a := newAgentFixture(t)
+			start := time.Now()
+			a.at(start, 0)
+			code, _ := a.issue(t, "mcp:read")
+			g := a.exchange(t, code)
+			kept := a.mustRefresh(t, g.Refresh)
+			a.at(start, agentRefreshGrace-time.Second)
+			dropped := a.mustRefresh(t, g.Refresh)
+			if !keepFirst {
+				kept, dropped = dropped, kept
+			}
+			a.at(start, time.Hour)
+			if !a.valid(kept.Token) {
+				t.Fatal("the kept access token must last")
+			}
+			next := a.mustRefresh(t, kept.Refresh)
+			// 並んだ側には猶予が無い
+			if _, err := a.refresh(dropped.Refresh); !errors.Is(err, ErrFederationReplay) {
+				t.Fatal(err)
+			}
+			if a.valid(next.Token) || a.valid(dropped.Token) {
+				t.Fatal("the connection must stop")
+			}
+		})
+	}
+}
+
+// TestAgentRefresh_GraceIsNotExtended は、送り直しても猶予が最初の使用から延びないことを確かめます。
+// 不変条件: AUTH-INV-35
+func TestAgentRefresh_GraceIsNotExtended(t *testing.T) {
 	a := newAgentFixture(t)
 	start := time.Now()
 	a.at(start, 0)
 	code, _ := a.issue(t, "mcp:read")
 	g := a.exchange(t, code)
-	lost := a.mustRefresh(t, g.Refresh)
+	a.mustRefresh(t, g.Refresh)
 	a.at(start, agentRefreshGrace-time.Second)
-	got := a.mustRefresh(t, g.Refresh)
-	if !a.valid(got.Token) {
-		t.Fatal("the retry must return a working token")
-	}
-	var live int
-	if err := a.fx.db.QueryRow("SELECT COUNT(*) FROM auth_agent_refresh_tokens WHERE consumed_at = 0").Scan(&live); err != nil || live != 1 {
-		t.Fatal(live, err)
-	}
-	// 置き換えた側には猶予が無い
-	if _, err := a.refresh(lost.Refresh); !errors.Is(err, ErrFederationReplay) {
+	a.mustRefresh(t, g.Refresh)
+	a.at(start, agentRefreshGrace)
+	if _, err := a.refresh(g.Refresh); !errors.Is(err, ErrFederationReplay) {
 		t.Fatal(err)
 	}
-	if a.valid(got.Token) {
-		t.Fatal("the connection must stop")
+}
+
+// TestAgentRefresh_Concurrent は、同じ更新トークンが同時に届いても全てに使える組を返し、1つを使うと生きた値が1つに戻ることを確かめます。
+// 不変条件: AUTH-INV-35
+func TestAgentRefresh_Concurrent(t *testing.T) {
+	a := newAgentFixture(t)
+	code, _ := a.issue(t, "mcp:read")
+	g := a.exchange(t, code)
+	const n = 4
+	type result struct {
+		grant AgentGrant
+		err   error
 	}
+	results := make(chan result, n)
+	for range n {
+		go func() {
+			next, err := a.refresh(g.Refresh)
+			results <- result{next, err}
+		}()
+	}
+	var last AgentGrant
+	for range n {
+		r := <-results
+		if r.err != nil || !a.valid(r.grant.Token) {
+			t.Fatal(r.err)
+		}
+		last = r.grant
+	}
+	a.mustRefresh(t, last.Refresh)
+	assertRows(t, a.fx.db, "SELECT COUNT(*) FROM auth_agent_refresh_tokens WHERE consumed_at = 0", 1)
 }
 
 // TestAgentRefresh_Bound は、クライアント・接続先・権限の不一致では何も変えず、権限は狭めることだけができることを確かめます。
@@ -239,6 +291,17 @@ func TestAgentRefresh_StopsWithTheLogin(t *testing.T) {
 			exec(t, a, "UPDATE auth_accounts SET webauthn_user_id = randomblob(32) WHERE id = ?")
 		},
 		"delete account": func(t *testing.T, a *agentFixture, _ string) { exec(t, a, "DELETE FROM auth_accounts WHERE id = ?") },
+		"copied key": func(t *testing.T, a *agentFixture, _ string) {
+			if err := newAdminStore(a.fx.db, time.Now).addCredential(ctx, a.account, testCredential("copied"), "PC"); err != nil {
+				t.Fatal(err)
+			}
+			exec(t, a, "UPDATE auth_credentials SET disabled_at = 1 WHERE account_id = ?")
+		},
+		"reset schema": func(t *testing.T, a *agentFixture, _ string) {
+			if err := ResetSchema(ctx, a.fx.db); err != nil {
+				t.Fatal(err)
+			}
+		},
 		"code replay": func(t *testing.T, a *agentFixture, code string) {
 			if _, err := a.store.ExchangeAgentCode(ctx, a.client.ID, code, agentRedirect, agentVerifier, agentResource); !errors.Is(err, ErrFederationReplay) {
 				t.Fatal(err)

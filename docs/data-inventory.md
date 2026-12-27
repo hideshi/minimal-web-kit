@@ -266,7 +266,7 @@ AIエージェントの更新トークン。不透明な乱数のハッシュだ
 | `request_id` | TEXT | NO | 接続の識別 | 同上 | `auth_agent_requests.request_id`（ON DELETE CASCADE） |
 | `created_at` | INTEGER | NO | 発行の記録と、最も古い接続の判定 | 同上 | UNIXエポック秒 |
 | `consumed_at` | INTEGER | NO | 一回限りの消費と、使い回しの検出 | 同上 | UNIXエポック秒。未使用は0 |
-| `grace_until` | INTEGER | NO | 送り直しを受け付ける終わりの時刻 | 同上 | UNIXエポック秒。使ってから1分。猶予なしは0 |
+| `grace_until` | INTEGER | NO | 送り直しを受け付ける終わりの時刻 | 同上 | UNIXエポック秒。使ってから1分。猶予なしと未使用は0 |
 
 ### Cookie: `admin_session`
 - 管理者セッションの生トークン。`Path=/admin`、HttpOnly、`SameSite=Strict`、`AUTH_ORIGIN` がhttpsならSecure。
