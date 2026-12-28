@@ -391,7 +391,7 @@ func (f *Feature) warnLPLines(ctx context.Context) error {
 	if err != nil || len(ids) == 0 {
 		return err
 	}
-	f.logger.Warn("pages render LP parts (hero, buttons, cards, FAQ, news, contact, quote, banner, steps, contents, heading anchors, #links); if a page was written before these parts existed, check it and escape the colon (ボタン\\:) or the anchor ({\\#name}) to keep a line as text", slog.Any("page_ids", ids))
+	f.logger.Warn("pages render LP parts (hero, buttons, cards, FAQ, news, contact, quote, banner, steps, contents, video, heading anchors, #links); if a page was written before these parts existed, check it and escape the colon (ボタン\\:) or the anchor ({\\#name}) to keep a line as text", slog.Any("page_ids", ids))
 	return nil
 }
 
@@ -431,7 +431,7 @@ func (f *Feature) ogImagePath(p Page) string {
 // 不変条件: PAGES-INV-14
 func (f *Feature) addOGImage(data map[string]any, p Page, doc richtext.Doc) {
 	for _, b := range doc.Blocks {
-		if b.Kind == "image" {
+		if b.File != "" { // 独立した画像か、動画のサムネイル
 			if b.Src != "" {
 				data["OGImagePath"], data["OGImageAlt"], data["OGImageWidth"], data["OGImageHeight"] = b.Src, b.Alt, b.Width, b.Height
 				return

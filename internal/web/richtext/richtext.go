@@ -64,7 +64,7 @@ type Block struct {
 	Head    [][]Inline // 表の見出しの行のセル
 	Rows    [][][]Inline
 	Alt     string // 画像の説明
-	File    string // 画像のファイル名（<id>.<ext>）。URLは描く側が決める
+	File    string // 画像（"image"）と動画のサムネイルのファイル名（<id>.<ext>）。ほかは空。URLは描く側が決める
 	Src     string // 描くURL。空なら説明の文字として描く（ResolveImages）
 	Width   int
 	Height  int
@@ -92,6 +92,9 @@ type Block struct {
 
 	// ---- リンクのプレビュー（docs/richtext.md 2.5節。ParseForPages だけ） ----
 	Links []LinkPreview // リンクのプレビューの並び（"links"）
+
+	// 動画（"video"。docs/richtext.md 2.6節。ParseForPages だけ）は、Cards[0] に見出しと説明、File・Alt 等に
+	// サムネイル（無ければ File が空）、Buttons にボタン（1つまで）を持つ。
 }
 
 // LinkPreview は、リンクのプレビュー1件です。読む処理は URL だけを入れ、ほかは描く側（固定ページ）が保存した結果から入れます。
@@ -228,12 +231,12 @@ func rejectedDescRune(r rune) bool {
 	return false
 }
 
-// Images は、本文の画像のファイル名を、重ねずに出てくる順で返します。
+// Images は、本文の画像（動画のサムネイルを含む）のファイル名を、重ねずに出てくる順で返します。
 func (d Doc) Images() []string {
 	seen := map[string]bool{}
 	var out []string
 	for _, b := range d.Blocks {
-		if b.Kind == "image" && !seen[b.File] {
+		if b.File != "" && !seen[b.File] {
 			seen[b.File] = true
 			out = append(out, b.File)
 		}
@@ -245,7 +248,7 @@ func (d Doc) Images() []string {
 func (d Doc) ResolveImages(resolve func(file string) (src string, width, height int, ok bool)) {
 	for i := range d.Blocks {
 		b := &d.Blocks[i]
-		if b.Kind != "image" {
+		if b.File == "" {
 			continue
 		}
 		if src, w, h, ok := resolve(b.File); ok {
@@ -385,15 +388,24 @@ func parse(body string, images, lp bool) (Doc, error) {
 			doc.Blocks = append(doc.Blocks, b)
 			i = next - 1
 		case isImage:
-			closeBlock()
 			if imageCount++; imageCount > MaxImages {
 				return Doc{}, LimitError{fmt.Sprintf("more than %d images", MaxImages)}
 			}
+			// 動画の直後の1つ目の画像は、サムネイルにする（ボタンより後の画像は、独立した画像のまま）
+			if cur != nil && cur.Kind == "video" && cur.File == "" && len(cur.Buttons) == 0 {
+				cur.Alt, cur.File = alt, file
+				continue
+			}
+			closeBlock()
 			doc.Blocks = append(doc.Blocks, Block{Kind: "image", Alt: alt, File: file})
 		case isHero:
 			closeBlock()
 			cur = &Block{Kind: "hero", Inlines: heroLead}
 		case isButton:
+			if cur != nil && cur.Kind == "video" && len(cur.Buttons) == 0 {
+				cur.Buttons = []Inline{button}
+				continue
+			}
 			// ヒーロー・帯の直後か、ボタンの並びの途中なら続ける。上限を超えたら新しい並びを始める（入力を捨てない）
 			if cur == nil || (cur.Kind != "hero" && cur.Kind != "buttons" && cur.Kind != "cta") || len(cur.Buttons) >= MaxButtons {
 				closeBlock()
@@ -423,6 +435,9 @@ func parse(body string, images, lp bool) (Doc, error) {
 		case part.kind == "cta":
 			closeBlock()
 			cur = &Block{Kind: "cta", Heading: heading(), Cards: []Card{part.card}}
+		case part.kind == "video":
+			closeBlock()
+			cur = &Block{Kind: "video", Heading: heading(), Cards: []Card{part.card}}
 		case part.kind != "":
 			closeBlock()
 			b := part.block
@@ -598,15 +613,16 @@ const (
 	ctaPrefix      = "帯: "
 	stepPrefix     = "手順: "
 	tocPrefix      = "目次: "
+	videoPrefix    = "動画: "
 	// anchorPrefix は、見出しの飛び先の id の接頭辞です。キットのテンプレートの id は、これで始めません（PAGES-INV-19）。
 	anchorPrefix = "sec-"
 )
 
 // HomePrefixes は、トップページ等の部品の行の前置きです（起動時の警告と、移行の道具の逃がしに使う）。
-var HomePrefixes = []string{questionPrefix, answerPrefix, newsPrefix, contactPrefix, quotePrefix, ctaPrefix, stepPrefix, tocPrefix}
+var HomePrefixes = []string{questionPrefix, answerPrefix, newsPrefix, contactPrefix, quotePrefix, ctaPrefix, stepPrefix, tocPrefix, videoPrefix}
 
 // homePart は、トップページ等の部品の行を読んだ結果です。kind が空なら当たらない（段落等）。
-// "faq"・"steps"・"cta" は並びに足すので card を、ほかは1行で閉じるので block を使う。
+// "faq"・"steps"・"cta"・"video" は後の行を足すので card を、ほかは1行で閉じるので block を使う。
 type homePart struct {
 	kind  string
 	card  Card
@@ -669,6 +685,13 @@ func homeLine(line, next string, hasToc bool) homePart {
 		}
 		// 題名は見出しに描くので、リンクを読まず文字にする（強調は読む）
 		return homePart{kind: kind, card: Card{Title: readInlines(noLinks(title), true), Body: readInlines(body, true)}}
+	case strings.HasPrefix(line, videoPrefix):
+		title, body, ok := splitPair(lex(line[len(videoPrefix):]))
+		if !ok {
+			return homePart{}
+		}
+		// 枠の全体を1つのリンクにするので、見出しも説明もリンクを読まず文字にする（強調は読む）
+		return homePart{kind: "video", card: Card{Title: readInlines(noLinks(title), true), Body: readInlines(noLinks(body), true)}}
 	case strings.HasPrefix(line, tocPrefix) && !hasToc:
 		ts := trimTokens(lex(line[len(tocPrefix):]))
 		if len(ts) == 0 {

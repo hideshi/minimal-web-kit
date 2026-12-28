@@ -144,7 +144,7 @@ func escapeLineStart(line string) string {
 	case strings.HasPrefix(line, "表: "):
 		return "表\\:" + line[len("表:"):]
 	}
-	// 固定ページの部品の行（docs/richtext.md 2.2節・2.3節）の前置きも、コロンを逃がして段落の行にする
+	// 固定ページの部品の行（docs/richtext.md 2.2節・2.3節・2.5節・2.6節）の前置きも、コロンを逃がして段落の行にする
 	for _, prefix := range pagePrefixes {
 		if strings.HasPrefix(line, prefix+": ") {
 			return prefix + "\\:" + line[len(prefix+":"):]
@@ -154,7 +154,7 @@ func escapeLineStart(line string) string {
 }
 
 // pagePrefixes は、固定ページの本文で部品として読まれる行の前置き（コロンの前）です。
-var pagePrefixes = []string{"ヒーロー", "ボタン", "カード", "質問", "答え", "お知らせ", "お問い合わせ", "引用", "帯", "手順", "目次", "リンク"}
+var pagePrefixes = []string{"ヒーロー", "ボタン", "カード", "質問", "答え", "お知らせ", "お問い合わせ", "引用", "帯", "手順", "目次", "リンク", "動画"}
 
 // anchorEnd は、見出しの末尾の飛び先の指定の形です（docs/richtext.md 2.4節。名前の形は問わず、広めに逃がす）。
 var anchorEnd = regexp.MustCompile(` \{#([^{}]*)\}$`)
