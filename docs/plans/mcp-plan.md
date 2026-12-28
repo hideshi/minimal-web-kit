@@ -1,6 +1,6 @@
 # MCP対応の計画
 
-状態: 実装済み（2026-10-31）。今の仕様は `docs/domain/mcp.md`。完成のレビューと実クライアントの確認の前。
+状態: 実装済み（2026-10-31）。今の仕様は `docs/domain/mcp.md`。接続の自動更新は [mcp-refresh-plan.md](mcp-refresh-plan.md)。完成のレビューと実クライアントの確認の前。
 
 ## 目的
 

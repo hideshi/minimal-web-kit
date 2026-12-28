@@ -22,11 +22,12 @@ import (
 const (
 	agentRequestTTL = 5 * time.Minute
 	agentCodeTTL    = time.Minute
-	// agentTokenTTL は固定の期限です。更新の手段は持たず、切れたら利用者が認可し直します。
+	// agentTokenTTL は、アクセストークンの固定の期限です。切れたら、クライアントが更新トークンで取り直します（agent_refresh.go）。
 	agentTokenTTL = 8 * time.Hour
-	// 未完了の認可要求と、1つの利用許可で同時に持てるトークンの上限。
+	// 未完了の認可要求の上限。
 	agentMaxRequests = 256
-	agentMaxTokens   = 16
+	// 1つの利用許可で同時に持てる接続と、1つの接続で同時に持てるアクセストークンの上限。
+	agentMaxTokens = 16
 )
 
 // AgentRequest は、エージェントの認可要求です。state はログに出しません。
@@ -295,100 +296,50 @@ func (s *FederationStore) ApproveAgent(ctx context.Context, requestID, sessionTo
 
 // AgentGrant は、発行したトークンの内容です。
 type AgentGrant struct {
-	Token, Scope string
-	ExpiresIn    int64
+	Token, Refresh, Scope string
+	ExpiresIn             int64
 }
 
-// ExchangeAgentCode は、コードをアクセストークンに換えます。クライアント・戻り先・resource・PKCEがすべて一致してはじめて、
+// ExchangeAgentCode は、コードをアクセストークンと更新トークンに換えます。クライアント・戻り先・resource・PKCEがすべて一致してはじめて、
 // コードの状態を見ます。公開クライアントの client_id は秘密ではないので、不一致の要求では何も変えません。
 // 一致したうえでの再利用は、そのコードから発行したトークンを取り消し、利用許可の世代は進めません（AUTH-INV-22）。
 func (s *FederationStore) ExchangeAgentCode(ctx context.Context, clientID, code, redirect, verifier, resource string) (AgentGrant, error) {
 	var grant AgentGrant
-	token, err := newToken()
-	if err != nil {
-		return grant, err
-	}
-	err = s.Atomic(ctx, func(ctx context.Context) error {
+	err := s.Atomic(ctx, func(ctx context.Context) error {
 		x := s.executor(ctx)
-		var id, client, stored, challenge, res, scope, subject string
-		var e federation.Epochs
-		var codeExpires, consumed int64
-		var target sql.NullString
-		var targetClient, targetGrant sql.NullInt64
-		err := x.QueryRowContext(ctx,
-			`SELECT request_id, client_id, redirect_uri, challenge, resource, scope, sub, account_epoch, client_epoch, grant_epoch, code_expires_at, consumed_at,
-			 target_client_id, target_client_epoch, target_grant_epoch
-			 FROM auth_agent_requests WHERE code_hash = ?`, hashToken(code)).
-			Scan(&id, &client, &stored, &challenge, &res, &scope, &subject, &e.Account, &e.Client, &e.Grant, &codeExpires, &consumed,
-				&target, &targetClient, &targetGrant)
-		if errors.Is(err, sql.ErrNoRows) {
-			return ErrFederationInvalid
-		} else if err != nil {
+		c, err := s.agentConnection(ctx, "code_hash", code)
+		if err != nil {
 			return err
 		}
 		sum := sha256.Sum256([]byte(verifier))
 		computed := base64.RawURLEncoding.EncodeToString(sum[:])
-		if len(verifier) < 43 || len(verifier) > 128 || client != clientID || stored != redirect || res != resource ||
-			subtle.ConstantTimeCompare([]byte(computed), []byte(challenge)) != 1 {
+		if len(verifier) < 43 || len(verifier) > 128 || c.client != clientID || c.redirect != redirect || c.resource != resource ||
+			subtle.ConstantTimeCompare([]byte(computed), []byte(c.challenge)) != 1 {
 			return ErrFederationInvalid
 		}
 		now := s.now()
-		if consumed > 0 {
-			if _, err := x.ExecContext(ctx, "DELETE FROM auth_agent_tokens WHERE request_id = ?", id); err != nil {
-				return err
-			}
-			return ErrFederationReplay
+		if c.consumed > 0 {
+			return s.stopAgentConnection(ctx, c.id)
 		}
-		if codeExpires <= now.Unix() {
+		if c.codeExpires <= now.Unix() {
 			return ErrFederationInvalid
 		}
-		epochs, err := s.Epochs(ctx, clientID, subject)
-		if errors.Is(err, sql.ErrNoRows) || (err == nil && epochs != e) {
-			return ErrFederationInvalid
-		} else if err != nil {
+		if err := s.checkAgentConnection(ctx, c); err != nil {
 			return err
 		}
-		// 対象の連携先があれば、今も有効で agent_resource が一致し、固定した世代が今の値と同じこと（AUTH-INV-32）
-		var tokenTarget, tokenClient, tokenGrant any
-		if target.Valid {
-			te, err := s.targetEpochs(ctx, target.String, res, subject)
-			if errors.Is(err, sql.ErrNoRows) {
-				return ErrFederationInvalid
-			} else if err != nil {
-				return err
-			}
-			if !targetClient.Valid || !targetGrant.Valid || te.Client != targetClient.Int64 || te.Grant != targetGrant.Int64 {
-				return ErrFederationInvalid
-			}
-			tokenTarget, tokenClient, tokenGrant = target.String, targetClient.Int64, targetGrant.Int64
-		}
-		if _, err := x.ExecContext(ctx, "DELETE FROM auth_agent_tokens WHERE client_id = ? AND sub = ? AND expires_at <= ?", clientID, subject, now.Unix()); err != nil {
+		if err := s.makeRoomForAgent(ctx, c, now); err != nil {
 			return err
 		}
-		var held int
-		if err := x.QueryRowContext(ctx, "SELECT COUNT(*) FROM auth_agent_tokens WHERE client_id = ? AND sub = ?", clientID, subject).Scan(&held); err != nil {
-			return err
-		}
-		if held >= agentMaxTokens {
-			return ErrFederationBusy
-		}
-		// 消費の記録は、再利用を検出できるよう、トークンの期限まで残す
+		// 消費の記録は、コードの再利用を検出できるよう、接続が終わるまで残す（期限は issueAgent が決める）。
+		// state は、クライアントへ返した後は使わないので消す
 		update, err := x.ExecContext(ctx,
-			"UPDATE auth_agent_requests SET consumed_at = ?, expires_at = ? WHERE request_id = ? AND consumed_at = 0",
-			now.Unix(), now.Add(agentTokenTTL).Unix(), id)
+			"UPDATE auth_agent_requests SET consumed_at = ?, state = '' WHERE request_id = ? AND consumed_at = 0", now.Unix(), c.id)
 		if err := affectedOne(update, err, ErrFederationInvalid); err != nil {
 			return err
 		}
-		if _, err := x.ExecContext(ctx,
-			`INSERT INTO auth_agent_tokens (token_hash, request_id, client_id, sub, resource, scope, account_epoch, client_epoch, grant_epoch, created_at, expires_at,
-			 target_client_id, target_client_epoch, target_grant_epoch)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			hashToken(token), id, clientID, subject, res, scope, e.Account, e.Client, e.Grant, now.Unix(), now.Add(agentTokenTTL).Unix(),
-			tokenTarget, tokenClient, tokenGrant); err != nil {
-			return err
-		}
-		grant = AgentGrant{Token: token, Scope: scope, ExpiresIn: int64(agentTokenTTL.Seconds())}
-		return nil
+		c.consumed = now.Unix()
+		grant, err = s.issueAgent(ctx, c, c.scope, now)
+		return err
 	})
 	if err != nil {
 		return AgentGrant{}, err
@@ -444,7 +395,7 @@ func (s *FederationStore) RevokeAgentToken(ctx context.Context, token string) er
 	return err
 }
 
-// purgeAgent は、期限切れの要求とトークンを消します。
+// purgeAgent は、期限切れの要求とトークンを消します。更新トークンは要求と一緒に消えます。
 func purgeAgent(ctx context.Context, db *sql.DB, now time.Time) error {
 	for _, q := range []string{"DELETE FROM auth_agent_requests WHERE expires_at <= ?", "DELETE FROM auth_agent_tokens WHERE expires_at <= ?"} {
 		if _, err := db.ExecContext(ctx, q, now.Unix()); err != nil {

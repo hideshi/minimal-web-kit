@@ -180,6 +180,19 @@ CREATE TABLE IF NOT EXISTS auth_agent_tokens (
 
 CREATE INDEX IF NOT EXISTS idx_auth_agent_tokens_grant ON auth_agent_tokens(client_id, sub);
 
+-- エージェントの更新トークン。1つの接続（承認した要求）につながり、本人・権限・接続先・世代は要求の行の値を使う。
+-- 要求の行が消えると一緒に消えるので、停止・取り消し・削除の経路を別に持たない（AUTH-INV-35）。
+-- 使用済みの行は、使い回しを見分けるために、接続が終わるまで残す。
+CREATE TABLE IF NOT EXISTS auth_agent_refresh_tokens (
+    token_hash TEXT PRIMARY KEY,
+    request_id TEXT NOT NULL REFERENCES auth_agent_requests(request_id) ON DELETE CASCADE,
+    created_at INTEGER NOT NULL,
+    consumed_at INTEGER NOT NULL DEFAULT 0,
+    grace_until INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_auth_agent_refresh_tokens_request ON auth_agent_refresh_tokens(request_id);
+
 -- 停止・鍵のリセット・削除・複製の疑いでは、エージェントの要求とトークンも同じトランザクションで消す（AUTH-INV-17）。
 CREATE TRIGGER IF NOT EXISTS auth_agent_stop AFTER UPDATE OF disabled_at ON auth_accounts
 WHEN OLD.disabled_at IS NULL AND NEW.disabled_at IS NOT NULL

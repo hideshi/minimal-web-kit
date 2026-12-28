@@ -27,6 +27,7 @@
 <p><strong>自分のclaude.aiで、今この接続を始めたときだけ許可してください。</strong>ほかの人から届いたリンクで開いた場合に許可すると、その人のclaude.aiから、あなたの権限で操作されるおそれがあります。</p>
 {{end}}
 <p>書き込みのたびに、AIエージェントの画面でも確認を求めます。</p>
+<p>許可すると、接続は自動で更新され、最長で90日続きます。30日使わなければ切れます。途中で止めるときは、システム管理者が「MCPの設定」で止めます。</p>
 <form method="post" action="/admin/agent/approve">
   <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
   <input type="hidden" name="request_id" value="{{.RequestID}}">

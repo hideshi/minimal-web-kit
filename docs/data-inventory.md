@@ -217,12 +217,12 @@ AIエージェントの進行中の認可要求とコード。OIDCのログイ�
 
 | 列名 | 型 | NULL許可 | 保存目的 | 保持期間 | 備考 |
 |---|---|---|---|---|---|
-| `request_id` | TEXT | NO | 要求の識別 | 未完了は5分。消費済みは8時間 | 256ビットの乱数 |
+| `request_id` | TEXT | NO | 要求の識別 | 未完了は5分。消費済みは接続が終わるまで（最後の更新から30日、許可から最長90日） | 256ビットの乱数 |
 | `flow_hash` | TEXT | NO | ブラウザとの結びつけ | 同上 | Cookie `agent_flow` のSHA-256 |
 | `client_id` | TEXT | NO | 要求元のクライアント | 同上 | `auth_agent_clients.client_id` |
 | `redirect_uri` | TEXT | NO | 戻り先 | 同上 | ポートを含む実際の値 |
-| `state` | TEXT | NO | クライアントへの返送 | 同上 | クライアントが発行した一時的な値。ログに出さない |
-| `challenge` | TEXT | NO | PKCEの検査 | 同上 | S256の値 |
+| `state` | TEXT | NO | クライアントへの返送 | 完了まで（消費のときに空にする） | クライアントが発行した一時的な値。ログに出さない |
+| `challenge` | TEXT | NO | PKCEの検査 | `request_id` と同じ | S256の値 |
 | `resource` | TEXT | NO | 接続先の固定 | 同上 | RFC 8707の値 |
 | `scope` | TEXT | NO | 権限の固定 | 同上 | 空白区切り |
 | `sub` | TEXT | NO | 本人の固定 | 同上 | 本人の確認の前は空文字 |
@@ -242,7 +242,7 @@ AIエージェントのアクセストークン。不透明な乱数のハッシ
 
 | 列名 | 型 | NULL許可 | 保存目的 | 保持期間 | 備考 |
 |---|---|---|---|---|---|
-| `token_hash` | TEXT | NO | トークンの照合 | 発行から8時間 | SHA-256のみ。生の値は保存しない |
+| `token_hash` | TEXT | NO | トークンの照合 | 発行から8時間（更新した後は1分） | SHA-256のみ。生の値は保存しない |
 | `request_id` | TEXT | NO | コードの再利用の検出時の取り消し | 同上 | `auth_agent_requests.request_id` |
 | `client_id` | TEXT | NO | 発行先のクライアント | 同上 | `auth_agent_clients.client_id` |
 | `sub` | TEXT | NO | 本人の固定 | 同上 | `auth_federated_subjects.sub` |
@@ -256,6 +256,17 @@ AIエージェントのアクセストークン。不透明な乱数のハッシ
 | `target_client_id` | TEXT | YES | 接続先が連携先のMCPのとき、その連携先の固定 | 同上。連携先の削除で消える | `auth_oidc_clients.client_id`（ON DELETE CASCADE）。このシステムのMCPならNULL |
 | `target_client_epoch` | INTEGER | YES | 発行の時点の連携先の世代の固定（照会のたびに比べる） | 同上 | 3つともNULLか、3つとも値を持つ（CHECK） |
 | `target_grant_epoch` | INTEGER | YES | 発行の時点の、本人の連携先への利用許可の世代の固定 | 同上 | 同上 |
+
+### テーブル: `auth_agent_refresh_tokens`
+AIエージェントの更新トークン。不透明な乱数のハッシュだけを保存します。本人・権限・接続先・世代は `auth_agent_requests` の行の値を使い、その行と一緒に消えます。
+
+| 列名 | 型 | NULL許可 | 保存目的 | 保持期間 | 備考 |
+|---|---|---|---|---|---|
+| `token_hash` | TEXT | NO | トークンの照合 | 接続が終わるまで（最後の更新から30日、許可から最長90日） | SHA-256のみ。生の値は保存しない |
+| `request_id` | TEXT | NO | 接続の識別 | 同上 | `auth_agent_requests.request_id`（ON DELETE CASCADE） |
+| `created_at` | INTEGER | NO | 発行の記録と、最も古い接続の判定 | 同上 | UNIXエポック秒 |
+| `consumed_at` | INTEGER | NO | 一回限りの消費と、使い回しの検出 | 同上 | UNIXエポック秒。未使用は0 |
+| `grace_until` | INTEGER | NO | 送り直しを受け付ける終わりの時刻 | 同上 | UNIXエポック秒。使ってから1分。猶予なしと未使用は0 |
 
 ### Cookie: `admin_session`
 - 管理者セッションの生トークン。`Path=/admin`、HttpOnly、`SameSite=Strict`、`AUTH_ORIGIN` がhttpsならSecure。

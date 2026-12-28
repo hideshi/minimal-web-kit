@@ -346,7 +346,7 @@ func ResetSchema(ctx context.Context, db *sql.DB) error {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	for _, t := range []string{"auth_agent_tokens", "auth_agent_requests", "auth_agent_clients", "auth_oidc_requests", "auth_oidc_client_secrets", "auth_oidc_grants", "auth_oidc_clients", "auth_federated_subjects", "auth_setup_tokens", "auth_sessions", "auth_credentials", "auth_settings", "auth_accounts"} {
+	for _, t := range []string{"auth_agent_refresh_tokens", "auth_agent_tokens", "auth_agent_requests", "auth_agent_clients", "auth_oidc_requests", "auth_oidc_client_secrets", "auth_oidc_grants", "auth_oidc_clients", "auth_federated_subjects", "auth_setup_tokens", "auth_sessions", "auth_credentials", "auth_settings", "auth_accounts"} {
 		if _, err := tx.ExecContext(ctx, "DROP TABLE IF EXISTS "+t); err != nil {
 			return err
 		}
