@@ -598,6 +598,7 @@ OwnerIDはブラウザ単位の無記名の識別子で、セッション発行�
 │   ├── ui-guidelines.md    # 動きのあるUIの作り方（標準の要素 → htmx → 素のJS）
 │   └── data-inventory.md   # 取得・保存データ台帳
 ├── LICENSE                # Apache License 2.0
+├── CONTRIBUTING.md        # 不具合の報告とPull Requestの出し方
 ├── SECURITY.md            # 脆弱性の報告窓口
 ├── Makefile               # 起動・ビルド・検査・同梱機能の切り替え・システム管理者の登録URL発行
 ├── cmd/
@@ -640,6 +641,10 @@ OwnerIDはブラウザ単位の無記名の識別子で、セッション発行�
 └── test/                  # 依存・テンプレート・台帳・SQL・ログ等の検査
     └── browser/           # ブラウザでの操作と実測（別モジュール。make test-ui）
 ```
+
+## 不具合の報告とPull Request
+
+不具合の報告や修正のPull Requestは、どなたからでも受け付けます。報告に書くことと、出す前に通すテストは [CONTRIBUTING.md](CONTRIBUTING.md) にあります。
 
 ## 脆弱性の報告
 
