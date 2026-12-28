@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strings"
 	"text/template/parse"
+	"time"
 )
 
 // assetVersionLen は、版に使う SHA-256 の16進の桁数です。
@@ -46,12 +47,34 @@ const themeAsset = "css/theme.css"
 
 // themeStylesheet は、テーマの CSS があれば版付きの URL を、無ければ空の文字を返します。static-head が style.css の後に読み込みます。
 // asset は実行しない分岐の中でも実在を確かめるため、任意のファイルには使えません。
-func themeStylesheet() string {
-	u, err := AssetURL(themeAsset)
+func themeStylesheet() string { return OptionalAssetURL(themeAsset) }
+
+// OptionalAssetURL は、サイトが任意で置くファイルの版付きの URL を返します。無ければ空の文字です。
+func OptionalAssetURL(name string) string {
+	u, err := AssetURL(name)
 	if err != nil {
 		return ""
 	}
 	return u
+}
+
+// videoDir は、動画を置く /static/ の下のディレクトリです。キットには置きません（サイトが任意で置く）。
+const videoDir = "video/"
+
+// videoWriteTimeout は、動画の応答を書き終えるまでの期限です。サーバー全体の期限（15秒）では、
+// 大きなファイルが遅い回線で途中で切れ、再生中に読み込みを待つブラウザの接続も切れるため、動画だけ延ばします。
+const videoWriteTimeout = 10 * time.Minute
+
+// videoResponse は、動画の応答だけ書き込みの期限を延ばし、続きからの取得（Range・If-Range）が
+// 同じ中身かを確かめられるよう、版を ETag に入れます。無いファイルには何もしません。
+func videoResponse(w http.ResponseWriter, name string) {
+	version, ok := assetVersions[name]
+	if !ok || !strings.HasPrefix(name, videoDir) {
+		return
+	}
+	w.Header().Set("ETag", `"`+version+`"`)
+	// 期限を変えられない ResponseWriter（テストの記録用など）では、全体の期限のままにする
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(videoWriteTimeout))
 }
 
 // staticHeadSource は、共通部品の static-head の中身です。利用側のテンプレートが同じ名前で差し替えていないかの照合に使います。

@@ -32,6 +32,9 @@ var staticPages = []staticPage{
 	{"/static/css/style.css", "static/css/style.css", false},
 	// サイトが置いたときだけあるテーマ。一覧に常にあるため、テーマを外した再書き出しでは前回のファイルを消す
 	{"/static/css/theme.css", "static/css/theme.css", true},
+	// サイトが置いたときだけある、トップの動画と表紙の画像
+	{"/static/video/promo.mp4", "static/video/promo.mp4", true},
+	{"/static/video/promo.jpg", "static/video/promo.jpg", true},
 	{"/static/img/ogp.png", "static/img/ogp.png", true},
 	{"/static/img/favicon.svg", "static/img/favicon.svg", true},
 	{"/static/img/favicon-32.png", "static/img/favicon-32.png", true},
@@ -136,8 +139,8 @@ func ExportStatic(reg *features.Registry, dir string, logger *slog.Logger) error
 	return writeExport(dir, files)
 }
 
-// staticRefPattern は、HTML の href・src にある /static/ への参照です（外部のURL・ページへのリンク・canonical は対象外）。
-var staticRefPattern = regexp.MustCompile(`(?:href|src)="(/static/[^"]*)"`)
+// staticRefPattern は、HTML の href・src・poster にある /static/ への参照です（外部のURL・ページへのリンク・canonical は対象外）。
+var staticRefPattern = regexp.MustCompile(`(?:href|src|poster)="(/static/[^"]*)"`)
 
 // checkStaticRefs は、書き出す HTML が参照する /static/ のファイルが、すべて書き出しの対象に入っているかを確かめます。
 // 書き出すファイルは staticPages の固定の一覧なので、レイアウトが一覧に無いファイルを参照すると、静的ホスティングで欠けるためです。
