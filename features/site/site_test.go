@@ -70,6 +70,7 @@ func TestSiteFeature_HandleRoot(t *testing.T) {
 		"プライバシーポリシー・免責事項",
 		"公開ページはCookieなしで閲覧できます。",
 		"お問い合わせ窓口は現在準備中です。",
+		"接続は自動で更新し、30日使わないか、許可から90日たつと、認可し直します。",
 		"新しいタブで開きます",
 		"target=\"_blank\"",
 		"rel=\"noopener noreferrer\"",

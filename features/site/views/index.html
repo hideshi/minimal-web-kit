@@ -18,6 +18,29 @@
   </div>
 </section>
 
+{{if .PromoVideo}}
+<section id="promo" class="section">
+  <div class="section-header">
+    <h2>動画で見るminimal-web-kit</h2>
+    <p class="section-lead">約1分の紹介です。自動では再生しません。再生すると音楽が流れます。</p>
+  </div>
+  <video class="promo-video" controls playsinline preload="none" width="1920" height="1080" src="{{.PromoVideo}}"{{if .PromoPoster}} poster="{{.PromoPoster}}"{{end}} aria-label="minimal-web-kitの紹介動画">
+    <a href="{{.PromoVideo}}">紹介動画を開く（MP4）</a>
+  </video>
+  <details class="faq-item">
+    <summary>動画の内容を文字で読む</summary>
+    <div class="faq-answer">
+      <p>「小さなWebアプリを、作りたいだけ。」という文字が、依存ライブラリ、設定ファイル、氏名、メールアドレス、Cookieなどの札で埋まっていきます。「ぜんぶ、要る？」と問いかけて、3つの約束を順に見せます。</p>
+      <ul>
+        <li>集めない。氏名も連絡先も、既定では取得しない。</li>
+        <li>増やさない。直接依存はSQLiteドライバだけ（標準構成の場合。画像や共通認証などの任意機能では増えます）。Node.jsもnpmも要らず、できあがりは実行ファイル1つ。</li>
+        <li>テストで守る。AIが許可していない依存を足すとテストが落ち、人の確認に戻る。決まりは、文書ではなくテストが守る。</li>
+      </ul>
+      <p>続けて、LPテンプレート、お知らせ、カタログ、業務記録、お問い合わせ、物販、パスキーのログイン、AIエージェント（MCP）の画面と、足すためのコマンドを紹介します。要る機能だけ、コマンドひとつで足せます。最後に「AIと作っても、壊れたらすぐ気づける。」と伝え、github.com/hideshi/minimal-web-kit を案内して終わります。</p>
+    </div>
+  </details>
+</section>
+{{end}}
 <nav class="page-contents" aria-label="このページの目次">
   <a href="#features">特長</a>
   <a href="#quality">検査</a>
@@ -207,7 +230,7 @@
     <article class="card">
       <span class="card-badge">MCP</span>
       <h3 class="card-title">MCP（AIエージェント）</h3>
-      <p class="card-content">AIエージェントが、許可した機能の内容を読み、下書きや編集を行えます。機能ごとにシステム管理者が有効にし、書き込みはクライアントで利用者の確認を経てから実行します。</p>
+      <p class="card-content">AIエージェントが、許可した機能の内容を読み、下書きや編集を行えます。機能ごとにシステム管理者が有効にし、書き込みはクライアントで利用者の確認を経てから実行します。接続は自動で更新し、30日使わないか、許可から90日たつと、認可し直します。</p>
     </article>
 
     <article class="card">

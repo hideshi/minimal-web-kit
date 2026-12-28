@@ -340,6 +340,7 @@ SITE_URL=https://example.com CONTACT_FORM_URL=https://forms.example.com/... go r
 | `privacy.html` | `/privacy`（Cloudflare Workersの静的アセットは、既定の設定で `privacy.html` を `/privacy` で配信します） |
 | `static/css/style.css` | CSS |
 | `static/img/ogp.png` | SNSのカード用画像 |
+| `static/video/promo.mp4`、`promo.jpg` | トップの紹介動画と表紙の画像。サイトが置いた場合だけ。Safariでの再生には、配信先が範囲の取得（`Range`）に対応している必要があるので、使うサービスで確かめる |
 | `favicon.ico`、`static/img/favicon.svg` 等 | ブラウザのタブ等に出るアイコン |
 | `robots.txt`、`sitemap.xml` | 検索エンジン向け。`sitemap.xml` は `SITE_URL` を設定した場合だけ |
 | `404.html` | 存在しないパスに返すページ。Cloudflare Workersでは `wrangler.jsonc` の `assets.not_found_handling` を `"404-page"` にすると使われます |

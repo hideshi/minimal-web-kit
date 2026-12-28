@@ -88,6 +88,16 @@ func TestLanding_KeepsUpWithTheKit(t *testing.T) {
 	}
 }
 
+// TestLanding_PromoVideoHasPoster は、サイトがトップの動画を置いたら、表紙の画像も置いていることを確かめる。
+// 再生するまで動画を読み込まないので、表紙が無いと黒い枠だけが出る。
+func TestLanding_PromoVideoHasPoster(t *testing.T) {
+	_, video := os.Stat("../internal/web/static/video/promo.mp4")
+	_, poster := os.Stat("../internal/web/static/video/promo.jpg")
+	if (video == nil) != (poster == nil) {
+		t.Errorf("internal/web/static/video/ に promo.mp4 と promo.jpg の両方を置く（動画: %v、表紙: %v）", video, poster)
+	}
+}
+
 // TestLanding_OneFeaturePerCard は、同梱機能のカード1枚に、機能が1つだけ載っていることを確かめる。
 func TestLanding_OneFeaturePerCard(t *testing.T) {
 	b, err := os.ReadFile("../features/site/views/index.html")

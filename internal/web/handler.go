@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"strings"
 
 	"minimal-web-kit/internal/store"
 	"minimal-web-kit/internal/web/form"
@@ -208,6 +209,7 @@ func (h *Handler) RoutesWithIsolated(rootHandler http.HandlerFunc, registerFeatu
 	static := http.StripPrefix("/static/", http.FileServer(http.FS(staticFS)))
 	rootMux.Handle("GET /static/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		staticCache(w, r)
+		videoResponse(w, strings.TrimPrefix(r.URL.Path, "/static/"))
 		static.ServeHTTP(w, r)
 	}))
 	// /favicon.ico を直接取りに来るブラウザ・クローラ向けに、PNGのアイコンを返す（404のログを増やさない）

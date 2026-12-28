@@ -114,7 +114,10 @@ func TestComponents_StaticHead(t *testing.T) {
 }
 
 // withTheme は、埋め込みのファイルに static/css/theme.css を足した状態に差し替えます（キットにはテーマを置かないため）。
-func withTheme(t *testing.T, css string) {
+func withTheme(t *testing.T, css string) { withAsset(t, themeAsset, []byte(css)) }
+
+// withAsset は、埋め込みのファイルに static/<name> を足した状態に差し替えます。
+func withAsset(t *testing.T, name string, content []byte) {
 	t.Helper()
 	fsys := fstest.MapFS{}
 	err := fs.WalkDir(embeddedFS, ".", func(path string, d fs.DirEntry, err error) error {
@@ -128,7 +131,7 @@ func withTheme(t *testing.T, css string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fsys["static/"+themeAsset] = &fstest.MapFile{Data: []byte(css)}
+	fsys["static/"+name] = &fstest.MapFile{Data: content}
 	prevFS, prevVersions := contentFS, assetVersions
 	contentFS, assetVersions = fsys, mustAssetVersions(fsys)
 	t.Cleanup(func() { contentFS, assetVersions = prevFS, prevVersions })

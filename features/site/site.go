@@ -29,6 +29,8 @@ type Feature struct {
 	web.AnalyticsSlot
 	web.HeaderCountSlot
 	pages          map[string]*template.Template
+	promoVideo     string
+	promoPoster    string
 	logger         *slog.Logger
 	contactFormURL string
 	contact        *web.ContactLink
@@ -44,6 +46,10 @@ const (
 	// ogImagePath はSNSのカード用画像（1200×630px）の配信パスです。
 	ogImagePath = "/static/img/ogp.png"
 	ogImageAlt  = "minimal-web-kit：個人情報と依存を最小限に抑えるWeb開発基盤"
+	// promoVideoAsset と promoPosterAsset は、トップで見せる動画と表紙の画像です。キットには置かず、サイトが任意で置きます。
+	// キットに入れると、キットから作るすべてのアプリの実行ファイルに動画が入るためです。
+	promoVideoAsset  = "video/promo.mp4"
+	promoPosterAsset = "video/promo.jpg"
 )
 
 func NewFeature(logger *slog.Logger) *Feature {
@@ -66,6 +72,8 @@ func NewFeature(logger *slog.Logger) *Feature {
 	}
 	return &Feature{
 		pages:          pages,
+		promoVideo:     web.OptionalAssetURL(promoVideoAsset),
+		promoPoster:    web.OptionalAssetURL(promoPosterAsset),
 		logger:         logger,
 		contactFormURL: contactURL,
 		siteURL:        siteURL,
@@ -149,6 +157,8 @@ func (f *Feature) HandleRoot(w http.ResponseWriter, r *http.Request) {
 		"Title":         "個人情報と依存を最小限に抑えるWeb開発基盤",
 		"CanonicalPath": "/",
 		"Contact":       f.contactLink(),
+		"PromoVideo":    f.promoVideo,
+		"PromoPoster":   f.promoPoster,
 	}
 	f.AddAnalytics(w, data)
 	f.AddHeaderCounts(r, data)

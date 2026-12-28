@@ -278,6 +278,21 @@ h3 { font-size: 1.1rem; margin-top: var(--space-md); margin-bottom: var(--space-
   color: var(--color-text-muted);
 }
 
+/* トップの紹介動画。縦横比は video 要素の width・height から決まる */
+.promo-video {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-bottom: var(--space-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+}
+
+.faq-answer ul {
+  margin-block: var(--space-sm);
+  padding-left: var(--space-lg);
+}
+
 /* 3カラムグリッド（極小画面リフロー対応） */
 .grid-3 {
   display: grid;
