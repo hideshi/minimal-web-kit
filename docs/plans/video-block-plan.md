@@ -76,7 +76,7 @@
 - `features/pages/pages.go`: `addOGImage` も `Kind == "image"` だけを見るので、サムネイルを「本文の最初の画像」に数える（PAGES-INV-14）。
 - 起動時の警告（PAGES-INV-21）は、読んだ構造で決めるので（`hasLPParts`）、判定のコードは変えずに動画も対象になる。変えるのはログの文だけ。
 - `cmd/wpimport/convert/render.go` の `pagePrefixes`: 行頭の逃がしの一覧に「動画」を足す。`richtext.HomePrefixes` は今どこからも使われていないので、変えても効かない。
-- 文書: `docs/richtext.md`、`docs/domain/pages.md`、`docs/ui/use-cases.md`、`README.md`、`skills/minimal-web-kit-lp/SKILL.md`。
+- 文書: `docs/richtext.md`、`docs/domain/pages.md`、`README.md`、`skills/minimal-web-kit-lp/SKILL.md`。
 
 ### 確かめること
 
@@ -133,6 +133,17 @@
 | 低 | 空行でボタンが枠の外に出ても警告が無い | 警告は足さず、編集の画面とMCPの説明に「空行を入れない」と書いた。プレビューで見える |
 | 低 | リンクの中の強調の読み方が決まらない | 帯の題名と同じと書き、例を足した |
 | 低 | フォーカスの枠、`width`・`height`、PAGES-INV-21 の対象が正本に無い | 書いた |
+
+## 13. できた段階のレビュー（Claude Sonnet 5.6、2026-12-28）の反映
+
+`3a2c01c` を見た。中1件、低3件。安全の指摘は無し。`動画: ` の無い本文30万件を新旧の読み取りで比べ、結果は同じだった。
+
+| 重さ | 指摘 | 反映 |
+|---|---|---|
+| 中 | サムネイルの `width: auto` で、読み込みの前に高さが取られず、下の文がずれる | 指定を外し、画像の応答を止めて測るテストを足した |
+| 低 | 空白の無い長い英字が、狭い画面ではみ出す | 枠に `overflow-wrap: anywhere` を足し、テストを足した |
+| 低 | `use-cases.md` を変えていない | 目的・アクター・判断は変わらず、今の固定ページのユースケースに入るので、7節の「変える所」から外した |
+| 低 | 保存とプレビューで通信しないことのテストが無い | 取得の頼みが作られないことを確かめるテストを足した |
 
 ## 付記: 別の件（この案に含めない）
 

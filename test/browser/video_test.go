@@ -4,11 +4,14 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"math"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/chromedp/chromedp"
@@ -49,8 +52,18 @@ func TestVideo_WholeFrameOpensTheLink(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(routes)
+	// 画像の応答は、読み込みの前の大きさを測り終わるまで止める
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/media/") {
+			<-release
+		}
+		routes.ServeHTTP(w, r)
+	}))
+	var once sync.Once
+	free := func() { once.Do(func() { close(release) }) }
 	t.Cleanup(srv.Close)
+	t.Cleanup(free) // srv.Close は応答の終わりを待つので、先に放す
 	file := addSampleImage(t, core.DB(), strings.Repeat("a", 32), 1280, 720)
 	body := "前の段落です。\n\n動画: 51秒の紹介動画 | YouTubeで開きます。再生すると音楽が流れます。\n![紹介動画の一場面](/media/" + file + ")\nボタン: [動画を見る（YouTube）](/about-video)\n\n続きの段落です。"
 	if _, err := core.DB().Exec("INSERT INTO pages (slug, title, body, status, created_at, updated_at) VALUES ('movie', '動画の見本', ?, 'published', 1, 1)", body); err != nil {
@@ -65,6 +78,18 @@ func TestVideo_WholeFrameOpensTheLink(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.do(t, chromedp.Navigate(srv.URL+"/movie"))
+	// 画像が届く前から、width・height の比で高さを取る（届いたときに下の文がずれない）
+	const thumbHeight = `document.querySelector('.video-thumb').getBoundingClientRect().height`
+	b.do(t, chromedp.EmulateViewport(1100, 900))
+	before := evaluate[float64](t, b, thumbHeight)
+	if evaluate[bool](t, b, `document.querySelector('.video-thumb').naturalWidth > 0`) {
+		t.Fatal("the image loaded before it was measured")
+	}
+	free()
+	b.waitFor(t, `document.querySelector('.video-thumb').naturalWidth === 1280`)
+	if after := evaluate[float64](t, b, thumbHeight); before < 100 || math.Abs(before-after) > 2 {
+		t.Errorf("the thumbnail height changes when it loads: %v to %v", before, after)
+	}
 	for _, width := range []int64{1100, 360, 320} {
 		b.do(t, chromedp.EmulateViewport(width, 900))
 		// 遅延の読み込みを始めさせ、終わるまで待つ
@@ -97,6 +122,16 @@ func TestVideo_WholeFrameOpensTheLink(t *testing.T) {
 		if err := os.WriteFile(filepath.Join("shots", "67-video-"+strconv.FormatInt(width, 10)+".png"), shot, 0o600); err != nil {
 			t.Fatal(err)
 		}
+	}
+
+	// 空白の無い長い英字でも、狭い画面ではみ出さない
+	if over := evaluate[int](t, b, `(() => {
+		const long = 'a'.repeat(80);
+		document.querySelector('.video-banner h2').textContent = long;
+		document.querySelector('.btn-video').append(long);
+		return document.documentElement.scrollWidth - document.documentElement.clientWidth;
+	})()`); over > 0 {
+		t.Errorf("long words scroll the page sideways by %dpx", over)
 	}
 
 	// 枠の中で止まるのは1回だけで、フォーカスの枠は枠の全体に出る

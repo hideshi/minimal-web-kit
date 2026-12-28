@@ -437,7 +437,7 @@ func TestPreviews_RealMedia(t *testing.T) {
 }
 
 // TestVideo_ThumbnailIsAnImageInUse は、動画のサムネイルが、下書きの間は公開されず、使用中は消せず、公開で見えるようになり、
-// 起動時の参照の作り直しにも入ることを確かめる。閲覧の応答に埋め込みは無く、CSPも変わらない。
+// 起動時の参照の作り直しにも入ることを確かめる。保存・公開・プレビューは外部への取得を頼まず、閲覧の応答に埋め込みは無く、CSPも変わらない。
 // 不変条件: PAGES-INV-28, MEDIA-INV-5, MEDIA-INV-8
 func TestVideo_ThumbnailIsAnImageInUse(t *testing.T) {
 	fx := setup(t, media.NewFeature(slog.New(slog.NewTextHandler(io.Discard, nil))))
@@ -465,6 +465,13 @@ func TestVideo_ThumbnailIsAnImageInUse(t *testing.T) {
 	}
 	if w := fx.get("/media/"+file, nil); w.Code != http.StatusOK {
 		t.Errorf("a published thumbnail: %d", w.Code)
+	}
+	if w := fx.post("/admin/pages/preview", url.Values{"slug": {"video-2"}, "title": {"動画"}, "body": {"動画: a | b\nボタン: [見る](https://example.com/v)"}}, fx.admin); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "btn-video") {
+		t.Errorf("preview: %d", w.Code)
+	}
+	var fetches int
+	if err := fx.core.DB().QueryRow("SELECT COUNT(*) FROM page_link_previews").Scan(&fetches); err != nil || fetches != 0 {
+		t.Errorf("a video must not request any fetch: %d %v", fetches, err)
 	}
 	fx.create("plain", "本文だけ", "本文", "", true)
 	w, plain := fx.get("/video", nil), fx.get("/plain", nil)

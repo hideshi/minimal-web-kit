@@ -485,6 +485,7 @@ h3 { font-size: 1.1rem; margin-top: var(--space-md); margin-bottom: var(--space-
    ボタンの ::after で、押せる範囲を枠の全体に広げる（card-link と同じ作り） */
 .video-banner {
   position: relative;
+  overflow-wrap: anywhere; /* 空白の無い長い英字でも、狭い画面で枠からはみ出さない */
   text-align: center;
   padding: var(--space-lg) var(--space-md);
   margin-block: var(--space-xl);
@@ -508,7 +509,6 @@ h3 { font-size: 1.1rem; margin-top: var(--space-md); margin-bottom: var(--space-
 
 .video-thumb {
   display: block;
-  width: auto;
   max-width: min(100%, 40rem);
   height: auto;
   margin: 0 auto var(--space-md);
