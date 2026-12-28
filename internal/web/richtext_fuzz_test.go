@@ -194,7 +194,7 @@ func TestComponents_RichtextVideo(t *testing.T) {
 	const button = "\nボタン: [見る<i>](https://example.com/v)"
 	const head = `<h2>題<u></h2><p>説明</p>`
 	const thumb = `<img class="video-thumb" src="/media/1.jpg" alt="%s" width="1280" height="720" loading="lazy" decoding="async">`
-	const link = `<a class="btn btn-video" href="https://example.com/v"><svg class="play-icon" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 4v16l13-8z"/></svg>見る&lt;i&gt;</a>`
+	const link = `<a class="btn btn-video" href="https://example.com/v" target="_blank" rel="noopener noreferrer"><svg class="play-icon" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 4v16l13-8z"/></svg>見る&lt;i&gt;（新しいタブで開きます）</a>`
 	for _, c := range []struct {
 		name, body string
 		resolved   bool
@@ -214,6 +214,17 @@ func TestComponents_RichtextVideo(t *testing.T) {
 		want := `<div class="richtext">` + strings.Replace(c.want, "<u>", "&lt;u&gt;", 1) + `</div>`
 		if got := renderComponent(t, `{{template "richtext" .}}`, doc); got != want {
 			t.Errorf("%s\n got: %s\nwant: %s", c.name, got, want)
+		}
+	}
+}
+
+// TestComponents_RichtextVideoInternal は、行き先がサイト内なら、同じタブで開くことを確かめる。
+// 不変条件: PAGES-INV-28
+func TestComponents_RichtextVideoInternal(t *testing.T) {
+	for _, href := range []string{"/movie", "#movie"} {
+		got, _ := renderPageRichtext(t, "動画: a | b\nボタン: [見る]("+href+")")
+		if !strings.Contains(got, "見る</a>") || strings.Contains(got, "target=") || strings.Contains(got, "新しいタブ") {
+			t.Errorf("%s must open in the same tab: %s", href, got)
 		}
 	}
 }
@@ -262,7 +273,7 @@ func FuzzRichtextPages(f *testing.F) {
 				t.Fatalf("id without the sec- prefix %q", m[1])
 			}
 		}
-		if rest := knownPageTag.ReplaceAllString(strings.ReplaceAll(out, playIcon, ""), ""); strings.Contains(rest, "<") || strings.Contains(rest, ">") {
+		if rest := knownPageTag.ReplaceAllString(strings.NewReplacer(playIcon, "", ` target="_blank" rel="noopener noreferrer"`, "").Replace(out), ""); strings.Contains(rest, "<") || strings.Contains(rest, ">") {
 			t.Fatalf("unexpected markup in %q", rest)
 		}
 		// ヒーローは1つだけ描く（題名の h1 が2つにならない）

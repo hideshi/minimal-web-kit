@@ -53,6 +53,9 @@ type Inline struct {
 	Href string // Kind が "link" のときだけ。docs/richtext.md 5節の許可を通ったもの
 }
 
+// External は、リンクの行き先がサイトの外かを返します（5節の許可を通った外部のURLは、必ず https:// で始まる）。
+func (i Inline) External() bool { return i.Kind == "link" && strings.HasPrefix(i.Href, "https://") }
+
 // Block はブロック1つです。Kind は "h2"・"h3"・"p"・"ul"・"ol"・"table"・"image"・"buttons"・"cards" のどれかです。
 // ヒーロー（"hero"）は Blocks に入れず、Doc.Hero に置きます。
 type Block struct {

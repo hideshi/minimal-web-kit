@@ -9,11 +9,14 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
+	"github.com/chromedp/cdproto/target"
 	"github.com/chromedp/chromedp"
 
 	"minimal-web-kit/features"
@@ -65,7 +68,7 @@ func TestVideo_WholeFrameOpensTheLink(t *testing.T) {
 	t.Cleanup(srv.Close)
 	t.Cleanup(free) // srv.Close は応答の終わりを待つので、先に放す
 	file := addSampleImage(t, core.DB(), strings.Repeat("a", 32), 1280, 720)
-	body := "前の段落です。\n\n動画: 51秒の紹介動画 | YouTubeで開きます。再生すると音楽が流れます。\n![紹介動画の一場面](/media/" + file + ")\nボタン: [動画を見る（YouTube）](/about-video)\n\n続きの段落です。"
+	body := "前の段落です。\n\n動画: 51秒の紹介動画 | YouTubeで開きます。再生すると音楽が流れます。\n![紹介動画の一場面](/media/" + file + ")\nボタン: [動画を見る（YouTube）](https://video.invalid/v)\n\n続きの段落です。"
 	if _, err := core.DB().Exec("INSERT INTO pages (slug, title, body, status, created_at, updated_at) VALUES ('movie', '動画の見本', ?, 'published', 1, 1)", body); err != nil {
 		t.Fatal(err)
 	}
@@ -154,9 +157,24 @@ func TestVideo_WholeFrameOpensTheLink(t *testing.T) {
 	}
 	b.noErrors(t)
 
-	// サムネイルを実際に押すと、ボタンの行き先へ移る
+	// サムネイルを実際に押すと、外部の行き先が新しいタブで開き、元のページは残る
 	_ = evaluate[bool](t, b, `(document.querySelector('.video-thumb').scrollIntoView({block: 'center'}), true)`)
 	p := evaluate[[]float64](t, b, `(r => [r.left + r.width / 2, r.top + r.height / 2])(document.querySelector('.video-thumb').getBoundingClientRect())`)
 	b.do(t, chromedp.MouseClickXY(p[0], p[1]))
-	b.waitFor(t, `location.pathname === '/about-video'`)
+	opened := false
+	for deadline := time.Now().Add(5 * time.Second); !opened && time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+		tabs, err := chromedp.Targets(b.ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		opened = slices.ContainsFunc(tabs, func(i *target.Info) bool {
+			return i.Type == "page" && strings.HasPrefix(i.URL, "https://video.invalid/v")
+		})
+	}
+	if !opened {
+		t.Error("the video did not open in a new tab")
+	}
+	if got := evaluate[string](t, b, `location.pathname`); got != "/movie" {
+		t.Errorf("the page moved to %s", got)
+	}
 }
