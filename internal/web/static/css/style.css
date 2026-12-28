@@ -31,6 +31,10 @@
   --brand-line: #00873c;
   --brand-line-hover: #006b30;
   --brand-on-line: #ffffff;
+  /* 動画のボタンの赤。白い文字との対比は約5.5:1（反応の色は約7.6:1） */
+  --brand-video: #c4302b;
+  --brand-video-hover: #a02520;
+  --brand-on-video: #ffffff;
 
   --shadow-menu: 0 0.25rem 0.5rem rgb(0 0 0 / 12%); /* 狭い画面のメニューの影 */
 
@@ -475,6 +479,82 @@ h3 { font-size: 1.1rem; margin-top: var(--space-md); margin-bottom: var(--space-
   justify-content: center;
   gap: var(--space-md);
   flex-wrap: wrap;
+}
+
+/* 動画（固定ページの本文の「動画: 」の行）。サムネイルとボタンを1つの枠に入れ、
+   ボタンの ::after で、押せる範囲を枠の全体に広げる（card-link と同じ作り） */
+.video-banner {
+  position: relative;
+  overflow-wrap: anywhere; /* 空白の無い長い英字でも、狭い画面で枠からはみ出さない */
+  text-align: center;
+  padding: var(--space-lg) var(--space-md);
+  margin-block: var(--space-xl);
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+}
+
+/* .richtext の見出しの上の余白より優先する */
+.richtext .video-banner h2,
+.richtext .video-banner h3 {
+  font-size: 1.3rem;
+  margin-top: 0;
+  margin-bottom: var(--space-xs);
+}
+
+.video-banner p {
+  color: var(--color-text-muted);
+  margin-bottom: var(--space-md);
+}
+
+.video-thumb {
+  display: block;
+  max-width: min(100%, 40rem);
+  height: auto;
+  margin: 0 auto var(--space-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.btn-video {
+  background-color: var(--brand-video);
+  color: var(--brand-on-video);
+}
+
+.btn-video::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.play-icon {
+  fill: currentColor;
+  vertical-align: -0.2em;
+  margin-right: var(--space-xs);
+}
+
+.video-link:hover {
+  outline: 3px solid var(--brand-video);
+  outline-offset: -1px;
+}
+
+.video-link:hover .btn-video {
+  background-color: var(--brand-video-hover);
+  color: var(--brand-on-video);
+}
+
+/* フォーカスの枠は枠の全体に出す。:has が無いブラウザでは、ボタンの枠のままにする */
+@supports selector(:has(a)) {
+  .video-link:has(a:focus-visible) {
+    outline: 3px solid var(--color-focus-inner);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 5px var(--color-focus-outer);
+  }
+
+  .video-link a:focus-visible {
+    outline: none;
+    box-shadow: none;
+  }
 }
 
 /* 引用・お客様の声（固定ページの本文の「引用: 」の行） */

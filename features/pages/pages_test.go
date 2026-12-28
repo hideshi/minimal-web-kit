@@ -454,7 +454,7 @@ func TestPublic_LPParts(t *testing.T) {
 // TestInit_WarnsAboutOldLPLines は、本文がLPの部品として描かれるページのIDだけを起動の時に警告し、本文を出さず、
 // 部品にならない行（形の合わない行、逃がした行）だけのページは警告しないことを確かめる。
 // トップページ等の部品・見出しの飛び先・#名前 のリンクとして描かれるページも、同じく警告する。
-// 不変条件: PAGES-INV-13, PAGES-INV-21
+// 不変条件: PAGES-INV-13, PAGES-INV-21, PAGES-INV-28
 func TestInit_WarnsAboutOldLPLines(t *testing.T) {
 	fx := setup(t)
 	card := fx.create("old", "古い", "前置き\nカード: 本文カナリア | 説明", "", false)
@@ -464,6 +464,7 @@ func TestInit_WarnsAboutOldLPLines(t *testing.T) {
 	anchor := fx.create("anchor", "飛び先", "## 見出し {#top-1}", "", false)
 	link := fx.create("link", "リンク", "- [上へ](#top-1)", "", false)
 	banner := fx.create("banner", "帯", "帯: a | b", "", false)
+	video := fx.create("video", "動画", "動画: a | b", "", false)
 	preview := fx.create("preview", "プレビュー", "リンク: https://example.com", "", false)
 	fx.create("preview-not", "プレビューにならない", "リンク: http://example.com\nリンク\\: https://example.com\nリンク: https://example.com 説明", "", false)
 	described := fx.create("described", "説明つき", "リンク: https://example.com | 説明", "", false) // PAGES-INV-27: 版を上げて段落からプレビューになる行
@@ -472,7 +473,7 @@ func TestInit_WarnsAboutOldLPLines(t *testing.T) {
 		t.Fatal(err)
 	}
 	logs := fx.logs.String()
-	if want := fmt.Sprintf("page_ids=\"[%d %d %d %d %d %d %d %d]\"", card, hero, faq, anchor, link, banner, preview, described);!strings.Contains(logs, want) {
+	if want := fmt.Sprintf("page_ids=\"[%d %d %d %d %d %d %d %d %d]\"", card, hero, faq, anchor, link, banner, video, preview, described); !strings.Contains(logs, want) {
 		t.Errorf("warning lacks %s: %s", want, logs)
 	}
 	if strings.Contains(logs, "本文カナリア") {
@@ -636,6 +637,13 @@ func TestOGImage_FailuresAndFallback(t *testing.T) {
 	fx.f.addOGImage(data, Page{Slug: "lp", Title: "題"}, doc)
 	if data["OGImagePath"] != "/media/x.jpg" || data["OGImageWidth"] != 1600 || data["OGImageAlt"] != "外観" {
 		t.Errorf("body image: %v", data)
+	}
+	// 動画のサムネイルも、本文の最初の画像に数える（PAGES-INV-28）
+	data = map[string]any{}
+	video := richtext.Doc{Blocks: []richtext.Block{{Kind: "video", Alt: "場面", File: "v.jpg", Src: "/media/v.jpg", Width: 1280, Height: 720}, doc.Blocks[0]}}
+	fx.f.addOGImage(data, Page{Slug: "lp", Title: "題"}, video)
+	if data["OGImagePath"] != "/media/v.jpg" || data["OGImageWidth"] != 1280 || data["OGImageAlt"] != "場面" {
+		t.Errorf("video thumbnail: %v", data)
 	}
 	// 解決できない画像（画像の機能が無い等）は、題名から作る画像へ
 	data = map[string]any{}

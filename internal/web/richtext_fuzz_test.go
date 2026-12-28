@@ -1,6 +1,7 @@
 package web
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 	"testing"
@@ -185,6 +186,52 @@ func TestComponents_RichtextHomeParts(t *testing.T) {
 	}
 }
 
+// TestComponents_RichtextVideo は、動画の描き方を確かめる（docs/richtext.md 2.6節）。リンクは枠に1つまでで、名前はボタンの文だけ。
+// 埋め込み（iframe・video・script）は描かない。
+// 不変条件: PAGES-INV-28
+func TestComponents_RichtextVideo(t *testing.T) {
+	const image = "\n![場面<b>](/media/0123456789abcdef0123456789abcdef.jpg)"
+	const button = "\nボタン: [見る<i>](https://example.com/v)"
+	const head = `<h2>題<u></h2><p>説明</p>`
+	const thumb = `<img class="video-thumb" src="/media/1.jpg" alt="%s" width="1280" height="720" loading="lazy" decoding="async">`
+	const link = `<a class="btn btn-video" href="https://example.com/v" target="_blank" rel="noopener noreferrer"><svg class="play-icon" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 4v16l13-8z"/></svg>見る&lt;i&gt;（新しいタブで開きます）</a>`
+	for _, c := range []struct {
+		name, body string
+		resolved   bool
+		want       string
+	}{
+		{"both", image + button, true, `<section class="video-banner video-link">` + head + fmt.Sprintf(thumb, "") + link + `</section>`},
+		{"image only", image, true, `<section class="video-banner">` + head + fmt.Sprintf(thumb, "場面&lt;b&gt;") + `</section>`},
+		{"button only", button, true, `<section class="video-banner video-link">` + head + link + `</section>`},
+		{"none", "", true, `<section class="video-banner">` + head + `</section>`},
+		{"unresolved", image + button, false, `<section class="video-banner video-link">` + head + `<p>場面&lt;b&gt;</p>` + link + `</section>`},
+	} {
+		doc, err := richtext.ParseForPages("動画: 題<u> | 説明" + c.body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		doc.ResolveImages(func(string) (string, int, int, bool) { return "/media/1.jpg", 1280, 720, c.resolved })
+		want := `<div class="richtext">` + strings.Replace(c.want, "<u>", "&lt;u&gt;", 1) + `</div>`
+		if got := renderComponent(t, `{{template "richtext" .}}`, doc); got != want {
+			t.Errorf("%s\n got: %s\nwant: %s", c.name, got, want)
+		}
+	}
+}
+
+// TestComponents_RichtextVideoInternal は、行き先がサイト内なら、同じタブで開くことを確かめる。
+// 不変条件: PAGES-INV-28
+func TestComponents_RichtextVideoInternal(t *testing.T) {
+	for _, href := range []string{"/movie", "#movie"} {
+		got, _ := renderPageRichtext(t, "動画: a | b\nボタン: [見る]("+href+")")
+		if !strings.Contains(got, "見る</a>") || strings.Contains(got, "target=") || strings.Contains(got, "新しいタブ") {
+			t.Errorf("%s must open in the same tab: %s", href, got)
+		}
+	}
+}
+
+// playIcon は、動画のボタンの印（部品が付ける固定の飾り）です。
+const playIcon = `<svg class="play-icon" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 4v16l13-8z"/></svg>`
+
 var knownPageTag =regexp.MustCompile(`</?(div|section|article|h1|h2|h3|p|br|ul|ol|li|table|caption|thead|tbody|tr|th|td|strong|a|details|summary|figure|blockquote|figcaption|nav|span)( (class|scope|href|id|role|aria-label)="[^"<>]*")*>`)
 
 // pageHref は、固定ページの本文に描いてよいリンク先です（外部の https://、サイト内の /、同じ本文の飛び先 #sec-名前）。
@@ -200,6 +247,7 @@ func FuzzRichtextPages(f *testing.F) {
 		"ヒーロー: \"><img src=x onerror=alert(1)>\nボタン: [x](/\"onmouseover=alert(1))",
 		"目次: <x>\n## 特長 {#features}\n質問: a\n答え: [b](#features)\n帯: c | d\nボタン: [e](/e)\n手順: f | g\n引用: h | i\nお知らせ: j | 3\nお問い合わせ: k",
 		"## \"><b> {#a-b}\n目次: \" onclick=\"x\n[x](#a\"b)\n[y](#-)",
+		"動画: <a> | \"><b>\n![<i>](/media/0123456789abcdef0123456789abcdef.jpg)\nボタン: [<x>](https://example.com/v)\n動画: a | b\nボタン: [x](javascript:alert(1))\n" + strings.Repeat("動画: a | b\n", 300),
 		"リンク: https://example.com/\"><script>\nリンク: https://a.example/a?b=<c>\nリンク: javascript:alert(1)\nリンク: //evil\n" + strings.Repeat("リンク: https://a.example\n", 60),
 	} {
 		f.Add(seed)
@@ -225,7 +273,7 @@ func FuzzRichtextPages(f *testing.F) {
 				t.Fatalf("id without the sec- prefix %q", m[1])
 			}
 		}
-		if rest := knownPageTag.ReplaceAllString(out, ""); strings.Contains(rest, "<") || strings.Contains(rest, ">") {
+		if rest := knownPageTag.ReplaceAllString(strings.NewReplacer(playIcon, "", ` target="_blank" rel="noopener noreferrer"`, "").Replace(out), ""); strings.Contains(rest, "<") || strings.Contains(rest, ">") {
 			t.Fatalf("unexpected markup in %q", rest)
 		}
 		// ヒーローは1つだけ描く（題名の h1 が2つにならない）

@@ -120,6 +120,7 @@ func (f *Feature) handleSave(w http.ResponseWriter, r *http.Request) {
 | ボタン | `btn` ＋ `btn-primary`・`btn-secondary`・`btn-danger` | `<button>` にも `<a>` にも使える（高さは揃う）。削除等の取り消せない操作は `btn-danger` |
 | お知らせ | `alert` ＋ `alert-info`・`alert-warning` | 直接書くより、部品の `notice`・`error` を使う |
 | 押せるカード | `card card-link` | カード全体が1つのリンクになる。リンクは `card-title` の中の `<a>` を1つだけにし、カードの中に別のリンク・ボタンを置かない（`<a>` の `::after` が全体を覆うため）。マウスの反応・フォーカスの枠・右下の矢印はCSSで付く |
+| 動画の枠 | `video-banner`・`video-link`・`video-thumb`・`btn-video` | 固定ページの本文の `動画: ` の行（`docs/richtext.md` の2.6節）。`video-link` は枠の全体が1つのリンクになる（`btn-video` の `::after` が覆う）ので、枠の中に別のリンク・ボタンを置かない |
 | 補足の文字 | `text-meta` | 日付・分類など。お知らせの公開日、カタログのカテゴリ等 |
 | カード | `card`、`card-title`、`card-content`、`card-badge` | 囲みの枠。角丸は `--radius-card`（ボタン・入力欄は `--radius`）。`<form class="card">` のようにフォームにも使える。直下の `btn` は、幅40rem未満では全幅、それ以上では文字の幅で左寄せになる |
 | 折り返さない | `nowrap` | 金額と「（税込）」の組を途中で折り返さない（カートの行のカードの単価と小計） |

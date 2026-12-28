@@ -436,6 +436,53 @@ func TestPreviews_RealMedia(t *testing.T) {
 	}
 }
 
+// TestVideo_ThumbnailIsAnImageInUse は、動画のサムネイルが、下書きの間は公開されず、使用中は消せず、公開で見えるようになり、
+// 起動時の参照の作り直しにも入ることを確かめる。保存・公開・プレビューは外部への取得を頼まず、閲覧の応答に埋め込みは無く、CSPも変わらない。
+// 不変条件: PAGES-INV-28, MEDIA-INV-5, MEDIA-INV-8
+func TestVideo_ThumbnailIsAnImageInUse(t *testing.T) {
+	fx := setup(t, media.NewFeature(slog.New(slog.NewTextHandler(io.Discard, nil))))
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 40, 20))); err != nil {
+		t.Fatal(err)
+	}
+	file, err := fx.f.media.ImportImage(context.Background(), buf.Bytes(), "場面")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := fx.create("video", "動画", "動画: 紹介 | 51秒\n![場面](/media/"+file+")\nボタン: [見る](https://example.com/v)", "", false)
+	key := strconv.FormatInt(id, 10)
+	if w := fx.get("/media/"+file, nil); w.Code != http.StatusNotFound {
+		t.Errorf("a draft's thumbnail must not be public: %d", w.Code)
+	}
+	if w := fx.post("/admin/media/"+strings.SplitN(file, ".", 2)[0]+"/delete", nil, fx.admin); w.Code != http.StatusConflict {
+		t.Errorf("deleting a thumbnail in use: %d", w.Code)
+	}
+	if refs, err := fx.f.store.imageRefs(context.Background()); err != nil || !slices.Contains(refs[key], file) {
+		t.Errorf("startup refs: %v %v", refs, err)
+	}
+	if w := fx.post("/admin/pages/"+key+"/publish", nil, fx.admin); w.Code != http.StatusSeeOther {
+		t.Fatalf("publish: %d", w.Code)
+	}
+	if w := fx.get("/media/"+file, nil); w.Code != http.StatusOK {
+		t.Errorf("a published thumbnail: %d", w.Code)
+	}
+	if w := fx.post("/admin/pages/preview", url.Values{"slug": {"video-2"}, "title": {"動画"}, "body": {"動画: a | b\nボタン: [見る](https://example.com/v)"}}, fx.admin); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "btn-video") {
+		t.Errorf("preview: %d", w.Code)
+	}
+	var fetches int
+	if err := fx.core.DB().QueryRow("SELECT COUNT(*) FROM page_link_previews").Scan(&fetches); err != nil || fetches != 0 {
+		t.Errorf("a video must not request any fetch: %d %v", fetches, err)
+	}
+	fx.create("plain", "本文だけ", "本文", "", true)
+	w, plain := fx.get("/video", nil), fx.get("/plain", nil)
+	if body := w.Body.String(); !strings.Contains(body, `src="/media/`+file+`" alt="" width="40" height="20"`) || strings.Contains(body, "<iframe") {
+		t.Errorf("video page: %s", body)
+	}
+	if got, want := w.Header().Get("Content-Security-Policy"), plain.Header().Get("Content-Security-Policy"); got != want {
+		t.Errorf("CSP changed: %q, want %q", got, want)
+	}
+}
+
 // TestPreviews_PublicAndStartupRefs は、公開の判定と起動時の参照の作り直しが、本文の画像と行の画像を同じ規則で数えることを確かめる。
 // 不変条件: PAGES-INV-25
 func TestPreviews_PublicAndStartupRefs(t *testing.T) {
